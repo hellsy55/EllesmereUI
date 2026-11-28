@@ -234,21 +234,11 @@ local Rolled  -- you picked: the row leaves, or waits for the result
 
 local function ButtonClick(b)
     local d = b.row.data
-    if not (d and d.rollID) or d.closed then return end
+    if not (d and d.rollID) or d.closed or d.choice or d.done then return end
     local rollType = b.info.rollType
     RollOnLoot(d.rollID, rollType)
     -- Bind on pickup asks first: that pick counts once it is confirmed.
     if rollType == ROLL_PASS or not d.bop then Rolled(d.rollID, b.info.key) end
-end
-
-local function ButtonEnter(b)
-    local text = _G[b.info.tip] or b.info.tip
-    if b.reasonText then text = text .. "\n|cffff4040" .. b.reasonText .. "|r" end
-    EllesmereUI.ShowWidgetTooltip(b, text)
-end
-
-local function ButtonLeave()
-    EllesmereUI.HideWidgetTooltip()
 end
 
 -- A Blizzard tooltip string, or its English text where the client lacks it.
@@ -371,18 +361,30 @@ local function SizeLine(fs, size)
     if fs and tipFace then EllesmereUI.SetFontFamily(fs, tipFace, size, tipFlags, true) end
 end
 
-local function ShowRollList(d, owner)
+local function ShowRollList(d, owner, kind)
     local list = d.rollers
-    if not (Get("showRollList") and list and list[1]) then return false end
+    if not (list and list[1]) then return false end
+    if kind then
+        if not (Get("showCounts") and d.counts and (d.counts[kind] or 0) > 0) then return false end
+    elseif not Get("showRollList") then
+        return false
+    end
     local tt = RollTip()
     local size = Get("rollListSize")
     Anchor(tt, owner, true)
-    tt:SetText(d.name or "", QualityColor(d.quality))
+    if kind then
+        tt:SetText(KindLabel(kind) .. " (" .. d.counts[kind] .. ")")
+        if owner.reasonText then tt:AddLine(owner.reasonText, 1, 0.25, 0.25, true) end
+    else
+        tt:SetText(d.name or "", QualityColor(d.quality))
+    end
     for _, e in ipairs(list) do
-        local cr, cg, cb = ClassRGB(e.class)
-        local c = KIND_COLOR[e.kind]
-        local right = KindText(e.kind, e.roll, size + 4)
-        tt:AddDoubleLine((e.won and WON_MARK or "") .. e.name, right, cr, cg, cb, c[1], c[2], c[3])
+        if not kind or e.kind == kind then
+            local cr, cg, cb = ClassRGB(e.class)
+            local c = KIND_COLOR[e.kind]
+            local right = KindText(e.kind, e.roll, size + 4)
+            tt:AddDoubleLine((e.won and WON_MARK or "") .. e.name, right, cr, cg, cb, c[1], c[2], c[3])
+        end
     end
     -- The item name, the title, stays a little larger than the list.
     local name = tt:GetName()
@@ -393,6 +395,25 @@ local function ShowRollList(d, owner)
     end
     Settle(tt)
     return true
+end
+
+local function ButtonEnter(b)
+    local d = b.row.data
+    if not d then return end
+    GameTooltip:Hide()
+    if ShowRollList(d, b, b.info.key) then
+        EllesmereUI.HideWidgetTooltip()
+        return
+    end
+    if rollTip then rollTip:Hide() end
+    local text = _G[b.info.tip] or b.info.tip
+    if b.reasonText then text = text .. "\n|cffff4040" .. b.reasonText .. "|r" end
+    EllesmereUI.ShowWidgetTooltip(b, text)
+end
+
+local function ButtonLeave()
+    EllesmereUI.HideWidgetTooltip()
+    if rollTip then rollTip:Hide() end
 end
 
 local function ShowItem(d, owner, atCursor)
@@ -471,11 +492,12 @@ local function IconLeave(icon) RowLeave(icon.row) end
 
 -- A roll button is part of the row: on it, a finished roll still holds.
 local function RollButtonEnter(b)
-    b.row.onButton = true
+    b.row.onButton = b
     HoldLinger(b.row)
     ButtonEnter(b)
 end
 local function RollButtonLeave(b)
+    if b.row.onButton ~= b then return end
     b.row.onButton = nil
     ButtonLeave()
     ResumeLinger(b.row)
@@ -483,7 +505,15 @@ end
 
 -- The mouse is on the row, its icon or one of its buttons.
 local function Hovered(r)
-    return r.hoverOwner ~= nil or r.onButton == true
+    return r.hoverOwner ~= nil or r.onButton ~= nil
+end
+
+local function RefreshRowTip(r)
+    if r.onButton then
+        ButtonEnter(r.onButton)
+    elseif r.hoverOwner then
+        ShowTip(r, r.hoverOwner)
+    end
 end
 
 local function IconClick(icon)
@@ -555,6 +585,7 @@ local function NewRow(parent)
         b:SetScript("OnClick", ButtonClick)
         b:SetScript("OnEnter", RollButtonEnter)
         b:SetScript("OnLeave", RollButtonLeave)
+        b:SetScript("OnHide", RollButtonLeave)
         r.buttons[info.key] = b
     end
     return r
@@ -646,16 +677,16 @@ local function StyleRow(r)
     end
 end
 
--- lit: drawn bright (default: when it can be clicked); a closed roll lights
--- only your pick.
-local function SetButton(b, can, reason, lit)
+-- Once a pick is committed, all buttons are grey; their counts stay bright.
+local function SetButton(b, can, reason)
     can = can and true or false
-    if lit == nil then lit = can end
     b:Show()
     b:SetEnabled(can)
-    b:SetAlpha(lit and 1 or 0.35)
-    b:GetNormalTexture():SetDesaturated(not lit)
-    b.reasonText = (not lit and reason and _G["LOOT_ROLL_INELIGIBLE_REASON" .. reason]) or nil
+    b:SetAlpha(can and 1 or 0.35)
+    b:GetNormalTexture():SetDesaturated(not can)
+    b:GetPushedTexture():SetDesaturated(not can)
+    b:GetHighlightTexture():SetAlpha(can and 1 or 0)
+    b.reasonText = (not can and reason and _G["LOOT_ROLL_INELIGIBLE_REASON" .. reason]) or nil
 end
 
 -- The finished roll's line: the winner and their roll, or that all passed.
@@ -708,8 +739,8 @@ local function Fill(r)
     local counts = d.counts
     for _, info in ipairs(BUTTONS) do
         local b = r.buttons[info.key]
-        if d.closed then
-            SetButton(b, false, nil, d.choice == info.key)
+        if d.closed or d.choice or d.done then
+            SetButton(b, false)
         else
             SetButton(b, not info.can or d[info.can], info.reason and d[info.reason])
         end
@@ -738,6 +769,7 @@ end
 local function StillBar(r, fill)
     r.bar:SetMinMaxValues(0, 1)
     r.bar:SetValue(fill or 1)
+    r.spark:SetShown((fill or 1) > 0)
     r.endTime, r.timerSec = nil, nil
     r.timer:SetText((fill and fill > 0) and FormatTime(math.floor(fill * SAMPLE_SECONDS + 0.5)) or "")
 end
@@ -745,6 +777,8 @@ end
 -- A finished roll's bar: empty, no time left. A plain SetValue does not take
 -- the fill back from an armed timer, so an expired one empties it.
 local function EndBar(r)
+    if r.sparkTimer then r.sparkTimer:Cancel(); r.sparkTimer = nil end
+    r.spark:Hide()
     if r.dur and r.bar.SetTimerDuration then
         r.endTime, r.timerSec = nil, nil
         r.timer:SetText("")
@@ -763,13 +797,14 @@ local function ArmTimer(r)
         total = ((C_Loot and C_Loot.GetLootRollDuration and C_Loot.GetLootRollDuration(d.rollID)) or 0) / 1000
     end
     if total < left then total = left end
-    if total <= 0 or not r.bar.SetTimerDuration then
-        -- A reused row may still hold an armed timer, which SetValue cannot
-        -- override: arm one that stays full instead.
-        if r.dur and r.bar.SetTimerDuration then
-            r.dur:SetTimeFromStart(GetTime(), 1e9)
-            r.bar:SetTimerDuration(r.dur, IMMEDIATE, REMAINING)
-        end
+    if left <= 0 then return EndBar(r) end
+    if r.sparkTimer then r.sparkTimer:Cancel() end
+    r.spark:Show()
+    r.sparkTimer = C_Timer.NewTimer(left, function()
+        r.sparkTimer = nil
+        if r.data == d then r.spark:Hide() end
+    end)
+    if not r.bar.SetTimerDuration then
         return StillBar(r)
     end
     r.endTime, r.timerSec = GetTime() + left, nil
@@ -1055,7 +1090,10 @@ local function Release(r)
     if d and d.dropKey and dropRows[d.dropKey] == r then dropRows[d.dropKey] = nil end
     if r.linger then r.linger:Cancel() end
     if r.wait then r.wait:Cancel() end
-    if r.hoverOwner then HideTips() end
+    if r.sparkTimer then r.sparkTimer:Cancel(); r.sparkTimer = nil end
+    if r.onButton then ButtonLeave(); r.onButton = nil end
+    if r.hoverOwner then HideTips(); r.hoverOwner = nil end
+    r.lingerLeft = nil
     r:Hide()
     r.data, r.endTime, r.linger, r.wait, r.lingerLeft, r.hoverOwner, r.onButton = nil, nil, nil, nil, nil, nil, nil
     pool[#pool + 1] = r
@@ -1091,6 +1129,7 @@ local function Finish(r)
     EndBar(r)
     UpdateTicker()
     Fill(r)
+    RefreshRowTip(r)
     if r.linger then return end
     local delay = Get("resultDelay")
     if Hovered(r) then
@@ -1110,7 +1149,7 @@ local function Close(r, kind)
     if d.done then return Finish(r) end
     d.closed = true
     Fill(r)
-    if r.hoverOwner then ShowTip(r, r.hoverOwner) end
+    RefreshRowTip(r)
     if not r.wait then
         local left = r.endTime and math.max(0, r.endTime - GetTime()) or 0
         r.wait = C_Timer.NewTimer(left + 5, function()
@@ -1135,8 +1174,8 @@ local function ShowDrop(r, drop)
         Finish(r)
     else
         Fill(r)
+        RefreshRowTip(r)
     end
-    if r.hoverOwner then ShowTip(r, r.hoverOwner) end
 end
 
 local function BindDrop(r, key)
@@ -1259,6 +1298,7 @@ local function ShowSamples(on)
             Fill(r)
             StillBar(r, d.fill)
             r:Show()
+            RefreshRowTip(r)
         end
     else
         for _, r in ipairs(sampleRows) do r:Hide() end
@@ -1290,6 +1330,7 @@ local RefreshPreview = function(force)
         r:ClearAllPoints()
         r:SetPoint("TOPLEFT", v.frame, "TOPLEFT", 0, -(i - 1) * (h + gap))
         r:Show()
+        RefreshRowTip(r)
     end
     local w = Get("width")
     local total = #samples * (h + gap) - gap
@@ -1348,6 +1389,7 @@ local function ApplyStyle()
         Fill(r)
         r.timerSec = nil  -- the format may have changed
         TimerText(r)
+        RefreshRowTip(r)
     end
     if sampling then ShowSamples(true) end
     ApplyPosition()
