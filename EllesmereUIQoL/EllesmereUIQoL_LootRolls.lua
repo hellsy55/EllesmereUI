@@ -361,30 +361,18 @@ local function SizeLine(fs, size)
     if fs and tipFace then EllesmereUI.SetFontFamily(fs, tipFace, size, tipFlags, true) end
 end
 
-local function ShowRollList(d, owner, kind)
+local function ShowRollList(d, owner)
     local list = d.rollers
-    if not (list and list[1]) then return false end
-    if kind then
-        if not (Get("showCounts") and d.counts and (d.counts[kind] or 0) > 0) then return false end
-    elseif not Get("showRollList") then
-        return false
-    end
+    if not (Get("showRollList") and list and list[1]) then return false end
     local tt = RollTip()
     local size = Get("rollListSize")
     Anchor(tt, owner, true)
-    if kind then
-        tt:SetText(KindLabel(kind) .. " (" .. d.counts[kind] .. ")")
-        if owner.reasonText then tt:AddLine(owner.reasonText, 1, 0.25, 0.25, true) end
-    else
-        tt:SetText(d.name or "", QualityColor(d.quality))
-    end
+    tt:SetText(d.name or "", QualityColor(d.quality))
     for _, e in ipairs(list) do
-        if not kind or e.kind == kind then
-            local cr, cg, cb = ClassRGB(e.class)
-            local c = KIND_COLOR[e.kind]
-            local right = KindText(e.kind, e.roll, size + 4)
-            tt:AddDoubleLine((e.won and WON_MARK or "") .. e.name, right, cr, cg, cb, c[1], c[2], c[3])
-        end
+        local cr, cg, cb = ClassRGB(e.class)
+        local c = KIND_COLOR[e.kind]
+        local right = KindText(e.kind, e.roll, size + 4)
+        tt:AddDoubleLine((e.won and WON_MARK or "") .. e.name, right, cr, cg, cb, c[1], c[2], c[3])
     end
     -- The item name, the title, stays a little larger than the list.
     local name = tt:GetName()
@@ -397,22 +385,44 @@ local function ShowRollList(d, owner, kind)
     return true
 end
 
+local function ButtonRollText(d, b)
+    local kind = b.info.key
+    local count = d.counts and d.counts[kind] or 0
+    if not (Get("showCounts") and count > 0 and d.rollers) then return end
+    local lines = { "|cffffffff" .. KindLabel(kind) .. " (" .. count .. ")|r" }
+    if b.reasonText then lines[#lines + 1] = "|cffff4040" .. b.reasonText .. "|r" end
+    local c = KIND_COLOR[kind]
+    for _, e in ipairs(d.rollers) do
+        if e.kind == kind then
+            local cr, cg, cb = ClassRGB(e.class)
+            local name = (e.won and WON_MARK or "") .. e.name
+            local left = string.format("|cff%02x%02x%02x%s|r", cr * 255 + 0.5, cg * 255 + 0.5, cb * 255 + 0.5, name)
+            local right = string.format("|cff%02x%02x%02x%s|r", c[1] * 255 + 0.5, c[2] * 255 + 0.5, c[3] * 255 + 0.5, KindText(kind, e.roll, 12))
+            lines[#lines + 1] = left .. "  " .. right
+        end
+    end
+    return table.concat(lines, "\n")
+end
+
 local function ButtonEnter(b)
     local d = b.row.data
     if not d then return end
     GameTooltip:Hide()
-    if ShowRollList(d, b, b.info.key) then
-        EllesmereUI.HideWidgetTooltip()
-        return
-    end
     if rollTip then rollTip:Hide() end
-    local text = _G[b.info.tip] or b.info.tip
-    if b.reasonText then text = text .. "\n|cffff4040" .. b.reasonText .. "|r" end
-    EllesmereUI.ShowWidgetTooltip(b, text)
+    local text = ButtonRollText(d, b)
+    local isList = text ~= nil
+    if not text then
+        text = _G[b.info.tip] or b.info.tip
+        if b.reasonText then text = text .. "\n|cffff4040" .. b.reasonText .. "|r" end
+    end
+    if b.rollTipText == text and EllesmereUI._WidgetTooltipOwner() == b then return end
+    b.rollTipText = text
+    EllesmereUI.ShowWidgetTooltip(b, text, isList and { justify = "LEFT" } or nil)
 end
 
-local function ButtonLeave()
-    EllesmereUI.HideWidgetTooltip()
+local function ButtonLeave(b)
+    b.rollTipText = nil
+    if EllesmereUI._WidgetTooltipOwner() == b then EllesmereUI.HideWidgetTooltip() end
     if rollTip then rollTip:Hide() end
 end
 
@@ -499,7 +509,7 @@ end
 local function RollButtonLeave(b)
     if b.row.onButton ~= b then return end
     b.row.onButton = nil
-    ButtonLeave()
+    ButtonLeave(b)
     ResumeLinger(b.row)
 end
 
@@ -1091,7 +1101,7 @@ local function Release(r)
     if r.linger then r.linger:Cancel() end
     if r.wait then r.wait:Cancel() end
     if r.sparkTimer then r.sparkTimer:Cancel(); r.sparkTimer = nil end
-    if r.onButton then ButtonLeave(); r.onButton = nil end
+    if r.onButton then ButtonLeave(r.onButton); r.onButton = nil end
     if r.hoverOwner then HideTips(); r.hoverOwner = nil end
     r.lingerLeft = nil
     r:Hide()
