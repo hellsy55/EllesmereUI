@@ -276,7 +276,7 @@ local function BuildMiniTextAndSize(W, parent, y, settingsTable, unitKey, enable
             local miniStrataValues = EllesmereUI.FRAME_STRATA_LABELS
             local miniStrataOrder = EllesmereUI.FRAME_STRATA_ORDER_BASE
             rightSlot = { type="dropdown", text="Strata",
-                tooltip="Overrides the Frame Strata set in the main frames for this frame only. Controls the order that overlapping frames display in; set higher to show above other frames.",
+                tooltip="Overrides the main frames' Frame Strata for this frame only.",
                 values = miniStrataValues, order = miniStrataOrder,
                 getValue=function() return settingsTable.frameStrata or db.profile.frameStrata or "MEDIUM" end,
                 setValue=function(v)
@@ -331,7 +331,7 @@ local function BuildMiniTextAndSize(W, parent, y, settingsTable, unitKey, enable
                     settingsTable[hbKeyMap[k]] = v
                     ReloadAndUpdate()
                     if UpdateHBSwatchVis then UpdateHBSwatchVis() end
-                end)
+                end, nil, nil, nil, nil, nil, { undo = true })
             EllesmereUI.PanelPP.Point(cbDD, "RIGHT", rightRgn, "RIGHT", -20, 0)
             rightRgn._control = cbDD
             rightRgn._lastInline = nil
@@ -348,7 +348,7 @@ local function BuildMiniTextAndSize(W, parent, y, settingsTable, unitKey, enable
                     settingsTable.bossHoverBorderColor = { r=r, g=g, b=b }
                     settingsTable.bossHoverBorderAlpha = a
                     ReloadAndUpdate()
-                end, true, 20)
+                end, true, EllesmereUI.INLINE_SWATCH_SIZE)
             hoverSwatch:SetPoint("RIGHT", rightRgn._lastInline or rightRgn._control, "LEFT", -8, 0)
             rightRgn._lastInline = hoverSwatch
             EllesmereUI.OrderInlineAddon(rightRgn, hoverSwatch, "swatch")
@@ -365,7 +365,7 @@ local function BuildMiniTextAndSize(W, parent, y, settingsTable, unitKey, enable
                     settingsTable.bossTargetBorderColor = { r=r, g=g, b=b }
                     settingsTable.bossTargetBorderAlpha = a
                     ReloadAndUpdate()
-                end, true, 20)
+                end, true, EllesmereUI.INLINE_SWATCH_SIZE)
             targetSwatch:SetPoint("RIGHT", rightRgn._lastInline, "LEFT", -8, 0)
             rightRgn._lastInline = targetSwatch
             EllesmereUI.OrderInlineAddon(rightRgn, targetSwatch, "swatch")
@@ -395,7 +395,7 @@ local function BuildMiniTextAndSize(W, parent, y, settingsTable, unitKey, enable
     -- profile's). It feeds the Dark Mode override condition, so it rechecks it and is
     -- locked while such an override is edited.
     local darkCfg = { type="toggle", text="Dark Mode",
-        tooltip="Dark Mode for this frame. Global Settings > Colors switches every frame.",
+        tooltip="This frame only. Appearance > Bars covers every frame.",
         getValue=function() return ns.UF_DarkThemeOn(settingsTable) end,
         setValue=function(v)
             MSet("darkTheme", v)
@@ -424,7 +424,7 @@ local function BuildMiniTextAndSize(W, parent, y, settingsTable, unitKey, enable
         local bossStrataRow
         bossStrataRow, h = W:DualRow(parent, y,
             { type="dropdown", text="Strata",
-              tooltip="Overrides the Frame Strata set in the main frames for this frame only. Controls the order that overlapping frames display in; set higher to show above other frames.",
+              tooltip="Overrides the main frames' Frame Strata for this frame only.",
               values = bossStrataValues, order = bossStrataOrder,
               getValue=function() return settingsTable.frameStrata or db.profile.frameStrata or "MEDIUM" end,
               setValue=function(v)
@@ -499,13 +499,14 @@ local function BuildMiniTextAndSize(W, parent, y, settingsTable, unitKey, enable
     end
 
     -- DISPLAY: per-frame Border Size override for ToT/Focus Target/Pet.
-    -- Size only, no color/texture (those still inherit from main frames);
-    -- borderSizeOverride nil = inherit donor size until set. Boss frames use
+    -- Border color and texture still follow the donor. The size and the gradient
+    -- (the gradient swatch; its cog's Follow Copy Look From) can be overridden here. Boss frames use
     -- their own Border Style | Border Size row above instead.
     if unitKey ~= "boss" then
-        _, h = W:DualRow(parent, y,
-            EllesmereUI.BlizzStyle.Gate("unitframes", { type="slider", text="Border Size", min=0, max=4, step=1,
-              tooltip="Overrides the border size from the main frames for this frame only. Border color and texture still follow the main frames.",
+        local sizeRow
+        sizeRow, h = W:DualRow(parent, y,
+            EllesmereUI.BlizzStyle.Gate("unitframes", { type="slider", text="Border Size", min=0, max=4, step=1, trackWidth=120,
+              tooltip="Overrides the main frames' border size for this frame only.",
               getValue=function()
                   local donor = GetMiniDonorSettings(unitKey)
                   return settingsTable.borderSizeOverride or (donor and donor.borderSize) or 1
@@ -516,9 +517,63 @@ local function BuildMiniTextAndSize(W, parent, y, settingsTable, unitKey, enable
                   EllesmereUI:RefreshPage()
               end }),
             { type="toggle", text="Show Highlight Border",
-              tooltip="Show the main frames' hover highlight border on this frame. Turn off so this frame never recolors on mouseover. No effect when Highlight is off in the main frames' Hover Borders.",
+              tooltip="Needs Highlight on in the main frames' Hover Borders.",
               getValue=function() return settingsTable.showHighlightBorder ~= false end,
               setValue=function(v) settingsTable.showHighlightBorder = v end });  y = y - h
+        do
+            local rgn = sizeRow._leftRegion
+            local function Donor() return GetMiniDonorSettings(unitKey) end
+            local function Following() return not settingsTable.borderGradientOverride end
+            local swatch = ns.UFO_FrameBorderGradientSwatch(rgn, unitKey, settingsTable, Donor,
+                function()
+                    if Following() then return "Turn off Follow Copy Look From to edit this frame's gradient." end
+                end, ReloadAndUpdate)
+            -- The gradient swatch shows the main frame's gradient while this frame follows it.
+            EllesmereUI.BuildInlineCog(rgn, {
+                title = "Gradient Settings", tip = "Gradient Settings",
+                disabled = function() return EllesmereUI.BlizzStyle.Get("unitframes") end,
+                disabledTooltip = function() return EllesmereUI.BlizzStyle.Label("unitframes") end,
+                rows = {
+                    { type = "toggle", label = "Follow Copy Look From",
+                      get = Following,
+                      set = function(v)
+                          if db.profile[unitKey] ~= settingsTable or EllesmereUI.BlizzStyle.Get("unitframes") then return end
+                          if not v and settingsTable.borderGradientEnabled == nil then
+                              local src = Donor()
+                              local r, g, b = ns.UF_BorderGradientRGB(src)
+                              settingsTable.borderGradientEnabled = src.borderGradientEnabled == true
+                              settingsTable.borderGradientDir = src.borderGradientDir or "HORIZONTAL"
+                              settingsTable.borderGradientColor = { r = r, g = g, b = b }
+                              settingsTable.borderGradientEndMode = src.borderGradientEndMode
+                          end
+                          settingsTable.borderGradientOverride = not v or nil
+                          ReloadAndUpdate()
+                          EllesmereUI:RefreshPage()
+                      end },
+                    -- The gradient swatch is alone on this row: no other swatch
+                    -- turns its gradient off, so this switch does.
+                    { type = "toggle", label = "Enable Gradient",
+                      disabled = Following,
+                      disabledTooltip = "Turn off Follow Copy Look From to edit this frame's gradient.",
+                      rawTooltip = true,
+                      get = function()
+                          local src = Following() and Donor() or settingsTable
+                          return src.borderGradientEnabled == true
+                      end,
+                      set = function(v)
+                          if db.profile[unitKey] ~= settingsTable or Following()
+                              or EllesmereUI.BlizzStyle.Get("unitframes") then return end
+                          settingsTable.borderGradientEnabled = v and true or false
+                          ReloadAndUpdate()
+                          EllesmereUI:RefreshPage()
+                      end },
+                },
+            })
+            EllesmereUI.BuildInlineSwatches(rgn, { swatch }, {
+                disabled = function() return EllesmereUI.BlizzStyle.Get("unitframes") end,
+                disabledTooltip = function() return EllesmereUI.BlizzStyle.Label("unitframes") end,
+            })
+        end
         -- Width / Height Offset under the donor's textured style (ns.UF_BorderOffsets: an
         -- unset offset follows the main frames' at any size). A pick equal to what following
         -- shows (the donor's offset, else the texture's default) stores nothing, so the frame
@@ -539,7 +594,7 @@ local function BuildMiniTextAndSize(W, parent, y, settingsTable, unitKey, enable
             local pickX, pickY
             local ocfgL, ocfgR = EllesmereUI.BorderOffsetRowCfgs({
                 addonKey = "unitframes",
-                tooltip = "Overrides the border offset from the main frames for this frame only.",
+                tooltip = "Overrides the main frames' border offset for this frame only.",
                 getTex = function() return Donor().borderTexture or "solid" end,
                 getStep = Size,
                 getSizeKey = Size,
@@ -592,7 +647,7 @@ local function BuildMiniTextAndSize(W, parent, y, settingsTable, unitKey, enable
         -- Blizzard Style: the stock size is fixed, so the whole frame scales
         -- instead; the slider takes the gated width's slot (no blank slot).
         rightSlot = { type="slider", text="Frame Scale", min=50, max=200, step=5,
-            tooltip="Scales the whole frame. Blizzard Style frames are the stock size, so this stands in for Bar Width and Health Bar Height.",
+            tooltip="Stands in for Bar Width and Health Bar Height on Blizzard Style frames.",
             getValue=function() return math.floor((settingsTable.blizzScale or 1) * 100 + 0.5) end,
             setValue=function(v) settingsTable.blizzScale = v / 100; ReloadAndUpdate() end }
     elseif opts.hideBarWidth then
@@ -630,7 +685,7 @@ local function BuildMiniTextAndSize(W, parent, y, settingsTable, unitKey, enable
             { type="dropdown", text="Fill Color",
               values={ class = "Class Color", classic = "Classic", custom = "Custom Color", customDynamic = "Custom Dynamic Colors" },
               order={ "class", "classic", "custom", "customDynamic" },
-              tooltip="Custom Dynamic Colors: the health bar smoothly blends between three colors you pick -- one for full health (100%), one for half (50%), and one for empty (0%) -- shifting through them as the unit takes damage or is healed.",
+              tooltip="Blends between three colors you pick at 100%, 50% and 0% health.",
               getValue=FillMode,
               setValue=function(v)
                   if v == "class" then
@@ -765,8 +820,77 @@ local function BuildMiniTextAndSize(W, parent, y, settingsTable, unitKey, enable
     -- inline bg colors - custom swatch + class swatch
     -- tot/focus use class for player, reaction for npc
     -- pet resolves to player's class color
-    if not EllesmereUI._prebuilding then
+    -- The background Gradient leads the list: from the background color (its
+    -- Start; a pick there is the custom color) to its own color; while it is on
+    -- the pair dims and a click on either turns it off. Dark Mode draws the
+    -- background flat. The list is built outside the prebuild guard so the
+    -- search finds the swatch as "Gradient" under the row.
+    do
+        local function BgRepaint() ReloadAndUpdate() end
         EllesmereUI.BuildInlineSwatches(bgRow._leftRegion, {
+            { tooltip = "Gradient", hasAlpha = false,
+              disabled = function() return ns.UF_DarkThemeOn(settingsTable) end,
+              disabledTooltip = "Not available in Dark Mode.", rawTooltip = true,
+              getValue = function()
+                  local c = MGet("bgGradientColor")
+                  if c then return c.r, c.g, c.b, 1 end
+                  return 0.20, 0.20, 0.80, 1
+              end,
+              setValue = function(r, g, b)
+                  settingsTable.bgGradientColor = { r = r, g = g, b = b }
+                  BgRepaint()
+              end,
+              gradientPicker = {
+                  enabled = function() return MVal("bgGradientEnabled", false) == true end,
+                  setEnabled = function(v) settingsTable.bgGradientEnabled = v and true or false; BgRepaint() end,
+                  dir = function() return MVal("bgGradientDir", "HORIZONTAL") == "VERTICAL" and "VERTICAL" or "HORIZONTAL" end,
+                  setDir = function(v) settingsTable.bgGradientDir = v; BgRepaint() end,
+                  -- Class Colored as drawn: the player's class (the pet's owner,
+                  -- the sample of the other small frames), a boss's reaction color.
+                  start = function()
+                      if MVal("bgClassColored", false) then
+                          local r, g, b = ns.UF_BorderColorSample(unitKey)
+                          return r, g, b, 1
+                      end
+                      local c = MGet("customBgColor")
+                      if c then return c.r, c.g, c.b, 1 end
+                      return 17/255, 17/255, 17/255, 1
+                  end,
+                  setStart = function(r, g, b)
+                      local wasClass = settingsTable.bgClassColored
+                      settingsTable.customBgColor = { r = r, g = g, b = b }
+                      settingsTable.bgClassColored = false
+                      BgRepaint()
+                      if wasClass then EllesmereUI:RefreshPage() end
+                  end,
+                  startCustom = function()
+                      local c = MGet("customBgColor")
+                      if c then return c.r, c.g, c.b, 1 end
+                      return 17/255, 17/255, 17/255, 1
+                  end,
+                  -- Start's Class chip: the Class Colored Background swatch's mode.
+                  startModes = {
+                      { id = "class", label = "Class",
+                        on = function() return MVal("bgClassColored", false) and true or false end,
+                        set = function() settingsTable.bgClassColored = true; BgRepaint() end,
+                        color = function() return ns.UF_BorderColorSample(unitKey) end,
+                        follows = "Follows each unit's class or reaction color" },
+                  },
+                  -- End's chip (bgGradientEndMode), not on the boss frames (NPCs,
+                  -- whose end would stay the picked color). The pet follows yours.
+                  endModes = (unitKey ~= "boss") and EllesmereUI.GradientEndModes(function() return settingsTable end,
+                      "bgGradientEndMode", BgRepaint, { "class" }, nil,
+                      unitKey == "pet" and { class = "Follows your class color" } or nil) or nil,
+                  startNote = function()
+                      if MVal("bgClassColored", false) then
+                          return "Each unit's class color (yours shown here). Picking a color switches to the custom background color."
+                      end
+                  end,
+                  snapshot = function()
+                      return EllesmereUI.KeySnapshot(settingsTable, BgRepaint, "bgGradientEnabled", "bgGradientDir",
+                          "bgGradientColor", "bgGradientEndMode", "customBgColor", "bgClassColored")
+                  end,
+              } },
             { tooltip = "Custom Background Color", hasAlpha = false,
               getValue = function()
                   local c = MGet("customBgColor")
@@ -804,6 +928,8 @@ local function BuildMiniTextAndSize(W, parent, y, settingsTable, unitKey, enable
                   return MVal("bgClassColored", false) and 1 or 0.3
               end },
         })
+    end
+    if not EllesmereUI._prebuilding then
         -- The boss frames' Bar Background greys out in Dark Mode, as on the Main Frames.
         if unitKey == "boss" then
             AddDarkModeBlock(bgRow._leftRegion, function() return settingsTable end)
@@ -815,7 +941,6 @@ local function BuildMiniTextAndSize(W, parent, y, settingsTable, unitKey, enable
     local verticalFillRow
     verticalFillRow, h = W:DualRow(parent, y,
         EllesmereUI.BlizzStyle.Gate("unitframes", { type="toggle", text="Vertical Fill",
-          tooltip="Fill the health bar bottom-to-top instead of left-to-right. Reverse Fill flips it to top-to-bottom.",
           getValue=function() return settingsTable.healthVerticalFill end,
           setValue=function(v) settingsTable.healthVerticalFill = v; ReloadAndUpdate(); EllesmereUI:RefreshPage(true) end }),
         smoothBarsWidget);  y = y - h
@@ -827,7 +952,6 @@ local function BuildMiniTextAndSize(W, parent, y, settingsTable, unitKey, enable
     if unitKey == "boss" and EllesmereUI.BlizzStyle.Get("unitframes") then
         parent._ufLevelRow, h = W:DualRow(parent, y,
             { type="toggle", text="Show Level",
-              tooltip="Shows the unit's level in the frame's level circle, as the default UI does.",
               getValue=function() return settingsTable.blizzShowLevel ~= false end,
               setValue=function(v) settingsTable.blizzShowLevel = v; ReloadAndUpdate(); EllesmereUI:RefreshPage() end },
             EllesmereUI.BlankRowCfg());  y = y - h
@@ -848,7 +972,6 @@ local function BuildMiniTextAndSize(W, parent, y, settingsTable, unitKey, enable
                       get=function() return MVal("blizzLevelY", 0) end,
                       set=function(v) MSet("blizzLevelY", v) end },
                     { type="toggle", label="Difficulty Color",
-                      tooltip="Colors an attackable unit's level by difficulty, as the default UI does.",
                       get=function() return MVal("blizzLevelDifficultyColor", true) end,
                       set=function(v) MSet("blizzLevelDifficultyColor", v) end },
                 },
@@ -955,7 +1078,7 @@ local function BuildMiniTextAndSize(W, parent, y, settingsTable, unitKey, enable
                             if cc then return cc.r, cc.g, cc.b end
                             return 1, 1, 1
                         end,
-                        function() end, nil, 20)
+                        function() end, nil, EllesmereUI.INLINE_SWATCH_SIZE)
                     PP.Point(classSw, "RIGHT", rgn._lastInline or rgn._control, "LEFT", -8, 0)
                     classSw:SetScript("OnClick", function()
                         if MVal("leftTextContent", "name") == "none" then return end
@@ -970,7 +1093,7 @@ local function BuildMiniTextAndSize(W, parent, y, settingsTable, unitKey, enable
                         settingsTable.leftTextColorR = r; settingsTable.leftTextColorG = g; settingsTable.leftTextColorB = b
                         ReloadAndUpdate()
                     end
-                    local sw, swUp = EllesmereUI.BuildColorSwatch(rgn, rgn:GetFrameLevel() + 5, swGet, swSet, nil, 20)
+                    local sw, swUp = EllesmereUI.BuildColorSwatch(rgn, rgn:GetFrameLevel() + 5, swGet, swSet, nil, EllesmereUI.INLINE_SWATCH_SIZE)
                     PP.Point(sw, "RIGHT", classSw, "LEFT", -8, 0)
                     rgn._lastInline = sw
                     EllesmereUI.OrderInlineAddon(rgn, sw, "swatch")
@@ -1085,7 +1208,7 @@ local function BuildMiniTextAndSize(W, parent, y, settingsTable, unitKey, enable
                             if cc then return cc.r, cc.g, cc.b end
                             return 1, 1, 1
                         end,
-                        function() end, nil, 20)
+                        function() end, nil, EllesmereUI.INLINE_SWATCH_SIZE)
                     PP.Point(classSw, "RIGHT", rgn._lastInline or rgn._control, "LEFT", -8, 0)
                     classSw:SetScript("OnClick", function()
                         if MVal("rightTextContent", "none") == "none" then return end
@@ -1100,7 +1223,7 @@ local function BuildMiniTextAndSize(W, parent, y, settingsTable, unitKey, enable
                         settingsTable.rightTextColorR = r; settingsTable.rightTextColorG = g; settingsTable.rightTextColorB = b
                         ReloadAndUpdate()
                     end
-                    local sw, swUp = EllesmereUI.BuildColorSwatch(rgn, rgn:GetFrameLevel() + 5, swGet, swSet, nil, 20)
+                    local sw, swUp = EllesmereUI.BuildColorSwatch(rgn, rgn:GetFrameLevel() + 5, swGet, swSet, nil, EllesmereUI.INLINE_SWATCH_SIZE)
                     PP.Point(sw, "RIGHT", classSw, "LEFT", -8, 0)
                     rgn._lastInline = sw
                     EllesmereUI.OrderInlineAddon(rgn, sw, "swatch")
@@ -1210,7 +1333,7 @@ local function BuildMiniTextAndSize(W, parent, y, settingsTable, unitKey, enable
                             if cc then return cc.r, cc.g, cc.b end
                             return 1, 1, 1
                         end,
-                        function() end, nil, 20)
+                        function() end, nil, EllesmereUI.INLINE_SWATCH_SIZE)
                     PP.Point(classSw, "RIGHT", rgn._lastInline or rgn._control, "LEFT", -8, 0)
                     classSw:SetScript("OnClick", function()
                         if MVal("centerTextContent", "none") == "none" then return end
@@ -1225,7 +1348,7 @@ local function BuildMiniTextAndSize(W, parent, y, settingsTable, unitKey, enable
                         settingsTable.centerTextColorR = r; settingsTable.centerTextColorG = g; settingsTable.centerTextColorB = b
                         ReloadAndUpdate()
                     end
-                    local sw, swUp = EllesmereUI.BuildColorSwatch(rgn, rgn:GetFrameLevel() + 5, swGet, swSet, nil, 20)
+                    local sw, swUp = EllesmereUI.BuildColorSwatch(rgn, rgn:GetFrameLevel() + 5, swGet, swSet, nil, EllesmereUI.INLINE_SWATCH_SIZE)
                     PP.Point(sw, "RIGHT", classSw, "LEFT", -8, 0)
                     rgn._lastInline = sw
                     EllesmereUI.OrderInlineAddon(rgn, sw, "swatch")
@@ -1340,7 +1463,7 @@ local function BuildMiniTextAndSize(W, parent, y, settingsTable, unitKey, enable
                                 if cc then return cc.r, cc.g, cc.b end
                                 return 1, 1, 1
                             end,
-                            function() end, nil, 20)
+                            function() end, nil, EllesmereUI.INLINE_SWATCH_SIZE)
                         PP.Point(classSw, "RIGHT", rgn._lastInline or rgn._control, "LEFT", -8, 0)
                         classSw:SetScript("OnClick", function()
                             if MVal("extraTextContent", "none") == "none" then return end
@@ -1355,7 +1478,7 @@ local function BuildMiniTextAndSize(W, parent, y, settingsTable, unitKey, enable
                             settingsTable.extraTextColorR = r; settingsTable.extraTextColorG = g; settingsTable.extraTextColorB = b
                             ReloadAndUpdate()
                         end
-                        local sw, swUp = EllesmereUI.BuildColorSwatch(rgn, rgn:GetFrameLevel() + 5, swGet, swSet, nil, 20)
+                        local sw, swUp = EllesmereUI.BuildColorSwatch(rgn, rgn:GetFrameLevel() + 5, swGet, swSet, nil, EllesmereUI.INLINE_SWATCH_SIZE)
                         PP.Point(sw, "RIGHT", classSw, "LEFT", -8, 0)
                         rgn._lastInline = sw
                         EllesmereUI.OrderInlineAddon(rgn, sw, "swatch")
@@ -1454,6 +1577,9 @@ local function BuildMiniTextAndSize(W, parent, y, settingsTable, unitKey, enable
                     { type="toggle", label="Reverse Fill",
                       get=function() return MVal("powerReverseFill", false) end,
                       set=function(v) MSet("powerReverseFill", v) end },
+                    { type="toggle", label="Smooth Power Bars",
+                      get=function() return MVal("smoothPowerBars", false) end,
+                      set=function(v) MSet("smoothPowerBars", v) end },
                 },
             })
         end
@@ -1471,31 +1597,104 @@ local function BuildMiniTextAndSize(W, parent, y, settingsTable, unitKey, enable
               setValue=function(v) MSet("powerBarOpacity", v) end });  y = y - h
         -- Inline Power Colored + Custom background swatches on Bar Background
         -- (left region); both toggle powerBgPowerColored, the inactive one
-        -- dims to 0.3 (mirrors the Main Frames power Bar Background).
+        -- dims to 0.3 (mirrors the Main Frames power Bar Background). The
+        -- background Gradient sits left of them, as on the Main Frames.
+        local function PwrBgRepaint() ReloadAndUpdate() end
+        -- The player's power color darkened as the background draws it (the
+        -- Power Type override first, as the runtime's ResolveUnitPowerColor).
+        local function PwrBgPowerRGB()
+            local r, g, b = EllesmereUI.ResolveUnitPowerColor("player")
+            if not r then
+                local _, pToken = UnitPowerType("player")
+                local info = EllesmereUI.GetPowerColor(pToken or "MANA") or EllesmereUI.GetPowerColor("MANA")
+                r, g, b = info.r, info.g, info.b
+            end
+            local f = EllesmereUI.GetPowerBgDarkenFactor()
+            return r * f, g * f, b * f
+        end
+        local powerBgGradient = {
+            tooltip = "Gradient", hasAlpha = false,
+            getValue = function()
+                local c = MGet("powerBgGradientColor")
+                if c then return c.r, c.g, c.b, 1 end
+                return 0.20, 0.20, 0.80, 1
+            end,
+            setValue = function(r, g, b)
+                settingsTable.powerBgGradientColor = { r = r, g = g, b = b }
+                PwrBgRepaint()
+            end,
+            gradientPicker = {
+                enabled = function() return MVal("powerBgGradientEnabled", false) == true end,
+                setEnabled = function(v) settingsTable.powerBgGradientEnabled = v and true or false; PwrBgRepaint() end,
+                dir = function() return MVal("powerBgGradientDir", "HORIZONTAL") == "VERTICAL" and "VERTICAL" or "HORIZONTAL" end,
+                setDir = function(v) settingsTable.powerBgGradientDir = v; PwrBgRepaint() end,
+                start = function()
+                    if MVal("powerBgPowerColored", false) then
+                        local r, g, b = PwrBgPowerRGB()
+                        return r, g, b, 1
+                    end
+                    local c = MGet("customPowerBgColor")
+                    if c then return c.r, c.g, c.b, 1 end
+                    return 17/255, 17/255, 17/255, 1
+                end,
+                setStart = function(r, g, b)
+                    local wasPower = settingsTable.powerBgPowerColored
+                    settingsTable.customPowerBgColor = { r = r, g = g, b = b }
+                    settingsTable.powerBgPowerColored = false
+                    PwrBgRepaint()
+                    if wasPower then EllesmereUI:RefreshPage() end
+                end,
+                startCustom = function()
+                    local c = MGet("customPowerBgColor")
+                    if c then return c.r, c.g, c.b, 1 end
+                    return 17/255, 17/255, 17/255, 1
+                end,
+                -- Start's Power chip: the Power Colored Background swatch's mode.
+                startModes = {
+                    { id = "power", label = "Power",
+                      on = function() return MVal("powerBgPowerColored", false) and true or false end,
+                      set = function() settingsTable.powerBgPowerColored = true; PwrBgRepaint() end,
+                      color = PwrBgPowerRGB,
+                      follows = "Follows each unit's power color" },
+                },
+                -- End's chip: the end color follows each unit's power color
+                -- (powerBgGradientEndMode; unset = the picked end color).
+                endModes = EllesmereUI.GradientEndModes(function() return settingsTable end,
+                    "powerBgGradientEndMode", PwrBgRepaint, { "power" }, nil, nil,
+                    { power = function() return EllesmereUI.ResolveUnitPowerColor("player") end }),
+                startNote = function()
+                    if MVal("powerBgPowerColored", false) then
+                        return "Each unit's power color (yours shown here). Picking a color switches to the custom background color."
+                    end
+                end,
+                snapshot = function()
+                    return EllesmereUI.KeySnapshot(settingsTable, PwrBgRepaint, "powerBgGradientEnabled",
+                        "powerBgGradientDir", "powerBgGradientColor", "powerBgGradientEndMode", "customPowerBgColor",
+                        "powerBgPowerColored")
+                end,
+            },
+        }
         if not EllesmereUI._prebuilding then
             local rgn = pwrRow2._leftRegion
-            local bgPwrGet = function()
-                local _, pToken = UnitPowerType("player")
-                local info = EllesmereUI.GetPowerColor(pToken or "MANA")
-                local f = EllesmereUI.GetPowerBgDarkenFactor()
-                return info.r * f, info.g * f, info.b * f
-            end
-            local bgPwrSw, bgPwrUpdate = EllesmereUI.BuildColorSwatch(rgn, rgn:GetFrameLevel() + 5, bgPwrGet, function() end, false, 20)
+            local bgPwrGet = PwrBgPowerRGB
+            local bgPwrSw, bgPwrUpdate = EllesmereUI.BuildColorSwatch(rgn, rgn:GetFrameLevel() + 5, bgPwrGet, function() end, false, EllesmereUI.INLINE_SWATCH_SIZE)
             bgPwrSw._eabOrigClick = bgPwrSw:GetScript("OnClick")
             bgPwrSw:SetScript("OnClick", function()
                 settingsTable.powerBgPowerColored = true
                 ReloadAndUpdate(); EllesmereUI:RefreshPage()
             end)
-            bgPwrSw:HookScript("OnEnter", function() EllesmereUI.ShowWidgetTooltip(bgPwrSw, "Power Colored Background. Power colors can be adjusted in Global Settings -> Colors.") end)
+            bgPwrSw:HookScript("OnEnter", function() EllesmereUI.ShowWidgetTooltip(bgPwrSw, "Power Colored Background. Power colors can be adjusted in Appearance -> Colors.") end)
             bgPwrSw:HookScript("OnLeave", function() EllesmereUI.HideWidgetTooltip() end)
             PP.Point(bgPwrSw, "RIGHT", rgn._lastInline or rgn._control, "LEFT", -8, 0)
             rgn._lastInline = bgPwrSw
             EllesmereUI.OrderInlineAddon(rgn, bgPwrSw, "swatch")
+            local bgPwrAlpha = EllesmereUI.GradientSibling(rgn, bgPwrSw,
+                { refreshAlpha = function() return MVal("powerBgPowerColored", false) and 1 or 0.3 end }, powerBgGradient)
             RegisterWidgetRefresh(function()
                 bgPwrUpdate()
-                bgPwrSw:SetAlpha(MVal("powerBgPowerColored", false) and 1 or 0.3)
+                bgPwrSw:SetAlpha(bgPwrAlpha())
             end)
-            bgPwrSw:SetAlpha(MVal("powerBgPowerColored", false) and 1 or 0.3)
+            bgPwrSw:SetAlpha(bgPwrAlpha())
 
             local bgGet = function()
                 local c = MGet("customPowerBgColor")
@@ -1506,7 +1705,7 @@ local function BuildMiniTextAndSize(W, parent, y, settingsTable, unitKey, enable
                 settingsTable.customPowerBgColor = { r=r, g=g, b=b }
                 ReloadAndUpdate()
             end
-            local bgSw, bgSwUp = EllesmereUI.BuildColorSwatch(rgn, rgn:GetFrameLevel() + 5, bgGet, bgSet, false, 20)
+            local bgSw, bgSwUp = EllesmereUI.BuildColorSwatch(rgn, rgn:GetFrameLevel() + 5, bgGet, bgSet, false, EllesmereUI.INLINE_SWATCH_SIZE)
             bgSw._eabOrigClick = bgSw:GetScript("OnClick")
             bgSw:SetScript("OnClick", function(self)
                 if MVal("powerBgPowerColored", false) then
@@ -1521,12 +1720,16 @@ local function BuildMiniTextAndSize(W, parent, y, settingsTable, unitKey, enable
             PP.Point(bgSw, "RIGHT", rgn._lastInline or rgn._control, "LEFT", -8, 0)
             rgn._lastInline = bgSw
             EllesmereUI.OrderInlineAddon(rgn, bgSw, "swatch")
+            local bgAlpha = EllesmereUI.GradientSibling(rgn, bgSw,
+                { refreshAlpha = function() return MVal("powerBgPowerColored", false) and 0.3 or 1 end }, powerBgGradient)
             RegisterWidgetRefresh(function()
                 bgSwUp()
-                bgSw:SetAlpha(MVal("powerBgPowerColored", false) and 0.3 or 1)
+                bgSw:SetAlpha(bgAlpha())
             end)
-            bgSw:SetAlpha(MVal("powerBgPowerColored", false) and 0.3 or 1)
+            bgSw:SetAlpha(bgAlpha())
         end
+        -- The search finds it as "Gradient" under the row, so it is built outside the prebuild guard.
+        EllesmereUI.BuildInlineSwatches(pwrRow2._leftRegion, { powerBgGradient })
         -- Inline Power Colored + Custom fill swatches on Fill Color (right
         -- region); both toggle powerPercentPowerColor (default on = power
         -- colored), the inactive one dims to 0.3.
@@ -1537,13 +1740,13 @@ local function BuildMiniTextAndSize(W, parent, y, settingsTable, unitKey, enable
                 local info = EllesmereUI.GetPowerColor(pToken or "MANA")
                 return info.r, info.g, info.b
             end
-            local fPwrSw, fPwrUpdate = EllesmereUI.BuildColorSwatch(rgn, rgn:GetFrameLevel() + 5, fPwrGet, function() end, false, 20)
+            local fPwrSw, fPwrUpdate = EllesmereUI.BuildColorSwatch(rgn, rgn:GetFrameLevel() + 5, fPwrGet, function() end, false, EllesmereUI.INLINE_SWATCH_SIZE)
             fPwrSw._eabOrigClick = fPwrSw:GetScript("OnClick")
             fPwrSw:SetScript("OnClick", function()
                 settingsTable.powerPercentPowerColor = true
                 ReloadAndUpdate(); EllesmereUI:RefreshPage()
             end)
-            fPwrSw:HookScript("OnEnter", function() EllesmereUI.ShowWidgetTooltip(fPwrSw, "Power Colored Fill. Power colors can be adjusted in Global Settings -> Colors.") end)
+            fPwrSw:HookScript("OnEnter", function() EllesmereUI.ShowWidgetTooltip(fPwrSw, "Power Colored Fill. Power colors can be adjusted in Appearance -> Colors.") end)
             fPwrSw:HookScript("OnLeave", function() EllesmereUI.HideWidgetTooltip() end)
             PP.Point(fPwrSw, "RIGHT", rgn._lastInline or rgn._control, "LEFT", -8, 0)
             rgn._lastInline = fPwrSw
@@ -1563,7 +1766,7 @@ local function BuildMiniTextAndSize(W, parent, y, settingsTable, unitKey, enable
                 settingsTable.customPowerFillColor = { r=r, g=g, b=b }
                 ReloadAndUpdate()
             end
-            local fSw, fSwUp = EllesmereUI.BuildColorSwatch(rgn, rgn:GetFrameLevel() + 5, fGet, fSet, false, 20)
+            local fSw, fSwUp = EllesmereUI.BuildColorSwatch(rgn, rgn:GetFrameLevel() + 5, fGet, fSet, false, EllesmereUI.INLINE_SWATCH_SIZE)
             fSw._eabOrigClick = fSw:GetScript("OnClick")
             fSw:SetScript("OnClick", function(self)
                 if MVal("powerPercentPowerColor", true) ~= false then
@@ -1646,7 +1849,7 @@ local function BuildMiniTextAndSize(W, parent, y, settingsTable, unitKey, enable
                 function(r, g, b)
                     settingsTable.powerTextColor = { r=r, g=g, b=b }
                     ReloadAndUpdate()
-                end, false, 20)
+                end, false, EllesmereUI.INLINE_SWATCH_SIZE)
             PP.Point(customSw, "RIGHT", rgn._lastInline or rgn._control, "LEFT", -8, 0)
             rgn._lastInline = customSw
             EllesmereUI.OrderInlineAddon(rgn, customSw, "swatch")
@@ -1667,7 +1870,7 @@ local function BuildMiniTextAndSize(W, parent, y, settingsTable, unitKey, enable
                     if info then return info.r, info.g, info.b end
                     return 1, 1, 1
                 end,
-                function() end, false, 20)
+                function() end, false, EllesmereUI.INLINE_SWATCH_SIZE)
             PP.Point(powerSw, "RIGHT", customSw, "LEFT", -8, 0)
             rgn._lastInline = powerSw
             EllesmereUI.OrderInlineAddon(rgn, powerSw, "swatch")
@@ -1719,28 +1922,37 @@ local function BuildMiniTextAndSize(W, parent, y, settingsTable, unitKey, enable
               getValue=function() return MVal("powerBorderSize", 0) end,
               setValue=function(v) MSet("powerBorderSize", v) end },
             EllesmereUI.BlankRowCfg());  y = y - h
-        if not EllesmereUI._prebuilding then
-            local rgn = pwrBorderRow._leftRegion
-            local swatch, updateSwatch = EllesmereUI.BuildColorSwatch(
-                rgn, pwrBorderRow:GetFrameLevel() + 3,
-                function()
-                    local c = MGet("powerBorderColor") or { r=0, g=0, b=0 }
-                    return c.r, c.g, c.b, MVal("powerBorderAlpha", 1)
-                end,
-                function(r, g, b, a)
-                    settingsTable.powerBorderColor = { r=r, g=g, b=b }
-                    settingsTable.powerBorderAlpha = a
-                    ReloadAndUpdate()
-                end,
-                true, 20)
-            PP.Point(swatch, "RIGHT", rgn._control, "LEFT", -8, 0)
-            swatch:SetScript("OnEnter", function()
-                EllesmereUI.ShowWidgetTooltip(swatch, "Border Color")
-            end)
-            swatch:SetScript("OnLeave", function() EllesmereUI.HideWidgetTooltip() end)
-            rgn._lastInline = swatch
-            EllesmereUI.OrderInlineAddon(rgn, swatch, "swatch")
-            RegisterWidgetRefresh(updateSwatch)
+        -- The border Gradient (the parent's gradient swatch over
+        -- powerBorderGradientEnabled / Dir / Color, from the border color, on
+        -- the style the bar is painted with) and the border color, one list,
+        -- so the color dims while the gradient is on. The search pass indexes
+        -- the gradient and builds none.
+        do
+            local function PaintedStyle()
+                local pos = ns.UF_PowerPos(settingsTable)
+                if pos == "above" or pos == "below" then return "solid" end
+                return settingsTable.powerBorderStyle or "solid"
+            end
+            EllesmereUI.BuildInlineSwatches(pwrBorderRow._leftRegion, {
+                ns.UFO_BorderGradientSwatch(function() return settingsTable end, "powerBorder", PaintedStyle,
+                    function() return MVal("powerBorderSize", 0) end, ReloadAndUpdate,
+                    -- The stock looks draw their own power bar, without this border.
+                    function()
+                        if EllesmereUI.BlizzStyle.Get("unitframes") then
+                            return EllesmereUI.DisabledTooltip(EllesmereUI.BlizzStyle.Label("unitframes"), "disabled")
+                        end
+                    end),
+                { tooltip = "Border Color", hasAlpha = true,
+                  getValue = function()
+                      local c = MGet("powerBorderColor") or { r=0, g=0, b=0 }
+                      return c.r, c.g, c.b, MVal("powerBorderAlpha", 1)
+                  end,
+                  setValue = function(r, g, b, a)
+                      settingsTable.powerBorderColor = { r=r, g=g, b=b }
+                      settingsTable.powerBorderAlpha = a
+                      ReloadAndUpdate()
+                  end },
+            })
         end
     end
 
@@ -1800,7 +2012,7 @@ local function AttachPortraitSideCog(rgn, settingsTable, withArtStyle, unitKey)
             disabledTooltip="This option requires Art Style to be set to Class", rawTooltip=true }
         -- The Non-Player Portrait opt-in and its choice, as on the main frames.
         rows[#rows + 1] = { type="toggle", label="Custom Non-Player Portrait",
-            tooltip="Pick what NPCs show in Class art instead of their 2D portrait.",
+            tooltip="What NPCs show in Class art instead of their 2D portrait.",
             get=function() return settingsTable.portraitNonPlayerOn == true end,
             set=function(v)
                 settingsTable.portraitNonPlayerOn = v or nil
@@ -1827,7 +2039,7 @@ local function AttachPortraitSideCog(rgn, settingsTable, withArtStyle, unitKey)
     end
     if unitKey == "targettarget" or unitKey == "boss" then
         rows[#rows + 1] = { type="toggle", label="Mirror Portrait",
-            tooltip="Mirrors playable-race portraits in 2D. Always flips class art horizontally.",
+            tooltip="Flips 2D race portraits. Class art always flips.",
             disabled=function() return EllesmereUI.BlizzStyle.Get("unitframes") end,
             disabledTooltip=function() return EllesmereUI.BlizzStyle.Label("unitframes") end,
             requireState="disabled",
@@ -1850,7 +2062,7 @@ local function AttachPortraitSideCog(rgn, settingsTable, withArtStyle, unitKey)
                 ApplyMirror()
             end }
         rows[#rows + 1] = { type="toggle", label="Vertical Border Separator",
-            tooltip="Draws the selected border style between the attached portrait and the bars.",
+            tooltip="Draws the border between the portrait and the bars.",
             disabled=function()
                 local donor = unitKey == "boss" and ns.UF_BossBorderSettings() or GetMiniDonorSettings(unitKey)
                 return EllesmereUI.BlizzStyle.Get("unitframes") or (settingsTable.borderSizeOverride or donor.borderSize or 1) <= 0
@@ -1925,9 +2137,8 @@ function ns.UFO_BuildFoTToTOptions(W, parent, y, settingsTable, unitKey)
             AttachPortraitSideCog(portraitRow._rightRegion, settingsTable, true, unitKey)
         end
         AttachFrameSourceCog(portraitRow._leftRegion, unitKey, {
-            tooltip = "Due to Blizzard API restrictions, Blizzard's native " .. childName
-                .. " can't be hidden in combat and will show the whole time you are in combat. Recommended: match the "
-                .. parentLabel .. " frame's source -- both Blizzard Default, or both EllesmereUI.",
+            tooltip = "Blizzard's " .. childName .. " can't hide in combat. Match the "
+                .. parentLabel .. " frame's source.",
             disabled = function() return ns.GetUnitFrameSource(parentKey) ~= "blizzard" end,
             disabledTooltip = "\"Blizzard Default\" is only available when the " .. parentLabel
                 .. " frame's source is set to Blizzard Default -- the " .. childName
@@ -1994,7 +2205,7 @@ function ns.UFO_BuildPetOptions(W, parent, y)
         AttachFrameSourceCog(portraitRow._leftRegion, "pet", {
             extraRows = {
                 { type = "toggle", label = "Always Show Pet Frame",
-                  tooltip = "Show the pet frame whenever you have a pet, ignoring the Player frame's visibility settings.",
+                  tooltip = "Ignores the Player frame's visibility settings.",
                   get = function() return db.profile.pet.alwaysShow == true end,
                   set = function(v)
                       db.profile.pet.alwaysShow = v and true or nil
@@ -2023,7 +2234,6 @@ function ns.UFO_BuildPetOptions(W, parent, y)
             -- Row 1: Show Happiness | Size
             happyRow, hh = Ww:DualRow(pp, yy,
                 { type="toggle", text="Show Happiness",
-                  tooltip="Shows your hunter pet's happiness beside the pet frame.",
                   getValue=function() return P.happinessEnabled ~= false end,
                   setValue=function(v)
                       P.happinessEnabled = v
@@ -2131,7 +2341,6 @@ function ns.UFO_BuildPetOptions(W, parent, y)
         if anyOn() then
             _, h = W:DualRow(parent, y,
                 { type="dropdown", text="Copy Auras From",
-                  tooltip="The frame whose aura look the pet copies.",
                   values={ target="Target", focus="Focus", player="Player" },
                   order={ "target", "focus", "player" },
                   getValue=function() return ns.UF_MiniAuraSourceKey("pet") end,
@@ -2166,8 +2375,8 @@ function ns.UFO_BuildPetOptions(W, parent, y)
         local function castOff() return P.showCastbar ~= true end
         _, h = W:SectionHeader(parent, "CAST BAR", y);  y = y - h
         _, h = W:DualRow(parent, y,
-            { type="toggle", text="Show Cast Bar",
-              tooltip="Shows a cast bar for your pet's spells (e.g. Seduction). Turning it on needs a reload. Position it in Unlock Mode.",
+            { type="toggle", text="Show Cast Bar", undoDeep=true,
+              tooltip="Turning it on needs a reload.",
               getValue=function() return P.showCastbar == true end,
               setValue=function(v)
                   P.showCastbar = v
@@ -2188,16 +2397,18 @@ function ns.UFO_BuildPetOptions(W, parent, y)
               disabled=castOff, disabledTooltip="Show Cast Bar",
               getValue=function() return P.castbarWidth or 120 end,
               setValue=function(v) P.castbarWidth = v; ReloadAndUpdate() end });  y = y - h
-        _, h = W:DualRow(parent, y,
+        local petCastRow
+        petCastRow, h = W:DualRow(parent, y,
             { type="slider", text="Cast Bar Height", min=1, max=40, step=1,
               disabled=castOff, disabledTooltip="Show Cast Bar",
               getValue=function() return P.castbarHeight or 12 end,
               setValue=function(v) P.castbarHeight = v; ReloadAndUpdate() end },
             { type="toggle", text="Hide When Idle",
-              tooltip="Only show the cast bar while a cast is in progress.",
               disabled=castOff, disabledTooltip="Show Cast Bar",
               getValue=function() return P.castbarHideWhenInactive ~= false end,
               setValue=function(v) P.castbarHideWhenInactive = v; ReloadAndUpdate() end });  y = y - h
+        -- Corner Radius cog on Cast Bar Height (ns.UF_RoundCastBar).
+        ns.UF_CastRadiusCog(petCastRow._leftRegion, function() return db.profile.pet end, ReloadAndUpdate, castOff)
     end
 
     -- Store click targets for hover highlight system
@@ -2390,12 +2601,12 @@ function ns.UFO_BuildBossOptions(W, parent, y)
             or not db.profile.boss.simpleBuffShowCooldownText
         end
         simpleBuffRow, hh = Ww:DualRow(pp, yy,
-            { type="dropdown", text="Simple Buff Display",
+            { type="dropdown", text="Simple Buff Display", undoDeep=true,
               disabled = function()
                   return BossBuffLocationActive()
               end,
               disabledTooltip="Buffs Location", requireState="disabled",
-              tooltip = "Force boss buffs into a single large column matched to the frame height.",
+              tooltip = "Shows boss buffs in one tall column matching the frame height.",
               values = { none = "None", left = "Left", right = "Right" },
               order = { "none", "left", "right" },
               getValue=function() return ns.GetBossSimpleBuffMode(db.profile.boss) end,
@@ -2498,7 +2709,7 @@ function ns.UFO_BuildBossOptions(W, parent, y)
             do
                 local sw, upd = EllesmereUI.BuildColorSwatch(rightRgn, rightRgn:GetFrameLevel() + 5,
                     function() local c = db.profile.boss.buffCooldownTextColor; if c then return c.r, c.g, c.b end; return 1, 1, 1 end,
-                    function(r, g, b) db.profile.boss.buffCooldownTextColor = { r=r, g=g, b=b }; ReloadAndUpdate() end, false, 20)
+                    function(r, g, b) db.profile.boss.buffCooldownTextColor = { r=r, g=g, b=b }; ReloadAndUpdate() end, false, EllesmereUI.INLINE_SWATCH_SIZE)
                 sw:HookScript("OnEnter", function() EllesmereUI.ShowWidgetTooltip(sw, "Duration Text Color") end)
                 sw:HookScript("OnLeave", function() EllesmereUI.HideWidgetTooltip() end)
                 PP.Point(sw, "RIGHT", rightRgn._lastInline or rightRgn._control, "LEFT", -8, 0)
@@ -2511,7 +2722,7 @@ function ns.UFO_BuildBossOptions(W, parent, y)
             do
                 local sw, upd = EllesmereUI.BuildColorSwatch(rightRgn, rightRgn:GetFrameLevel() + 5,
                     function() local c = db.profile.boss.buffStackTextColor; if c then return c.r, c.g, c.b end; return 1, 1, 1 end,
-                    function(r, g, b) db.profile.boss.buffStackTextColor = { r=r, g=g, b=b }; ReloadAndUpdate() end, false, 20)
+                    function(r, g, b) db.profile.boss.buffStackTextColor = { r=r, g=g, b=b }; ReloadAndUpdate() end, false, EllesmereUI.INLINE_SWATCH_SIZE)
                 sw:HookScript("OnEnter", function() EllesmereUI.ShowWidgetTooltip(sw, "Stack Text Color") end)
                 sw:HookScript("OnLeave", function() EllesmereUI.HideWidgetTooltip() end)
                 PP.Point(sw, "RIGHT", rightRgn._lastInline or rightRgn._control, "LEFT", -8, 0)
@@ -2536,12 +2747,12 @@ function ns.UFO_BuildBossOptions(W, parent, y)
             or not db.profile.boss.simpleDebuffShowCooldownText
         end
         simpleRow, hh = Ww:DualRow(pp, yy,
-            { type="dropdown", text="Simple Debuff Display",
+            { type="dropdown", text="Simple Debuff Display", undoDeep=true,
               disabled = function()
                   return BossDebuffLocationActive()
               end,
               disabledTooltip="Debuffs Location", requireState="disabled",
-              tooltip = "Force boss debuffs into a single large column matched to the frame height.",
+              tooltip = "Shows boss debuffs in one tall column matching the frame height.",
               values = { none = "None", left = "Left", right = "Right" },
               order = { "none", "left", "right" },
               getValue=function() return ns.GetBossSimpleDebuffMode(db.profile.boss) end,
@@ -2648,7 +2859,7 @@ function ns.UFO_BuildBossOptions(W, parent, y)
                 do
                     local sw, upd = EllesmereUI.BuildColorSwatch(rightRgn, rightRgn:GetFrameLevel() + 5,
                         function() local c = db.profile.boss.debuffCooldownTextColor; if c then return c.r, c.g, c.b end; return 1, 1, 1 end,
-                        function(r, g, b) db.profile.boss.debuffCooldownTextColor = { r=r, g=g, b=b }; ReloadAndUpdate() end, false, 20)
+                        function(r, g, b) db.profile.boss.debuffCooldownTextColor = { r=r, g=g, b=b }; ReloadAndUpdate() end, false, EllesmereUI.INLINE_SWATCH_SIZE)
                     sw:HookScript("OnEnter", function() EllesmereUI.ShowWidgetTooltip(sw, "Duration Text Color") end)
                     sw:HookScript("OnLeave", function() EllesmereUI.HideWidgetTooltip() end)
                     PP.Point(sw, "RIGHT", rightRgn._lastInline or rightRgn._control, "LEFT", -8, 0)
@@ -2661,7 +2872,7 @@ function ns.UFO_BuildBossOptions(W, parent, y)
                 do
                     local sw, upd = EllesmereUI.BuildColorSwatch(rightRgn, rightRgn:GetFrameLevel() + 5,
                         function() local c = db.profile.boss.debuffStackTextColor; if c then return c.r, c.g, c.b end; return 1, 1, 1 end,
-                        function(r, g, b) db.profile.boss.debuffStackTextColor = { r=r, g=g, b=b }; ReloadAndUpdate() end, false, 20)
+                        function(r, g, b) db.profile.boss.debuffStackTextColor = { r=r, g=g, b=b }; ReloadAndUpdate() end, false, EllesmereUI.INLINE_SWATCH_SIZE)
                     sw:HookScript("OnEnter", function() EllesmereUI.ShowWidgetTooltip(sw, "Stack Text Color") end)
                     sw:HookScript("OnLeave", function() EllesmereUI.HideWidgetTooltip() end)
                     PP.Point(sw, "RIGHT", rightRgn._lastInline or rightRgn._control, "LEFT", -8, 0)
@@ -2835,7 +3046,7 @@ function ns.UFO_BuildBossOptions(W, parent, y)
                 do
                     local sw, upd = EllesmereUI.BuildColorSwatch(rightRgn, rightRgn:GetFrameLevel() + 5,
                         function() local c = db.profile.boss.buffCooldownTextColor; if c then return c.r, c.g, c.b end; return 1, 1, 1 end,
-                        function(r, g, b) db.profile.boss.buffCooldownTextColor = { r=r, g=g, b=b }; ReloadAndUpdate() end, false, 20)
+                        function(r, g, b) db.profile.boss.buffCooldownTextColor = { r=r, g=g, b=b }; ReloadAndUpdate() end, false, EllesmereUI.INLINE_SWATCH_SIZE)
                     sw:HookScript("OnEnter", function() EllesmereUI.ShowWidgetTooltip(sw, "Duration Text Color") end)
                     sw:HookScript("OnLeave", function() EllesmereUI.HideWidgetTooltip() end)
                     PP.Point(sw, "RIGHT", rightRgn._lastInline or rightRgn._control, "LEFT", -8, 0)
@@ -2848,7 +3059,7 @@ function ns.UFO_BuildBossOptions(W, parent, y)
                 do
                     local sw, upd = EllesmereUI.BuildColorSwatch(rightRgn, rightRgn:GetFrameLevel() + 5,
                         function() local c = db.profile.boss.buffStackTextColor; if c then return c.r, c.g, c.b end; return 1, 1, 1 end,
-                        function(r, g, b) db.profile.boss.buffStackTextColor = { r=r, g=g, b=b }; ReloadAndUpdate() end, false, 20)
+                        function(r, g, b) db.profile.boss.buffStackTextColor = { r=r, g=g, b=b }; ReloadAndUpdate() end, false, EllesmereUI.INLINE_SWATCH_SIZE)
                     sw:HookScript("OnEnter", function() EllesmereUI.ShowWidgetTooltip(sw, "Stack Text Color") end)
                     sw:HookScript("OnLeave", function() EllesmereUI.HideWidgetTooltip() end)
                     PP.Point(sw, "RIGHT", rightRgn._lastInline or rightRgn._control, "LEFT", -8, 0)
@@ -2873,9 +3084,9 @@ function ns.UFO_BuildBossOptions(W, parent, y)
                 -- the Main Frames list).
                 buffFilterItems = {
                     { isHeader = true, label = "Show", rightLabel = "Hide" },
-                    { key = "stealable",         label = "Stealable",          dual = true, tooltip = "Buffs you can spellsteal or purge" },
+                    { key = "stealable",         label = "Stealable",          dual = true },
                     { key = "bigDefensive",      label = "Big Defensive",      dual = true, tooltip = "Major defensive cooldowns" },
-                    { key = "dispellable",       label = "Dispellable",        dual = true, tooltip = "Auras with a dispel type you can dispel" },
+                    { key = "dispellable",       label = "Dispellable",        dual = true },
                 }
                 BUFF_FILTER_KEYS = { ownOnly = "onlyPlayerBuffs", raidFrames = "buffRaid", raidInCombat = "buffRaidInCombat", dispellable = "buffDispellable", crowdControl = "buffCrowdControl", bigDefensive = "buffBigDefensive", externalDefensive = "buffExternalDefensive", cancelable = "buffCancelable", stealable = "buffStealable" }
                 BOSS_BUFF_NEG_SKEYS   = { stealable = "Stealable", bigDefensive = "BigDefensive", dispellable = "Dispellable" }
@@ -2978,7 +3189,7 @@ do  -- Arrows button on Debuff Size (X/Y cluster offset)
                     do
                         local sw, upd = EllesmereUI.BuildColorSwatch(rightRgn, rightRgn:GetFrameLevel() + 5,
                             function() local c = db.profile.boss.debuffCooldownTextColor; if c then return c.r, c.g, c.b end; return 1, 1, 1 end,
-                            function(r, g, b) db.profile.boss.debuffCooldownTextColor = { r=r, g=g, b=b }; ReloadAndUpdate() end, false, 20)
+                            function(r, g, b) db.profile.boss.debuffCooldownTextColor = { r=r, g=g, b=b }; ReloadAndUpdate() end, false, EllesmereUI.INLINE_SWATCH_SIZE)
                         sw:HookScript("OnEnter", function() EllesmereUI.ShowWidgetTooltip(sw, "Duration Text Color") end)
                         sw:HookScript("OnLeave", function() EllesmereUI.HideWidgetTooltip() end)
                         PP.Point(sw, "RIGHT", rightRgn._lastInline or rightRgn._control, "LEFT", -8, 0)
@@ -2991,7 +3202,7 @@ do  -- Arrows button on Debuff Size (X/Y cluster offset)
                     do
                         local sw, upd = EllesmereUI.BuildColorSwatch(rightRgn, rightRgn:GetFrameLevel() + 5,
                             function() local c = db.profile.boss.debuffStackTextColor; if c then return c.r, c.g, c.b end; return 1, 1, 1 end,
-                            function(r, g, b) db.profile.boss.debuffStackTextColor = { r=r, g=g, b=b }; ReloadAndUpdate() end, false, 20)
+                            function(r, g, b) db.profile.boss.debuffStackTextColor = { r=r, g=g, b=b }; ReloadAndUpdate() end, false, EllesmereUI.INLINE_SWATCH_SIZE)
                         sw:HookScript("OnEnter", function() EllesmereUI.ShowWidgetTooltip(sw, "Stack Text Color") end)
                         sw:HookScript("OnLeave", function() EllesmereUI.HideWidgetTooltip() end)
                         PP.Point(sw, "RIGHT", rightRgn._lastInline or rightRgn._control, "LEFT", -8, 0)
@@ -3015,17 +3226,7 @@ do  -- Arrows button on Debuff Size (X/Y cluster offset)
                     EllesmereUI.BlizzStyle.Gate("unitframes", { type="dropdown", text="Border Style", values=texValues, order=texOrder,
                       getValue=function() return B.auraBorderTexture or "solid" end,
                       setValue=function(v)
-                          local color, behind, behindUnitFrame = EllesmereUI.GetBorderStyleSelectDefaults(v)
-                          B.auraBorderTexture = v
-                          B.auraBorderTextureOffset = nil; B.auraBorderTextureOffsetY = nil
-                          B.auraBorderTextureShiftX = nil; B.auraBorderTextureShiftY = nil
-                          B.auraBorderBehind = behind
-                          B.auraBorderBehindUnitFrame = behindUnitFrame
-                          B.auraBorderR=color.r; B.auraBorderG=color.g; B.auraBorderB=color.b; B.auraBorderA=1
-                          local ds=EllesmereUI.GetBorderDefaultSize("unitframes",v); if ds then B.auraBorderSize=ds end
-                          -- A style pick returns the icons to their legacy step; clear a
-                          -- set exact size (false travels through mirror sync, nil would not).
-                          if B.auraBorderSizePx then B.auraBorderSizePx = false end
+                          ns.UF_PickAuraBorderStyle(B, v)
                           ReloadAndUpdate(); if ns.RefreshBossPreviewDebuffs then ns.RefreshBossPreviewDebuffs() end
                           -- The Width / Height Offset row exists only under a textured style.
                           EllesmereUI:RefreshPage(true)
@@ -3080,7 +3281,7 @@ do  -- Arrows button on Debuff Size (X/Y cluster offset)
                         { type="toggle",label="Show Behind",get=function() return B.auraBorderBehind or false end,set=function(v) B.auraBorderBehind=v;ReloadAndUpdate() end },
                         { type="toggle",label="Behind Unit Frame",get=function() return B.auraBorderBehindUnitFrame or false end,set=function(v) B.auraBorderBehindUnitFrame=v;ReloadAndUpdate() end },
                         { type="toggle",label="Border Above Effects",
-                          tooltip="Draws boss aura icon borders over their cooldown swipes and glows. Duration and stack text stay above the borders.",
+                          tooltip="Draws borders over the cooldown swipes and glows.",
                           disabled=function()
                               local tex = B.auraBorderTexture or "solid"
                               return B.auraBorderBehind or B.auraBorderBehindUnitFrame
@@ -3096,7 +3297,7 @@ do  -- Arrows button on Debuff Size (X/Y cluster offset)
                     local rgn=borderRow._rightRegion
                     local sw,upd=EllesmereUI.BuildColorSwatch(rgn,borderRow:GetFrameLevel()+3,
                         function() return B.auraBorderR or 0,B.auraBorderG or 0,B.auraBorderB or 0,B.auraBorderA or 1 end,
-                        function(r,g,b,a) B.auraBorderR=r;B.auraBorderG=g;B.auraBorderB=b;B.auraBorderA=a;ReloadAndUpdate() end,true,20)
+                        function(r,g,b,a) B.auraBorderR=r;B.auraBorderG=g;B.auraBorderB=b;B.auraBorderA=a;ReloadAndUpdate() end,true,EllesmereUI.INLINE_SWATCH_SIZE)
                     PP.Point(sw,"RIGHT",rgn._lastInline or rgn._control,"LEFT",-8,0)
                     rgn._lastInline=sw
                     EllesmereUI.RegisterWidgetRefresh(upd)
@@ -3176,7 +3377,7 @@ do  -- Arrows button on Debuff Size (X/Y cluster offset)
                         end
                         bt[BUFF_FILTER_KEYS[k]] = v
                         ReloadAndUpdate()
-                    end)
+                    end, nil, nil, nil, nil, nil, { undoDeep = true, undoAfter = function() ReloadAndUpdate() end })
                 PP.Point(cbDD, "RIGHT", rgn, "RIGHT", -20, 0)
                 rgn._control = cbDD; rgn._lastInline = nil
                 EllesmereUI.RegisterWidgetRefresh(cbRefresh)
@@ -3274,11 +3475,11 @@ do  -- Arrows button on Debuff Size (X/Y cluster offset)
         local bossTgtRow
         bossTgtRow, hh = Ww:DualRow(pp, yy,
             { type="slider", text="Out of Range Alpha", min=10, max=100, step=1,
-              tooltip="Fades boss frames when the boss is out of range of your spells. Set to 100% to disable the fade.",
+              tooltip="Fades the frame when out of range of your spells.",
               getValue=function() return math.floor(((db.profile.boss.oorAlpha or 0.4) * 100) + 0.5) end,
               setValue=function(v) db.profile.boss.oorAlpha = v / 100 end },
             { type="toggle", text="Spell Target",
-              tooltip = "Show the name of who the boss is casting on.",
+              tooltip = "Shows who the boss is casting on.",
               getValue=function() return db.profile.boss.showCastTarget == true end,
               setValue=function(v)
                   db.profile.boss.showCastTarget = v
@@ -3460,6 +3661,9 @@ do  -- Arrows button on Debuff Size (X/Y cluster offset)
               disabledTooltip="Show Cast Bar",
               getValue=function() return B.castbarHeight or 14 end,
               setValue=function(v) B.castbarHeight = v; ReloadAndUpdate() end });  yy = yy - hh
+        -- Corner Radius cog on Cast Bar Height (ns.UF_RoundCastBar).
+        ns.UF_CastRadiusCog(castMainRow._rightRegion, function() return B end, ReloadAndUpdate,
+            function() return B.showCastbar == false end)
         -- Inline settings cog matching target/focus, plus boss positioning.
         do
             EllesmereUI.BuildInlineCog(castMainRow._leftRegion, {
@@ -3467,23 +3671,21 @@ do  -- Arrows button on Debuff Size (X/Y cluster offset)
                 title = "Cast Bar",
                 rows = {
                     { type="toggle", label="Hide When Idle",
-                      tooltip="Only show the cast bar while a cast is in progress; hide it the rest of the time.",
                       get=function() return B.castbarHideWhenInactive ~= false end,
                       set=function(v) B.castbarHideWhenInactive = v; ReloadAndUpdate() end },
                     { type="slider", label="Fill Opacity", min=0, max=100, step=1,
-                      tooltip="Opacity of the cast bar fill; below 100 the world shows through the fill instead of the background.",
                       get=function() return B.castFillOpacity or 100 end,
                       set=function(v) B.castFillOpacity = v; ReloadAndUpdate() end },
                     { type="toggle", label="Raise Cast Bar Strata (All)",
-                      tooltip="Lifts player, target, focus, and boss cast bars above other frames so they are never hidden behind them.",
+                      tooltip="Raises all cast bars above other frames.",
                       get=function() return db.profile.raiseCastbarStrata ~= false end,
                       set=function(v) db.profile.raiseCastbarStrata = v; ReloadAndUpdate() end },
                     { type="toggle", label="Show Kick Ready Mid-Cast Tick",
-                      tooltip="Shows a small white tick mark where the cast will be when your interrupt comes off cooldown.",
+                      tooltip="Marks where the cast will be when your interrupt is ready.",
                       get=function() return B.castbarKickTickEnabled ~= false end,
                       set=function(v) B.castbarKickTickEnabled = v; ReloadAndUpdate() end },
                     { type="toggle", label="Show Kick Ready Mid-Cast Bar",
-                      tooltip="Colors the cast segment during which your interrupt will be available.",
+                      tooltip="Colors the part of the cast your interrupt is ready for.",
                       get=function() return B.castbarInterruptMidCastEnabled == true end,
                       set=function(v) B.castbarInterruptMidCastEnabled = v; ReloadAndUpdate(); EllesmereUI:RefreshPage() end },
                     -- Dims just the cast bar (not the whole frame) when the
@@ -3508,7 +3710,6 @@ do  -- Arrows button on Debuff Size (X/Y cluster offset)
                     -- Opt-in for the Border Style | Border Size rows (built
                     -- below only while on; the rebuild shows or drops them).
                     { type="toggle", label="Custom Border Style",
-                      tooltip="Show the border style and size controls for the cast bar.",
                       disabled=function() return EllesmereUI.BlizzStyle.Get("unitframes") end,
                       disabledTooltip=function() return EllesmereUI.BlizzStyle.Label("unitframes") end,
                       requireState="disabled",
@@ -3529,7 +3730,7 @@ do  -- Arrows button on Debuff Size (X/Y cluster offset)
                     function(r, g, b)
                         B[colorKey] = { r=r, g=g, b=b }
                         ReloadAndUpdate()
-                    end, false, 20)
+                    end, false, EllesmereUI.INLINE_SWATCH_SIZE)
                 sw:SetPoint("RIGHT", rgn._lastInline or rgn._control, "LEFT", -8, 0)
                 sw:SetScript("OnEnter", function(self) EllesmereUI.ShowWidgetTooltip(self, tooltip) end)
                 sw:SetScript("OnLeave", function() EllesmereUI.HideWidgetTooltip() end)
@@ -3569,7 +3770,7 @@ do  -- Arrows button on Debuff Size (X/Y cluster offset)
               getValue=function() return B.showCastIcon ~= false end,
               setValue=function(v) B.showCastIcon = v; ReloadAndUpdate() end },
             { type="slider", text="Cast Bar Width", min=0, max=500, step=1,
-              tooltip="Sets a custom width for the cast bar. Set to 0 to match the boss frame width.",
+              tooltip="0 matches the boss frame width.",
               getValue=function() return B.castbarWidth or 0 end,
               -- Custom widths floor at 30 (matches the unlock-mode resize
               -- minimum): below the cast icon size the bar layout inverts.
@@ -3581,13 +3782,13 @@ do  -- Arrows button on Debuff Size (X/Y cluster offset)
                 title = "Cast Icon",
                 rows = {
                     { type = "toggle", label = "Icon Border",
-                      tooltip = "Use the cast bar's border style, size and color around the icon.",
+                      tooltip = "Uses the cast bar's border style, size and color.",
                       disabled = function() return EllesmereUI.BlizzStyle.Get("unitframes") or B.showCastIcon == false end,
                       disabledTooltip = "This option requires Show Icon and the EllesmereUI style.",
                       get = function() return B.castIconBorder == true end,
                       set = function(v) B.castIconBorder = v; ReloadAndUpdate() end },
                     { type = "toggle", label = "Make Icon Part of the Bar",
-                      tooltip = "This makes it so the width of the cast bar includes the icon, rather than placing it to the left of the cast bars width.",
+                      tooltip = "The cast bar width includes the icon.",
                       -- The stock styles count a shown icon as part of the bar
                       -- (their frame art wraps both), so the toggle reads on and locks.
                       disabled = function() return EllesmereUI.BlizzStyle.Get("unitframes") end,
@@ -3599,7 +3800,7 @@ do  -- Arrows button on Debuff Size (X/Y cluster offset)
                       end,
                       set = function(v) B.castbarIconInWidth = v; ReloadAndUpdate() end },
                     { type = "toggle", label = "Border Wraps Icon",
-                      tooltip = "Draw the custom cast bar border around the icon and the bar together. An icon with an offset keeps its own border.",
+                      tooltip = "Wraps the icon and bar in one border. An offset icon keeps its own.",
                       disabled = function()
                           return EllesmereUI.BlizzStyle.Get("unitframes") or B.castBorderCustom ~= true
                               or not ns.UF_CastIconInWidth("boss", B)
@@ -3608,7 +3809,6 @@ do  -- Arrows button on Debuff Size (X/Y cluster offset)
                       get = function() return B.castBorderWrapIcon == true end,
                       set = function(v) B.castBorderWrapIcon = v; ReloadAndUpdate() end },
                     { type = "toggle", label = "Vertical Separator",
-                      tooltip = "Draw a divider between the integrated icon and the bar, using the cast bar's border appearance.",
                       disabled = function()
                           return EllesmereUI.BlizzStyle.Get("unitframes") or not ns.UF_CastIconInWidth("boss", B)
                               or not ns.UF_CastIconSeamOK(B)
@@ -3622,7 +3822,6 @@ do  -- Arrows button on Debuff Size (X/Y cluster offset)
                       get = function() return B.castIconSeparator == true end,
                       set = function(v) B.castIconSeparator = v; ReloadAndUpdate() end },
                     { type = "toggle", label = "Show Icon on Right",
-                      tooltip = "Place the cast icon on the right side of the bar instead of the left.",
                       get = function() return B.castbarIconRight == true end,
                       set = function(v) B.castbarIconRight = v; ReloadAndUpdate() end },
                     { type = "toggle", label = "Reverse Fill",
@@ -3652,7 +3851,7 @@ do  -- Arrows button on Debuff Size (X/Y cluster offset)
                     if c then return c.r, c.g, c.b end
                     return 0, 0, 0
                 end,
-                function(r, g, b) B.castBgColor = { r=r, g=g, b=b }; ReloadAndUpdate() end, false, 20)
+                function(r, g, b) B.castBgColor = { r=r, g=g, b=b }; ReloadAndUpdate() end, false, EllesmereUI.INLINE_SWATCH_SIZE)
             sw:SetPoint("RIGHT", rgn._lastInline or rgn._control, "LEFT", -8, 0)
             sw:SetScript("OnEnter", function(self) EllesmereUI.ShowWidgetTooltip(self, "Cast Background") end)
             sw:SetScript("OnLeave", function() EllesmereUI.HideWidgetTooltip() end)
@@ -3812,7 +4011,7 @@ do  -- Arrows button on Debuff Size (X/Y cluster offset)
             if not EllesmereUI._prebuilding then
                 local sw = EllesmereUI.BuildColorSwatch(rgn, rgn:GetFrameLevel() + 5,
                     function() local c = B.castSpellNameColor or { r=1, g=1, b=1 }; return c.r, c.g, c.b end,
-                    function(r, g, b) B.castSpellNameColor = { r=r, g=g, b=b }; ReloadAndUpdate() end, false, 20)
+                    function(r, g, b) B.castSpellNameColor = { r=r, g=g, b=b }; ReloadAndUpdate() end, false, EllesmereUI.INLINE_SWATCH_SIZE)
                 sw:SetPoint("RIGHT", rgn._lastInline or rgn._control, "LEFT", -8, 0)
                 rgn._lastInline = sw
                 EllesmereUI.OrderInlineAddon(rgn, sw, "swatch")
@@ -3843,7 +4042,7 @@ do  -- Arrows button on Debuff Size (X/Y cluster offset)
             if not EllesmereUI._prebuilding then
                 local sw = EllesmereUI.BuildColorSwatch(rgn, rgn:GetFrameLevel() + 5,
                     function() local c = B.castDurationColor or { r=1, g=1, b=1 }; return c.r, c.g, c.b end,
-                    function(r, g, b) B.castDurationColor = { r=r, g=g, b=b }; ReloadAndUpdate() end, false, 20)
+                    function(r, g, b) B.castDurationColor = { r=r, g=g, b=b }; ReloadAndUpdate() end, false, EllesmereUI.INLINE_SWATCH_SIZE)
                 sw:SetPoint("RIGHT", rgn._lastInline or rgn._control, "LEFT", -8, 0)
                 rgn._lastInline = sw
                 EllesmereUI.OrderInlineAddon(rgn, sw, "swatch")

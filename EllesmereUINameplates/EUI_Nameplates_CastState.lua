@@ -354,6 +354,10 @@ function ns.ApplyScreenInsets()
     ApplySavedScreenInset("nameplateTopInset")
     ApplySavedScreenInset("nameplateBottomInset")
 end
+-- Show Enemy Pet Nameplates as last written to nameplateShowEnemyPets (nil until
+-- the login pass): ns.NP_SyncEnemyPets compares a profile or override flip
+-- against it.
+local appliedEnemyPets
 
 local function SetupAuraCVars()
     if NamePlateConstants and Enum then
@@ -395,8 +399,9 @@ local function SetupAuraCVars()
         end
         EllesmereUI.SetCVar("nameplateShowFriendlyNPCs", showNPCs and 1 or 0, "EllesmereUINameplates")
         EllesmereUI.SetCVar("nameplateShowFriendlyNpcs", showNPCs and 1 or 0, "EllesmereUINameplates")
+        appliedEnemyPets = (db.showEnemyPets == true)
         if not (ns.NP_AutoRaidPetOverride and ns.NP_AutoRaidPetOverride()) then
-            EllesmereUI.SetCVar("nameplateShowEnemyPets", (db.showEnemyPets == true) and 1 or 0, "EllesmereUINameplates")
+            EllesmereUI.SetCVar("nameplateShowEnemyPets", appliedEnemyPets and 1 or 0, "EllesmereUINameplates")
         end
         if showPlayers then
             EllesmereUI.SetCVar("ShowClassColorInFriendlyNameplate", (db.classColorFriendly ~= false) and 1 or 0, "EllesmereUINameplates")
@@ -517,8 +522,26 @@ function ns.ApplyPetCVars(kind)
     -- Enemy pets only: the enemy minion plates and their name CVar are the
     -- client's own, as they were before this option existed.
     if kind ~= "friendly" and db.showEnemyPets ~= nil then
-        EllesmereUI.SetCVar("nameplateShowEnemyPets", db.showEnemyPets == true and 1 or 0, "EllesmereUINameplates")
+        appliedEnemyPets = db.showEnemyPets == true
+        EllesmereUI.SetCVar("nameplateShowEnemyPets", appliedEnemyPets and 1 or 0, "EllesmereUINameplates")
     end
+end
+
+-- A profile, import or Spec / Conditional Override flip of Show Enemy Pet
+-- Nameplates reaches its CVar (owner pick 2026-11-30, beside PR #3733's two
+-- syncs at the end of ns.RefreshAllSettings; nil reads as off, as at login).
+-- One compare while unchanged; waits for the login pass, and in combat for
+-- combat to end. The minion CVars stay the client's.
+function ns.NP_SyncEnemyPets()
+    if ns.NP_AutoRaidPetOverride and ns.NP_AutoRaidPetOverride() then return end
+    if appliedEnemyPets == nil then return end
+    if ((p or defaults).showEnemyPets == true) == appliedEnemyPets then return end
+    if InCombatLockdown() then
+        ns.CombatQueue.Defer("NPEnemyPetsSync", ns.NP_SyncEnemyPets)
+        return
+    end
+    appliedEnemyPets = (p or defaults).showEnemyPets == true
+    EllesmereUI.SetCVar("nameplateShowEnemyPets", appliedEnemyPets and 1 or 0, "EllesmereUINameplates")
 end
 
 I.NotifyCastEnded, I.NotifyCastStarted = NotifyCastEnded, NotifyCastStarted

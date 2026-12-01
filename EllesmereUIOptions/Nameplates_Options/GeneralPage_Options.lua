@@ -49,8 +49,7 @@ local function BuildGeneralPage(pageName, parent, yOffset)
           setValue=function(v)
             DB().stackSpacingScale = v
             ns.RefreshStackingBounds()
-          end,
-          tooltip="Adjusts the vertical spacing between stacked nameplates. 100% = default, lower = tighter, higher = more spread." });  y = y - h
+          end });  y = y - h
 
     -- Replace the placeholder dropdown with a multi-select checkbox dropdown; Enemy and Friendly stacking are independent toggles over the Midnight stacking bitfield. Friendly locks out while EUI isn't managing friendly plates (Blizzard owns that bit then).
     if not EllesmereUI._prebuilding then
@@ -73,10 +72,9 @@ local function BuildGeneralPage(pageName, parent, yOffset)
                 if k == "enemy" then DB().stackingEnabled = v
                 elseif k == "friendly" then DB().stackingFriendly = v end
                 ns.RefreshStackingMotion()
-            end)
+            end, nil, nil, nil, nil, nil, { undo = true })
         PP.Point(cbDD, "RIGHT", leftRgn, "RIGHT", -20, 0)
         leftRgn._control = cbDD
-        cbDD._ttText = "Choose which nameplates stack vertically instead of overlapping."
         EllesmereUI.RegisterWidgetRefresh(cbDDRefresh)
     end
 
@@ -88,16 +86,14 @@ local function BuildGeneralPage(pageName, parent, yOffset)
           setValue=function(v)
             DB().hitboxScaleX = v
             ns.RefreshHitboxSize()
-          end,
-          tooltip="Widens the clickable hitbox of enemy nameplates. 100% = matches bar width. Increase to make nameplates easier to click." },
+          end },
         { type="slider", text="Hitbox Size Y",
           min=50, max=250, step=5,
           getValue=function() return DBVal("hitboxScaleY") or defaults.hitboxScaleY end,
           setValue=function(v)
             DB().hitboxScaleY = v
             ns.RefreshHitboxSize()
-          end,
-          tooltip="Increases the clickable hitbox height of enemy nameplates. 100% = matches bar height. Increase to make nameplates easier to click." });  y = y - h
+          end });  y = y - h
 
     local clickableCastBarCfg =
         { type="toggle", text="Clickable Cast Bar",
@@ -176,8 +172,7 @@ local function BuildGeneralPage(pageName, parent, yOffset)
                     local def = CVarDefault("nameplateMotionSpeed")
                     if not (def and def > 0) then return end
                     ns.KeepNameplateCVar("nameplateMotionSpeed", def * v / 100)
-                end,
-                tooltip="How fast stacked nameplates slide into place. 100% is Blizzard's default." }
+                end }
         end
         if C_CVar.GetCVarInfo("nameplateTopInset") then
             local def = CVarDefault("nameplateTopInset")
@@ -259,12 +254,11 @@ local function BuildGeneralPage(pageName, parent, yOffset)
                     end
                 end)
             end
-          end,
-          tooltip="Maximum number of debuff icons shown on enemy nameplates." }
+          end }
     local debuffRow1
         debuffRow1, h = W:DualRow(parent, y, maxDbfCfg,
         { type="toggle", text="Show Buff / Debuff Tooltips",
-          tooltip="Show the spell tooltip when you hover a buff or debuff icon on a nameplate.\n\nWhile the cursor is over an icon, the plate behind it will not highlight or take mouseover targeting.",
+          tooltip="The plate behind a hovered icon will not highlight or take mouseover targeting.",
           getValue=function() return DBVal("showAuraTooltips") == true end,
           setValue=function(v)
             DB().showAuraTooltips = v
@@ -436,12 +430,58 @@ local function BuildGeneralPage(pageName, parent, yOffset)
     -- --- Dispellable Buff Glow ----------------------------------------
     local dispelDesc = npDispelGlowDesc
     local dispelGlowDropdown = GO.DropdownSpec(dispelDesc, "Dispel Glow Style")
-    -- The last row of Extra Aura Options may leave the right slot empty.
+    -- Enemy Buff Filter (replaces the retired Show All Enemy Buffs toggle;
+    -- npEnemyBuffFilter, default "important", "showall" on WoW Forever; the
+    -- old key is an inert orphan). UNION semantics: Important = important OR
+    -- dispellable (two engine groups); Dispellable = dispellable only; Show
+    -- All = every buff; the removed "all" value reads back as important.
+    -- On retail, the cog's Dispellable By Me narrows "dispellable" in
+    -- Important and Dispellable to the group's own dispels.
+    -- The Dispel Glow never changes the filters -- it is just the style the
+    -- dispellable group wears, so every shown dispellable buff glows when a
+    -- style is set.
+    local buffFilterDropdown = { type="dropdown", text="Enemy Buff Filter",
+        tooltip = "Important shows buffs Blizzard flags for enemy plates plus dispellable ones.",
+        values = { important = "Important", dispellable = "Only Dispellable", showall = "Show All" },
+        order = { "important", "dispellable", "showall" },
+        getValue = function()
+            local m = DBVal("npEnemyBuffFilter")
+            if m == "dispellable" or m == "showall" then return m end
+            return "important"
+        end,
+        setValue = function(v)
+            DB().npEnemyBuffFilter = v
+            -- Applies live: RefreshAllAuras drives the container reload;
+            -- its cfg pass re-drives both buff group filter strings and
+            -- parks/unparks the plain remainder group.
+            RefreshAllAuras()
+            UpdatePreview()
+            C_Timer.After(0, function() EllesmereUI:RefreshPage() end)
+        end }
     local dispelGlowRow
     dispelGlowRow, h = W:DualRow(parent, y,
-        dispelGlowDropdown, EllesmereUI.BlankRowCfg());  y = y - h
+        buffFilterDropdown, dispelGlowDropdown);  y = y - h
 
-    GO.AttachInline(dispelGlowRow._leftRegion, dispelDesc)
+    GO.AttachInline(dispelGlowRow._rightRegion, dispelDesc)
+
+    -- "Dispellable By Me" (retail only, off by default): Important and Only Dispellable count only your group's dispels.
+    if not EllesmereUI.IS_FOREVER then
+        EllesmereUI.BuildInlineCog(dispelGlowRow._leftRegion, {
+            disabled = function() return DBVal("npEnemyBuffFilter") == "showall" end,
+            disabledTooltip = "Requires Enemy Buff Filter set to Important or Only Dispellable", rawTooltip = true,
+            title = "Enemy Buff Filter",
+            rows = {
+                { type = "toggle", label = "Dispellable By Me",
+                  tooltip = "Counts only buffs you or your group can dispel.",
+                  get = function() return DBVal("npEnemyBuffDispelByMe") == true end,
+                  set = function(v)
+                      DB().npEnemyBuffDispelByMe = v or nil
+                      RefreshAllAuras()
+                      UpdatePreview()
+                  end },
+            },
+        })
+    end
 
     _, h = W:Spacer(parent, y, 20);  y = y - h
 
@@ -459,10 +499,8 @@ local function BuildGeneralPage(pageName, parent, yOffset)
           getValue=function() return DBVal("castScale") or defaults.castScale end,
           setValue=function(v)
             DB().castScale = v
-          end,
-          tooltip="Scales enemy nameplates while they are casting. 100% = no change." },
+          end },
         { type="toggle", text="Hide Enemy Name While Casting",
-          tooltip="Hide the enemy name text while that nameplate's cast bar is visible.",
           getValue=function() return DBVal("hideEnemyNameWhileCasting") == true end,
           setValue=function(v)
             DB().hideEnemyNameWhileCasting = v
@@ -490,7 +528,7 @@ local function BuildGeneralPage(pageName, parent, yOffset)
     local nameRaidMarkerRow
     nameRaidMarkerRow, h = W:DualRow(parent, y,
         { type="toggle", text="Name Raid Marker",
-          tooltip="Shows the target marker directly before the enemy name text. Uses its own size and does not use the Core Positions raid marker slot.",
+          tooltip="Uses its own size, not the Core Positions raid marker slot.",
           getValue=function() return DBVal("nameRaidMarkerEnabled") == true end,
           setValue=function(v)
             DB().nameRaidMarkerEnabled = v
@@ -499,7 +537,7 @@ local function BuildGeneralPage(pageName, parent, yOffset)
             EllesmereUI:RefreshPage()
           end },
         { type = "toggle", text = "Experimental: Cast Lockout as CC Icon",
-          tooltip = "Show successful interrupt lockouts in the crowd-control icon slot.\n\nDue to addon restrictions, the duration shown is a generic 4 seconds for all classes, so it is not 100% accurate.",
+          tooltip = "The duration shown is a generic 4 seconds for all classes.",
           getValue = function() return DBVal("showCastLockoutAsCrowdControl") == true end,
           setValue = function(v)
               DB().showCastLockoutAsCrowdControl = v
@@ -528,7 +566,7 @@ local function BuildGeneralPage(pageName, parent, yOffset)
     -- Row 3: Out of Combat Opacity | Line of Sight Opacity
     _, h = W:DualRow(parent, y,
         { type="slider", text="Out of Combat Opacity",
-          tooltip="Fades the nameplates of enemies that are not in combat with anyone, such as packs you have not pulled. Your target, and your focus while Keep Focus Full Opacity is on, are never faded by this. Multiplies with Non-Target Opacity. 100 = no fading.",
+          tooltip="Fades enemies not in combat with anyone. Your target is never faded.",
           min=0, max=100, step=1,
           getValue=function() return DBVal("outOfCombatAlpha") or 100 end,
           setValue=function(v)
@@ -537,7 +575,6 @@ local function BuildGeneralPage(pageName, parent, yOffset)
           end },
         -- Line of Sight Opacity: pure CVar passthrough (like Lag Tolerance). Nothing stored in our DB -- getValue reflects the live CVar, setValue only writes on slider move; combat-guarded, mirrors SetCVarSafe.
         { type="slider", text="Line of Sight Opacity",
-          tooltip="Nameplates opacity for units that are out of line of sight. 0 = fully transparent, 1 = fully opaque.",
           min=0, max=1, step=0.01,
           getValue=function() return tonumber(GetCVar("nameplateOccludedAlphaMult")) or 0 end,
           setValue=function(v)
@@ -551,7 +588,7 @@ local function BuildGeneralPage(pageName, parent, yOffset)
         { type="dropdown", text="Range Check",
           values={ disabled="Disabled", auto="Auto (Class/Spec)", custom="Custom" },
           order={ "disabled", "auto", "custom" },
-          tooltip="Disabled runs no nameplate range checks. Auto uses your class and specialization's normal attack range. Custom uses the range set in the cog beside this option.",
+          tooltip="Custom uses the range set in the cog beside this option.",
           getValue=function() return DBVal("outOfRangeMode") or defaults.outOfRangeMode end,
           setValue=function(v)
             local prev = DBVal("outOfRangeMode") or defaults.outOfRangeMode
@@ -579,7 +616,6 @@ local function BuildGeneralPage(pageName, parent, yOffset)
             ApplyMode(v)
           end },
         { type="slider", text="Out of Range Opacity",
-          tooltip="Opacity used for enemy nameplates outside the selected attack range.",
           min=0, max=100, step=1,
           disabled=function() return (DBVal("outOfRangeMode") or defaults.outOfRangeMode) == "disabled" end,
           disabledTooltip="Range Check: Auto or Custom",
@@ -601,7 +637,6 @@ local function BuildGeneralPage(pageName, parent, yOffset)
             title = "Range Check",
             rows = {
                 { type="slider", label="Custom Range", min=5, max=50, step=5,
-                  tooltip="Attack-range cutoff used by Out of Range Opacity. Five-yard steps match the available fallback range checks.",
                   disabled=customOff,
                   disabledTooltip="Range Check: Custom",
                   get=function()
@@ -618,14 +653,14 @@ local function BuildGeneralPage(pageName, parent, yOffset)
     -- Row 5: Execute Pulse Glow | Hide Enemy Nameplates out of Combat
     _, h = W:DualRow(parent, y,
         { type="toggle", text="Execute Pulse Glow",
-          tooltip="Pulses a red glow on enemy nameplates below 30% health.",
+          tooltip="Pulses a red glow below 30% health.",
           getValue=function() return DBVal("lowHpGlow") == true end,
           setValue=function(v)
             DB().lowHpGlow = v
             ns.RefreshAllSettings()
           end },
         { type="toggle", text="Hide Enemy Nameplates out of Combat",
-          tooltip="Hide enemy nameplates while you are out of combat; they return the moment combat starts. Drives the same game setting as the Show Enemy Name Plates keybind.",
+          tooltip="Same game setting as the Show Enemy Name Plates keybind.",
           getValue=function() return DBVal("hideEnemyPlatesOOC") == true end,
           setValue=function(v)
             DB().hideEnemyPlatesOOC = v
@@ -645,9 +680,9 @@ local function BuildGeneralPage(pageName, parent, yOffset)
     end
     _, h = W:DualRow(parent, y,
         TypeScaleCfg("Minor Enemy Scale (Percent)", "minorEnemyScale",
-            "Scales the nameplates of minor and trivial enemies; 100% = no change."),
+            "Applies to minor and trivial enemies."),
         TypeScaleCfg("Non-Elite Enemy Scale (Percent)", "nonEliteEnemyScale",
-            "Scales the nameplates of non-elite enemies in dungeons only; 100% = no change."));  y = y - h
+            "Applies to non-elite enemies in dungeons only."));  y = y - h
 
     -- Row 7: Show Enemy Pet Nameplates | the class option, if any. Hide Copies
     -- of Blood Plague (Blood Death Knight only) and Show Sunder Armor (WoW Forever
@@ -660,7 +695,7 @@ local function BuildGeneralPage(pageName, parent, yOffset)
         local specID = specIdx and C_SpecializationInfo.GetSpecializationInfo(specIdx)
         if classFile == "DEATHKNIGHT" and specID == 250 then
             classCfg = { type="toggle", text="Hide Copies of Blood Plague",
-                  tooltip="Shows a single Blood Plague debuff on enemy nameplates instead of one per copy (Blood Boil from weapon copies).",
+                  tooltip="Shows one Blood Plague instead of one per copy.",
                   getValue=function() return DBVal("hideBloodPlagueCopies") ~= false end,
                   setValue=function(v)
                     DB().hideBloodPlagueCopies = v
@@ -668,7 +703,7 @@ local function BuildGeneralPage(pageName, parent, yOffset)
                   end }
         elseif EllesmereUI.IS_FOREVER and classFile == "WARRIOR" then
             classCfg = { type="toggle", text="Show Sunder Armor",
-                  tooltip="Shows Sunder Armor and its stacks on enemy nameplates, including stacks applied by other warriors.",
+                  tooltip="Includes stacks applied by other warriors.",
                   getValue=function() return DBVal("showSunderArmor") == true end,
                   setValue=function(v)
                     DB().showSunderArmor = v
@@ -682,10 +717,9 @@ local function BuildGeneralPage(pageName, parent, yOffset)
           setValue=function(v)
             DB().showEnemyPets = v
             if ns.ApplyPetCVars then ns.ApplyPetCVars("enemy") end
-          end,
-          tooltip="Toggle visibility of enemy pet nameplates." }
+          end }
     -- (also found by the section name it is known under)
-    SearchWords(petsCfg.text, SECTION_MISC, petsCfg.tooltip, "OTHER NAMEPLATES")
+    SearchWords(petsCfg.text, SECTION_MISC, "OTHER NAMEPLATES")
     _, h = W:DualRow(parent, y, petsCfg, classCfg or EllesmereUI.BlankRowCfg());  y = y - h
 
     -----------------------------------------------------------------------

@@ -1290,6 +1290,7 @@ end
 -- constructing them; every reload/refresh path skips building entries (the
 -- stepper's final stage clears the flag and runs the first real reload).
 local registry = {}
+ns.UF_AuraRegistry = registry -- read only, by Click to Edit Anything (EllesmereUIOptions/ClickToEdit_Parts/UnitFrames_Parts.lua)
 
 -- Units whose build job is queued but has not run its first atom (the entry is
 -- born there): a repeat request in between queues nothing more (the pet's lazy
@@ -1324,7 +1325,7 @@ local PET_AURA_KEYS = {
     maxBuffs = 1, maxDebuffs = 1, buffMaxPerRow = 1, debuffMaxPerRow = 1,
     buffOffsetX = 1, buffOffsetY = 1, debuffOffsetX = 1, debuffOffsetY = 1,
     buffSpacingX = 1, buffSpacingY = 1, debuffSpacingX = 1, debuffSpacingY = 1,
-    buffCropIcons = 1, debuffCropIcons = 1,
+    buffCropIcons = 1, debuffCropIcons = 1, buffCropPercent = 1, debuffCropPercent = 1,
     -- Show Tooltip For > Main Frames Auras writes it on the pet too.
     showAuraTooltips = 1,
     buffIconZoom = 2, debuffIconZoom = 2,
@@ -1802,9 +1803,13 @@ local function ElementSize(unit, base, s)
         -- non-pixel-perfect scale.
         size = PP.FromPixels(PP.ToPixels(size))
     end
+    -- Cropped Icons: (1 - 2 x Adjust Crop) of the width tall, in whole
+    -- physical pixels (unset = 10%, the 80% tall icon).
     local cropped = Pick(isBuff, s.buffCropIcons, s.debuffCropIcons)
     local h = size
-    if cropped then h = math.floor(size / m * AURA_CROP_HEIGHT + 0.5) * m end
+    if cropped then
+        h = math.floor(size / m * EllesmereUI.CropFactor(Pick(isBuff, s.buffCropPercent, s.debuffCropPercent)) + 0.5) * m
+    end
     return size, h, cropped
 end
 
@@ -3146,6 +3151,10 @@ local function ApplyDispelSlotStyle(button, d, style)
         -- Sublevel 2+level (3..7): higher-priority types get the higher
         -- sublevel, since every slot shares one frame level (see below).
         d.overlay = button:CreateTexture(nil, "ARTWORK", nil, 2 + (style.level or 1))
+        -- The frame's Corner Radius: the slot is built after the frame's
+        -- rounding pass, so the overlay joins its body here (else it stayed
+        -- square on a rounded frame; tester report 2026-11-29).
+        if style.roundOwner then EllesmereUI.RoundedAttach(style.roundOwner, d.overlay) end
     end
     local tex = d.overlay
     local c = style.color
@@ -3493,6 +3502,7 @@ local function BuildDispelStyles(frame)
                 opacity = live and op or 0,
                 level = slot.level,
                 healthFrame = frame.Health,
+                roundOwner = frame,
                 applyExtra = ApplyDispelSlotStyle,
             }
         end

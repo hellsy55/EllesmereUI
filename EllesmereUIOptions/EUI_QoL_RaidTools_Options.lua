@@ -82,6 +82,10 @@ initFrame:SetScript("OnEvent", function(self)
         return Cfg("showAs") or "one"
     end
 
+    local function LegacyDisabled()
+        return Disabled() or ShowAsVal() == "compact"
+    end
+
     local function BuffCheckOff()
         return Cfg("buffCheck") ~= true
     end
@@ -153,7 +157,7 @@ initFrame:SetScript("OnEvent", function(self)
         local kbRow
         kbRow, h = W:DualRow(parent, y,
             { type = "dropdown", text = "Show Raid Tools",
-              tooltip = "A raid control panel with ready check, pull timer and raid markers. In a raid it only shows while you are the leader or an assistant, since none of its buttons work without that; in a party it always shows.",
+              tooltip = "In a raid it only shows for the leader or an assistant.",
               values = { never = "Never", raid = "In Raid Group",
                          group = "In Any Group", always = "Always" },
               order = { "never", "raid", "group", "always" },
@@ -185,7 +189,6 @@ initFrame:SetScript("OnEvent", function(self)
                     EllesmereUI._NotifySettingWrite(rgn, snap)
                 end,
                 disabled = Disabled, disabledTip = "Show Raid Tools",
-                tooltip = "Toggles the Raid Tools panels, in or out of combat.\n\nLeft-click to set a keybind.\nRight-click to unbind.",
             })
             EllesmereUI.PanelPP.Point(kbBtn, "RIGHT", rgn, "RIGHT", -20, 0)
             EllesmereUI.RegisterWidgetRefresh(refresh)
@@ -210,18 +213,18 @@ initFrame:SetScript("OnEvent", function(self)
         _, h = W:DualRow(parent, y,
             { type = "toggle", text = "Default to Collapsed When Shown",
               tooltip = "Shows start as a small icon, and the keybind switches between the icon and the full windows. Turn off to show full windows and make the keybind hide and show them.",
-              disabled = Disabled,
+              disabled = LegacyDisabled,
               getValue = function() return Cfg("collapsedIcon") ~= false end,
               setValue = function(v)
                   Set("collapsedIcon", v)
                   Refresh()
               end },
             { type = "dropdown", text = "Show as",
-              tooltip = "One Window combines everything into a single element; the Only choices show just that part.",
+              tooltip = "Compact Band is one resizable row.",
               disabled = Disabled,
-              values = { one = "One Window", two = "Two Windows",
+              values = { one = "One Window", two = "Two Windows", compact = "Compact Band",
                          group = "Only Group & Pull", markers = "Only Markers" },
-              order = { "one", "two", "group", "markers" },
+              order = { "one", "two", "compact", "group", "markers" },
               getValue = function() return ShowAsVal() end,
               setValue = function(v)
                   Set("showAs", v)
@@ -302,7 +305,7 @@ initFrame:SetScript("OnEvent", function(self)
               end },
             { type = "toggle", text = "Auto-Minimize",
               tooltip = "Automatically collapse the Raid Tools launcher when not hovered.",
-              disabled = Disabled,
+              disabled = LegacyDisabled,
               getValue = function() return Cfg("autoMinimize") and true or false end,
               setValue = function(v)
                   Set("autoMinimize",v)
@@ -312,7 +315,7 @@ initFrame:SetScript("OnEvent", function(self)
         );  y = y - h
 
         local function AutoMinDisabled()
-            return Disabled() or not (Cfg("autoMinimize") and true)
+            return LegacyDisabled() or not (Cfg("autoMinimize") and true)
         end
         -- Keep both columns occupied: drag rows in Button Order to change
         -- their arrangement; existing visibility switches remain authoritative.
@@ -890,7 +893,7 @@ initFrame:SetScript("OnEvent", function(self)
         local qfEnableRow
         qfEnableRow, h = W:DualRow(parent, y,
             { type = "toggle", text = "Enable Quick Fire",
-              tooltip = "Adds three optional world-marker keybinds that remain usable in combat. Place drops the first free marker at the cursor in Star to Skull order; Undo removes the last marker placed through Quick Fire; Clear removes all world markers. Every binding starts empty. Marker changes made elsewhere during combat are picked up afterward.",
+              tooltip = "Adds Place, Undo and Clear world-marker keybinds that work in combat.",
               disabled = Disabled,
               getValue = function() return Cfg("quickFire") == true end,
               setValue = function(v)
@@ -967,7 +970,7 @@ initFrame:SetScript("OnEvent", function(self)
         );  y = y - h
         _, h = W:DualRow(parent, y,
             ButtonToggle("showRoleCheck", "Show Role Check",
-                "Shows the Role Check button. Turn it off and the remaining buttons close the gap."),
+                "Shows the Role Check button in full windows, or enables right-click Role Check on Compact Band."),
             ButtonToggle("showConvert", "Show Convert to Raid",
                 "Shows the Convert to Raid button, which reads Convert to Party while you are in a raid.")
         );  y = y - h
@@ -984,7 +987,7 @@ initFrame:SetScript("OnEvent", function(self)
 
         _, h = W:DualRow(parent, y,
             { type = "toggle", text = "Raid Buff Check",
-              tooltip = "A window of each group member's flask, food, augment and vantus runes and missing raid buffs.",
+              tooltip = "Shows each member's flask, food, augment and vantus status.",
               getValue = function() return Cfg("buffCheck") == true end,
               setValue = function(v)
                   Set("buffCheck", v)
@@ -992,7 +995,7 @@ initFrame:SetScript("OnEvent", function(self)
                   EllesmereUI:RefreshPage()
               end },
             { type = "toggle", text = "Open on Ready Check",
-              tooltip = "Opens the window on ready checks while you lead the group or assist.",
+              tooltip = "Only while you lead the group or assist.",
               disabled = BuffCheckOff, disabledTooltip = "Raid Buff Check",
               getValue = function() return Cfg("buffCheckOnReady") ~= false end,
               setValue = function(v)
@@ -1002,7 +1005,7 @@ initFrame:SetScript("OnEvent", function(self)
         );  y = y - h
         _, h = W:DualRow(parent, y,
             { type = "toggle", text = "Show Buff Check",
-              tooltip = "Shows the separate Buff Check button on the Raid Tools panel.",
+              tooltip = "Shows the separate Buff Check button in full windows, or enables Shift + left click on Ready Check in Compact Band.",
               disabled = function() return Disabled() or BuffCheckOff() end,
               disabledTooltip = function()
                   return BuffCheckOff() and "Raid Buff Check" or "Show Raid Tools"
@@ -1108,96 +1111,58 @@ initFrame:SetScript("OnEvent", function(self)
             EllesmereUI.BlankRowCfg()
         );  y = y - h
 
-        -- COMPACT BAND (standalone)
-        --
-        -- Independent window, independent profile slice, independent Apply --
-        -- see EllesmereUIQoL_RaidToolsCompactBand.lua. It can run whatever the
-        -- "Show as" choice above is set to (including fully disabled), which
-        -- is why none of its controls are gated on Disabled().
         _, h = W:SectionHeader(parent, "COMPACT BAND", y);  y = y - h
 
-        local function CBDB()
-            local get = _G._EUI_RaidToolsCompactBand_DB
-            local root = get and get()
-            return root and root.profile and root.profile.raidToolsCompactBand
-        end
-        local function CBCfg(key)
-            local p = CBDB()
-            return p and p[key]
-        end
-        local function CBSet(key, val)
-            local p = CBDB()
-            if p then p[key] = val end
-        end
-        local function CBRefresh()
-            if _G._EUI_RaidToolsCompactBand_Apply then _G._EUI_RaidToolsCompactBand_Apply() end
-        end
         local function CBDisabled()
-            return not CBCfg("enabled")
+            return Disabled() or ShowAsVal() ~= "compact"
         end
 
         _, h = W:DualRow(parent, y,
-            { type = "toggle", text = "Enable Compact Band",
-              tooltip = "Adds a compact Raid Tools window -- target/world markers, ready check, role check and pull timer in one resizable row. It runs alongside whichever Show as layout is picked above (or with Raid Tools fully off), moves and resizes independently through Unlock Mode, and only appears while you're actually in a raid group.",
-              getValue = function() return CBCfg("enabled") and true or false end,
-              setValue = function(v)
-                  CBSet("enabled", v)
-                  CBRefresh()
-                  EllesmereUI:RefreshPage()
-              end },
             { type = "dropdown", text = "Compact Band Display",
               tooltip = "Always keeps it fully visible. Mouseover fades it out until the cursor is over it.",
               disabled = CBDisabled,
               values = { always = "Always", mouseover = "Mouseover" },
               order = { "always", "mouseover" },
-              getValue = function() return CBCfg("display") or "always" end,
-              setValue = function(v)
-                  CBSet("display", v)
-                  CBRefresh()
-              end }
-        );  y = y - h
-
-        _, h = W:DualRow(parent, y,
+              getValue = function() return Cfg("compactDisplay") or Cfg("visibility") or "always" end,
+              setValue = function(v) Set("compactDisplay", v); Refresh() end },
             { type = "slider", text = "Compact Band Scale", min = 0.5, max = 2.0, step = 0.05,
               disabled = CBDisabled,
-              getValue = function() return CBCfg("scale") or 1 end,
-              setValue = function(v)
-                  CBSet("scale", v)
-                  CBRefresh()
-              end },
-            { type = "toggle", text = "Reset Position",
-              disabled = CBDisabled,
-              getValue = function() return false end,
-              setValue = function()
-                  CBSet("pos", {})
-                  CBRefresh()
-              end }
+              getValue = function() return Cfg("compactScale") or Cfg("scale") or 1 end,
+              setValue = function(v) Set("compactScale", v); Refresh() end }
         );  y = y - h
-
-        -- Same flat overlay the 9.0.7 Compact Band always draws behind its
-        -- buttons (see ApplyBackground in EllesmereUIQoL_RaidToolsCompactBand.lua);
-        -- color and opacity are exposed here instead of hardcoded.
         _, h = W:DualRow(parent, y,
             { type = "colorpicker", text = "Compact Band Background Color", hasAlpha = false,
               tooltip = "Color of the flat overlay behind the Compact Band's buttons.",
               disabled = CBDisabled,
-              disabledTooltip = "Enable Compact Band",
+              disabledTooltip = "Compact Band",
               getValue = function()
-                  return CBCfg("bgR") or 0, CBCfg("bgG") or 0, CBCfg("bgB") or 0, 1
+                  return Cfg("compactBgR") or 0, Cfg("compactBgG") or 0, Cfg("compactBgB") or 0, 1
               end,
               setValue = function(r, g, b)
-                  CBSet("bgR", r); CBSet("bgG", g); CBSet("bgB", b)
-                  CBRefresh()
+                  Set("compactBgR", r); Set("compactBgG", g); Set("compactBgB", b)
+                  Refresh()
               end },
             { type = "slider", text = "Compact Band Background Opacity",
               min = 0, max = 100, step = 5,
               tooltip = "Opacity of the background overlay. 0 removes it entirely; the default is 62.",
               disabled = CBDisabled,
-              getValue = function() return math.floor(((CBCfg("bgA")) or 0.62) * 100 + 0.5) end,
+              getValue = function() return math.floor(((Cfg("compactBgA")) or 0.62) * 100 + 0.5) end,
               setValue = function(v)
-                  CBSet("bgA", v / 100)
-                  CBRefresh()
+                  Set("compactBgA", v / 100)
+                  Refresh()
               end }
+        );  y = y - h
+
+        _, h = W:DualRow(parent, y,
+            { type = "toggle", text = "Reset Position",
+              disabled = CBDisabled,
+              getValue = function() return false end,
+              setValue = function()
+                  local pos = Cfg("pos")
+                  if pos then pos.Compact = nil end
+                  Refresh()
+              end },
+            EllesmereUI.BlankRowCfg()
         );  y = y - h
 
         return math.abs(y)
