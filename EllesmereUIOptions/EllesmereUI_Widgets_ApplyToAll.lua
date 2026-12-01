@@ -18,6 +18,58 @@ local ShowWidgetTooltip = EllesmereUI.ShowWidgetTooltip
 local HideWidgetTooltip = EllesmereUI.HideWidgetTooltip
 
 --------------------------------------------------------------------------------
+--  Undo: Apply to All / Multiple as one step, a diff of the module profile
+--  (or opts.undoDeep); undo and redo write it back, then run the module's
+--  full refresh (EllesmereUI.RunModuleRefresh). An unlisted module, undoBarrier
+--  or a write that opens a prompt gives a barrier; a click that changed
+--  nothing in the root adds nothing. Nameplates is not listed (its link
+--  writes Cooldown Manager data).
+--------------------------------------------------------------------------------
+local UNDO_MODULES = {
+    "EllesmereUIActionBars", "EllesmereUIUnitFrames",
+    "EllesmereUIResourceBars", "EllesmereUICooldownManager",
+}
+-- A tracked-spell edit leaves the next Cooldown Manager apply skipping its
+-- rebuild; an undo needs the full one (bars and tracking bars).
+local function CdmFullApply()
+    local cns = EllesmereUI._ModuleNS and EllesmereUI._ModuleNS["EllesmereUICooldownManager"]
+    if cns then cns._skipNextApplyRebuild = false end
+end
+local undoAfter = {}
+for _, mod in ipairs(UNDO_MODULES) do
+    undoAfter[mod] = function()
+        if mod == "EllesmereUICooldownManager" then CdmFullApply() end
+        EllesmereUI.RunModuleRefresh(mod)
+    end
+end
+
+-- what: the link's own text ("All" / "Multiple"), added to the row's name in
+-- the tooltip and card (the label itself stays: the undo jump finds the row by it).
+-- so: the BuildSyncIcon opts. so.undoAfter runs after the module refresh (a
+-- prompt or pass the caller's own apply shows that the refresh does not).
+local function RecordApply(anchor, what, so, fn, ...)
+    local mod = EllesmereUI.GetActiveModule and EllesmereUI:GetActiveModule()
+    local after = not so.undoBarrier and mod and undoAfter[mod]
+    local extra = so.undoAfter
+    if after and extra then
+        local refresh = after
+        after = function() refresh(); extra() end
+    end
+    local u = after and EllesmereUI._UndoBegin(anchor, nil, after, "diff", nil, nil, so.undoDeep or true)
+    if u then
+        local L = EllesmereUI.L
+        u.labelTag = L("Apply to:") .. " " .. L(what)
+        u.quiet = true
+    end
+    fn(...)
+    if u then
+        EllesmereUI._UndoEnd(u)
+    else
+        EllesmereUI._UndoBarrier(anchor)
+    end
+end
+
+--------------------------------------------------------------------------------
 --  PlaySyncFlash -- accent-colored 4-edge border glow on a target frame
 --  Pooled: one glow frame per target, reused across flashes.
 --------------------------------------------------------------------------------
@@ -178,7 +230,7 @@ local function MakeMultiApplyRow(menu, fontPath)
     return row
 end
 
-local function BuildMultiApplyDropdown(anchorFrame, opts, flashTargets)
+local function BuildMultiApplyDropdown(anchorFrame, opts, flashTargets, syncOpts)
     -- Close any existing dropdown first
     if _activeMultiApplyDropdown then
         _activeMultiApplyDropdown:Hide()
@@ -291,6 +343,7 @@ local function BuildMultiApplyDropdown(anchorFrame, opts, flashTargets)
             menu:SetScript("OnUpdate", nil)
             blocker:Hide()
             _activeMultiApplyDropdown = nil
+            if EllesmereUI._openDropdownMenu == menu then EllesmereUI._openDropdownMenu = nil end
             -- Controller cursor: back onto the sync link that opened it (a no-op once that is hidden).
             if ma.padCP and EllesmereUI.PadCursorShown() then EllesmereUI.PadFocus(ma.anchor) end
         end)
@@ -490,7 +543,7 @@ local function BuildMultiApplyDropdown(anchorFrame, opts, flashTargets)
             end
         end
         if #result > 0 and opts.onApply then
-            opts.onApply(result)
+            RecordApply(anchorFrame, "Multiple", syncOpts or {}, opts.onApply, result)
         end
         -- White flash on targets
         if flashTargets then
@@ -506,6 +559,8 @@ local function BuildMultiApplyDropdown(anchorFrame, opts, flashTargets)
 
     _activeMultiApplyDropdown = menu
     menu:Show()
+    -- The open list: Escape in the window closes it first, as any dropdown's.
+    EllesmereUI._openDropdownMenu = menu
     if padCP and EllesmereUI.PadCursorShown() then EllesmereUI.PadFocus(menu) end
     return menu
 end
@@ -527,6 +582,9 @@ end
 --      onClick      = function() ... end,
 --      isSynced     = function() return bool end,      -- required
 --      flashTargets = { f1, f2, ... } or function(),   -- optional
+--      undoAfter    = function() ... end,              -- optional, see RecordApply
+--      undoDeep     = function() return root end,      -- optional: data outside the profile
+--      undoBarrier  = true,                            -- optional: writes other modules too
 --      multiApply   = {                                 -- optional
 --          elementKeys   = { "MainBar", "Bar2", ... },
 --          elementLabels = { MainBar = "Bar 1", ... },
@@ -783,7 +841,10 @@ local function BuildSyncIcon(opts)
     --  Button scripts
     -- ----------------------------------------------------------------
     allBtn:SetScript("OnClick", function()
-        if opts.onClick then opts.onClick() end
+        if opts.onClick then
+            -- Nothing to sync: no step and no barrier.
+            if opts.isSynced() then opts.onClick() else RecordApply(allBtn, "All", opts, opts.onClick) end
+        end
         -- White border flash on all targets
         local targets = opts.flashTargets
         if targets then
@@ -809,7 +870,7 @@ local function BuildSyncIcon(opts)
                 end
                 multiOpts = scoped
             end
-            BuildMultiApplyDropdown(multiBtn, multiOpts, opts.flashTargets)
+            BuildMultiApplyDropdown(multiBtn, multiOpts, opts.flashTargets, opts)
         end)
         -- The menu hangs from this link and applies this row's setting: when the link
         -- goes (a page pass dresses it again or drops it, the values synced, the panel

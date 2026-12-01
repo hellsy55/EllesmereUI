@@ -17,11 +17,10 @@ L["Show a brief message when you cancel your own cast."] = "Muestra brevemente u
 L["Show a brief message when another player or NPC interrupts your cast."] = "Muestra brevemente un mensaje cuando otro jugador o PNJ interrumpe tu lanzamiento."
 L["WARLOCK"] = "BRUJO"
 L["Soulstone"] = "Piedra de alma"
-L["Show a reminder until your own Soulstone is active on you or another group member."] = "Muestra un recordatorio hasta que tu propia Piedra de alma esté activa en ti o en otro miembro del grupo."
+L["Reminds you until your Soulstone is on you or a groupmate."] = "Te lo recuerda hasta que tu Piedra de alma esté en ti o en un miembro del grupo."
 L["Wrong Demon"] = "Demonio incorrecto"
 L["Allowed Demons"] = "Demonios permitidos"
-L["Show a reminder when your Warlock's active pet isn't one of the demons picked in Allowed Demons. A demon only counts while its summon spell is known, so leaving only Felguard picked stays silent for specs/builds that haven't talented Summon Felguard."] = "Muestra un recordatorio cuando la mascota activa de tu brujo no es uno de los demonios seleccionados en Demonios permitidos. Un demonio solo cuenta si conoces su hechizo de invocación, por lo que dejar seleccionado únicamente al guardia vil no muestra avisos para especializaciones o configuraciones sin el talento Invocar guardia vil."
-L["Pick which demons count as correct for Wrong Demon. A demon only counts while its summon spell is known; with none picked (or everything picked), the reminder never fires."] = "Elige qué demonios se consideran correctos para Demonio incorrecto. Un demonio solo cuenta si conoces su hechizo de invocación; si no eliges ninguno o los eliges todos, el recordatorio nunca se activa."
+L["Demons that count as correct. Picking none or all never reminds."] = "Demonios que cuentan como correctos. Si no eliges ninguno o los eliges todos, nunca avisa."
 L["Name Font"] = "Fuente del nombre"
 L["Font Outline"] = "Contorno de fuente"
 L["EUI Global Default"] = "Predeterminado global de EUI"
@@ -32,7 +31,7 @@ L["Name Text Size"] = "Tamaño del texto del nombre"
 L["Item Count Text Size"] = "Tamaño del texto de cantidad de objetos"
 L["Mana Warning Text Size"] = "Tamaño del texto del aviso de maná"
 
-L["BLIZZARD POPUPS & GAME MENU"] = "VENTANAS EMERGENTES Y MENÚ DE JUEGO DE BLIZZARD"
+L["BLIZZARD POPUPS & MENUS"] = "VENTANAS EMERGENTES Y MENÚS DE BLIZZARD"
 L["BLIZZARD BARS, POPUPS & BUTTONS"] = "BARRAS, VENTANAS EMERGENTES Y BOTONES DE BLIZZARD"
 L["Reskin Popups and Menus"] = "Rediseñar ventanas emergentes y menús"
 L["Reskins Blizzard's right-click context menus and pop-up dialogs with the EUI dark style. Requires reload to apply."] = "Rediseña los menús contextuales y los cuadros de diálogo emergentes de Blizzard con el estilo oscuro de EUI. Requiere recargar la interfaz."
@@ -201,7 +200,6 @@ L["Edit Box Font Size"] = "Tamaño de fuente del campo de entrada"
 L["Input on Top"] = "Entrada arriba"
 L["Separate Sidebar"] = "Separar barra lateral"
 L["Separates the sidebar from the chat panel and gives it its own background and border."] = "Separa la barra lateral del panel de chat y le asigna su propio fondo y borde."
-
 -- == Batch 1 (missing_esES.txt): leading/trailing space fragments & short affixes ====
 L["    Enemy Units"] = "    Unidades enemigas"
 L["    Friendly Units"] = "    Unidades amigas"
@@ -225,7 +223,6 @@ L[" frame size"] = " tamaño del marco"
 L[" preview"] = " vista previa"
 L[" size"] = " tamaño"
 L[" to match the EllesmereUI theme."] = " para coincidir con el tema de EllesmereUI."
-
 -- == Batch 1: format / placeholder strings ==================================
 L["%.1f%% (Rested: %.1f%%)"] = "%.1f%% (Descanso: %.1f%%)"
 L["%.2f%% Enemy Forces"] = "%.2f%% Fuerzas enemigas"
@@ -307,7 +304,6 @@ L["%s: %.0f%% [Paragon]"] = "%s: %.0f%% [Paragón]"
 L["%s: %.0f%% [Renown]"] = "%s: %.0f%% [Prestigio]"
 L["%s\nPick a gem from the list to socket it."] = "%s\nElige una gema de la lista para engastarla."
 L["'%s' is now customized for %s."] = "'%s' ahora está personalizado para %s."
-
 -- == Batch 1: parenthetical UI notes =========================================
 L["(Against Current Target: %.2f%%)"] = "(Contra el objetivo actual: %.2f%%)"
 L["(Applies on Window Close)"] = "(Se aplica al cerrar la ventana)"
@@ -332,11 +328,9 @@ L["(no spells)"] = "(sin hechizos)"
 L["(one per slot)"] = "(uno por ranura)"
 L["(seconds)"] = "(segundos)"
 L["(world)"] = "(mundo)"
-
 -- == Batch 1: messages & confirmations =======================================
 L["*Blizzard's auto targeting (soft target) setting can cause brief flickering when your actual target dies but a soft-target is still active."] = "*El ajuste de autoenfoque de Blizzard (objetivo suave) puede causar un breve parpadeo cuando tu objetivo real muere pero un objetivo suave sigue activo."
 L["*Please enter a profile name"] = "*Introduce un nombre de perfil"
-
 -- == Batch 1: '+' add / action buttons =======================================
 L["+ %d more"] = "+ %d más"
 L["+ Add Band"] = "+ Agregar banda"
@@ -367,7 +361,6 @@ L["+ New Bar"] = "+ Barra nueva"
 L["+ Show Less Common Indicator Options"] = "+ Mostrar opciones de indicador menos comunes"
 L["+ Stay Hidden While Charges Remain"] = "+ Permanecer oculto mientras queden cargas"
 L["+ Suppress GCD"] = "+ Suprimir el GCD" -- JARGAO (GCD = Global Cooldown, termo usado sin traducir por la comunidad)
-
 -- == Batch 1: threshold labels & punctuation ==================================
 L["+1 Threshold Text Size"] = "+1 Tamaño de texto de umbral"
 L["+1 Threshold Timer Text"] = "+1 Texto del temporizador de umbral"
@@ -381,7 +374,6 @@ L[", %1$d not shown in this layout"] = ", %1$d no mostrado(s) en este diseño"
 L["..."] = true
 L["...and %d more"] = "...y %d más"
 L["/keys Popup"] = "Ventana emergente de /keys"
-
 -- == Batch 1: clock formats, raid sizes & weapon-hand labels ==================
 L["0%"] = true
 L["03:27 PM"] = true
@@ -424,7 +416,6 @@ L["40 Man Frame Height"] = "Altura del marco: 40 jugadores"
 L["40 Man Frame Width"] = "Anchura del marco: 40 jugadores"
 L["40 Man"] = "40 jugadores"
 L["50%"] = true
-
 -- == Batch 1: feature descriptions & preset blurbs ============================
 L["A CDM replacement focused on performance, customizations and alerts."] = "Un reemplazo del Gestor de reutilización (CDM), centrado en el rendimiento, las personalizaciones y las alertas."
 L["A Frame Strata dropdown in the Character Crosshair cog controls whether the crosshair draws above or below other UI"] = "Un menú desplegable de nivel de marco en el engranaje de la mira del personaje controla si la mira se dibuja por encima o por debajo del resto de la interfaz"
@@ -455,7 +446,6 @@ L["A shadowed, understated layout that keeps the screen quiet and the essentials
 L["A simple Mythic+ timer with full tracking customizations."] = "Un temporizador sencillo de Mítica+ con personalizaciones completas de seguimiento."
 L["A spec override owns this setting, so this conditional value never applies outside an editing session. Remove the spec override to let it through."] = "Una anulación de especialización controla este ajuste, por lo que este valor condicional nunca se aplica fuera de una sesión de edición. Elimina la anulación de especialización para permitirlo."
 L["A spec override setting Visibility to Never no longer leaves the frame missing after switching back to another spec."] = "Una anulación de especialización que establece Visibilidad en Nunca ya no deja el marco desaparecido al volver a otra especialización."
-
 -- == Batch 2 (missing_esES.txt continued): general sentences & ALL-CAPS headers (A...) ====
 L["A standalone cast bar for this unit, placeable anywhere in Unlock Mode. Runs alongside the Unit Frames cast bars."] = "Una barra de lanzamiento independiente para esta unidad, colocable en cualquier lugar en el modo de desbloqueo. Funciona junto con las barras de lanzamiento de los marcos de unidad."
 L["A sync group needs at least two profiles"] = "Un grupo de sincronización necesita al menos dos perfiles"
@@ -489,7 +479,6 @@ L["AUDIO_MUSIC"] = true
 L["AUDIO_SFX"] = true
 L["AURAS"] = true
 L["AUTO COMBAT LOGGING"] = "REGISTRO AUTOMÁTICO DE COMBATE"
-
 -- == Batch 2: Ab...Ad... UI labels & descriptions ============================
 L["Abbreviate Amount"] = "Abreviar cantidad"
 L["Abbreviate Stat Labels"] = "Abreviar etiquetas de estadísticas"
@@ -705,7 +694,6 @@ L["Align Content"] = "Alinear contenido"
 L["Align Tabs to Full Panel"] = "Alinear pestañas al panel completo"
 L["Align Text Left"] = "Alinear texto a la izquierda"
 L["Alignment & Color"] = "Alineación y color"
-
 -- == Batch 3 (missing_esES.txt continued): Alignment...Apply Height to all Horizontal Bars ====
 L["Alignment"] = "Alineación"
 L["Aligns the tab bar to the outer sidebar edge instead of only the chat panel edge."] = "Alinea la barra de pestañas al borde exterior de la barra lateral en lugar de solo al borde del panel de chat."
@@ -953,7 +941,6 @@ L["Apply Width to all %s Bars"] = "Aplicar anchura a todas las barras %s"
 L["Apply Width to all %s"] = "Aplicar anchura a todos los %s"
 L["Apply Width to all Bars"] = "Aplicar anchura a todas las barras"
 L["Apply Width to all Horizontal Bars"] = "Aplicar anchura a todas las barras horizontales"
-
 -- == Batch 4 (missing_esES.txt continued): Apply Width...BOSS OBJECTIVES ====
 L["Apply Width to all Vertical Bars"] = "Aplicar anchura a todas las barras verticales"
 L["Apply X to all Bars"] = "Aplicar X a todas las barras"
@@ -1195,7 +1182,6 @@ L["BLOODLUST TRACKER"] = "SEGUIMIENTO DE ANSIA DE SANGRE"
 L["BNet Toast"] = "Notificación de BNet"
 L["BORDER"] = "BORDE"
 L["BOSS OBJECTIVES"] = "OBJETIVOS DE JEFE"
-
 -- == Batch 5 (missing_esES.txt continued): BTB...BoE ====
 L["BTB Center Text Settings"] = "Ajustes de texto central de BTB"
 L["BTB Left Text Settings"] = "Ajustes de texto izquierdo de BTB"
@@ -1430,7 +1416,6 @@ L["Blue Proc"] = "Proc azul" -- JARGAO (Proc)
 L["BoE / Warbound Text Options"] = "Opciones de texto de BoE / vinculado a la hueste" -- TODO: confirmar termo oficial (Warband/Warbound)
 L["BoE / Warbound Text Size"] = "Tamaño de texto de BoE / vinculado a la hueste" -- TODO: confirmar termo oficial (Warband/Warbound)
 L["BoE"] = true
-
 -- == Batch 6 (missing_esES.txt continued): Body...Celestial Alignment ====
 L["Body"] = "Cuerpo"
 L["Bonus Roll"] = "Tirada de bonificación"
@@ -1675,7 +1660,6 @@ L["Category Sidebar"] = "Barra lateral de categorías"
 L["Category Title Size"] = "Tamaño del título de categoría"
 L["Cauterizing Flame\n(Focus)"] = "Llama cauterizante\n(Foco)" -- TODO: confirmar termo oficial
 L["Celestial Alignment\n(Cursor)"] = "Alineación celestial\n(Cursor)" -- TODO: confirmar termo oficial
-
 -- == Batch 32 (missing_esES.txt): Celestial...Clears the Recent Items list. ====
 L["Celestial"] = true
 L["Center Reticle"] = "Retícula central"
@@ -1925,7 +1909,6 @@ L["Clear all world markers"] = "Borrar todos los marcadores de mundo"
 L["Clear target marker"] = "Borrar marcador de objetivo"
 L["Clear world marker"] = "Borrar marcador de mundo"
 L["Clears the Recent Items list."] = "Borra la lista de objetos recientes."
-
 -- == Batch 33 (missing_esES.txt): Click + to add your first block...Critical Strike %.2f%% (%d rating) ====
 L["Click + to add your first block"] = "Haz clic en + para agregar tu primer bloque"
 L["Click Through"] = "Ignorar clics"
@@ -2172,7 +2155,6 @@ L["Crit"] = "Crítico"
 L["Crit %.2f%% (%d rating)"] = "Crítico %.2f%% (%d de valoración)"
 L["Critical Strike"] = "Golpe crítico"
 L["Critical Strike %.2f%% (%d rating)"] = "Golpe crítico %.2f%% (%d de valoración)"
-
 -- == Batch 34 (missing_esES.txt): Cropped...Debuff categories: Important, CC, Dispellable, Boss ====
 L["Cropped"] = "Recortado"
 L["Cropped Icons"] = "Iconos recortados"
@@ -2420,7 +2402,6 @@ L["Debuff Style"] = "Estilo de perjuicio"
 L["Debuff Text Size"] = "Tamaño de texto del perjuicio"
 L["Debuff Zoom"] = "Zoom del perjuicio"
 L["Debuff categories: Important, CC, Dispellable, Boss"] = "Categorías de perjuicio: Importante, CC, Disipable, Jefe"
-
 -- == Batch 35 (missing_esES.txt): Debuff filters on Player Aura Bars...Dispel Icon Offset ====
 L["Debuff filters on Player Aura Bars, Raid Frames and the player frame gain a Less Common Filters section: Cast By Me, Any Player, Magic, Curse, Poison, Disease, Bleed and Can Apply. A new Max Duration dropdown beside Filters keeps long debuffs off Player Aura Bars and Raid Frames."] = "Los filtros de perjuicio en las Barras de auras de jugador, los Marcos de banda y el marco de jugador obtienen una sección Filtros menos comunes: Lanzado por mí, Cualquier jugador, Magia, Maldición, Veneno, Enfermedad, Sangrado y Se puede aplicar. Un nuevo menú desplegable Duración máxima junto a Filtros mantiene los perjuicios largos fuera de las Barras de auras de jugador y los Marcos de banda."
 L["Debuffs"] = "Perjuicios"
@@ -2665,7 +2646,6 @@ L["Dispel Glow Style"] = "Estilo de resplandor de disipación"
 L["Dispel Glow may cause a slight loss in performance efficiency. Do you want to enable it?"] = "El resplandor de disipación puede causar una ligera pérdida de rendimiento. ¿Quieres activarlo?"
 L["Dispel Icon"] = "Icono de disipación"
 L["Dispel Icon Offset"] = "Desplazamiento del icono de disipación"
-
 -- == Batch 36 (missing_esES.txt): Dispel Icon Position...Embertide ====
 L["Dispel Icon Position"] = "Posición del icono de disipación"
 L["Dispel Icons"] = "Iconos de disipación"
@@ -2910,7 +2890,6 @@ L["EllesmereUI restyles Blizzard's chat bubbles and turns on the switches it nee
 L["ElvUI"] = true
 L["Elyndra"] = true
 L["Embertide"] = true
-
 -- == Batch 37 (missing_esES.txt): Emerald Coach's Whistle...Eternal Flame ====
 L["Emerald Coach's Whistle"] = "Silbato del entrenador esmeralda" -- TODO: confirmar termo oficial
 L["Emotes"] = "Emotes" -- JARGAO (Emotes)
@@ -3152,7 +3131,6 @@ L["Español (EU)"] = true
 L["Español (LatAm)"] = true
 L["Essence"] = "Esencia"
 L["Eternal Flame"] = "Llama eterna"
-
 -- == Batch 38 (missing_esES.txt): Eternity Surge...Force debuffs to the Left of the frame... ====
 L["Eternity Surge"] = "Oleada de eternidad" -- TODO: confirmar termo oficial
 L["Europe"] = "Europa"
@@ -3399,7 +3377,6 @@ L["Force boss buffs into a single large column matched to the frame height."] = 
 L["Force boss debuffs into a single large column matched to the frame height (excluding cast bar), aligned to the chosen side of the frame. Overrides the Debuffs Location and Debuff Size settings while active. None disables it and uses the normal Debuffs Location."] = "Fuerza los perjuicios de jefe a una única columna grande ajustada a la altura del marco (excluyendo la barra de lanzamiento), alineada al lado elegido del marco. Anula los ajustes de Ubicación de perjuicios y Tamaño de perjuicio mientras está activo. Ninguno lo desactiva y usa la Ubicación de perjuicios normal."
 L["Force boss debuffs into a single large column matched to the frame height."] = "Fuerza los perjuicios de jefe a una única columna grande ajustada a la altura del marco."
 L["Force debuffs to the Left of the frame and size them to match the frame height (excluding cast bar). Overrides the Debuffs Location and debuff size settings while enabled."] = "Fuerza los perjuicios a la Izquierda del marco y ajusta su tamaño a la altura del marco (excluyendo la barra de lanzamiento). Anula los ajustes de Ubicación de perjuicios y tamaño de perjuicio mientras está activado."
-
 -- == Batch 39 (missing_esES.txt): Force garbage collection...Grow Down ====
 L["Force garbage collection"] = "Forzar recolección de basura"
 L["Force of Nature\n(Cursor)"] = "Fuerza de la naturaleza\n(Cursor)"
@@ -3644,7 +3621,6 @@ L["Grow Centered Horizontal"] = "Crecer centrado horizontal"
 L["Grow Centered Vertical"] = "Crecer centrado vertical"
 L["Grow Direction"] = "Dirección de crecimiento"
 L["Grow Down"] = "Crecer hacia abajo"
-
 -- == Batch 40 (missing_esES.txt): Grow Left...Hide Label ====
 L["Grow Left"] = "Crecer hacia la izquierda"
 L["Grow Right"] = "Crecer hacia la derecha"
@@ -3889,7 +3865,6 @@ L["Hide Item Transforms (ex: Chef's Hat)"] = "Ocultar transformaciones de objeto
 L["Hide Items if Missing"] = "Ocultar objetos si faltan"
 L["Hide Keybind Text"] = "Ocultar texto de atajo de teclado"
 L["Hide Label"] = "Ocultar etiqueta"
-
 -- == Batch 41 (missing_esES.txt): Hide Learned Spell Messages...Icon Wrap ====
 L["Hide Learned Spell Messages"] = "Ocultar mensajes de hechizo aprendido"
 L["Hide Less Common Indicator Options"] = "Ocultar opciones de indicador menos comunes"
@@ -4136,7 +4111,6 @@ L["Icon Strip"] = "Franja de iconos"
 L["Icon Style"] = "Estilo de icono"
 L["Icon Visibility"] = "Visibilidad de icono"
 L["Icon Wrap"] = "Ajuste de icono"
-
 -- == Batch 42 (missing_esES.txt): Icon Zoom...Keybind ====
 L["Icon Zoom"] = "Zoom del icono"
 L["Icon Zoom & Spacing"] = "Zoom y espaciado del icono"
@@ -4382,7 +4356,6 @@ L["Keeps this bar fully visible while flying on a skyriding mount (or Druid Flig
 L["Keeps your note text in the Sign Up dialog instead of clearing it each time you open it."] = "Mantiene el texto de tu nota en el diálogo de Inscripción en lugar de borrarlo cada vez que lo abres."
 L["Key Already Bound"] = "Tecla ya asignada"
 L["Keybind"] = "Atajo de teclado"
-
 -- == Batch 43 (missing_esES.txt): Keybind (out of combat)...Makes the boss frames taller or shorter relative to the raid frame size. ====
 L["Keybind (out of combat)"] = "Atajo de teclado (fuera de combate)"
 L["Keybind Scope"] = "Ámbito del atajo de teclado"
@@ -4622,7 +4595,6 @@ L["Make friendly player and NPC nameplates click-through so their names never bl
 L["Make the spell icon a large square the combined height of the health bar plus the cast bar, flush with the top of the health bar and the bottom of the cast bar."] = "Convierte el icono del hechizo en un cuadrado grande con la altura combinada de la barra de vida más la barra de lanzamiento, alineado con la parte superior de la barra de vida y la parte inferior de la barra de lanzamiento."
 L["Makes partially filled Soul Shards and Essence darker than completed ones."] = "Oscurece los Fragmentos de alma y la Esencia parcialmente llenos en comparación con los completos."
 L["Makes the boss frames taller or shorter relative to the raid frame size."] = "Hace que los marcos de jefes sean más altos o más bajos en relación con el tamaño del marco de banda."
-
 -- == Batch 44 (missing_esES.txt): Makes the extra frames taller...Mythic+ Dungeons ====
 L["Makes the extra frames taller or shorter relative to the raid frame size."] = "Hace que los marcos adicionales sean más altos o más bajos en relación con el tamaño del marco de banda."
 L["Makes the game tooltip follow your mouse cursor instead of appearing in the default screen corner. Use the arrows icon to pick the position relative to the cursor and fine-tune the X/Y offset."] = "Hace que el tooltip del juego siga al cursor del mouse en lugar de aparecer en la esquina predeterminada de la pantalla. Usa el icono de flechas para elegir la posición relativa al cursor y ajustar el desplazamiento X/Y."
@@ -4867,7 +4839,6 @@ L["Mythic Only"] = "Solo Mítico"
 L["Mythic Plus Timer"] = "Cronómetro Mítica+"
 L["Mythic Raid"] = "Banda mítica"
 L["Mythic+ Dungeons"] = "Mazmorras de Mítica+"
-
 -- == Batch 45 (missing_esES.txt): Mythic+ Teleports...On My Way ====
 L["Mythic+ Teleports"] = "Teletransportes de Mítica+"
 L["Mythic+ Timer Font"] = "Fuente del cronómetro de Mítica+"
@@ -5116,7 +5087,6 @@ L["On Cooldown"] = "En tiempo de reutilización"
 L["On Hover"] = "Al pasar el cursor"
 L["On Icon"] = "En el icono"
 L["On My Way"] = "Voy en camino"
-
 -- == Batch 46 (missing_esES.txt): On quest mobs in the open world...Particle Density - Set to Ultra ====
 L["On quest mobs in the open world, replaces the quest icon with the objective progress (a kill quest shows 0/6, a percentage quest shows 50%). Falls back to the icon when no progress is available. Never shown in instances."] = "En los mobs de misión del mundo abierto, sustituye el icono de misión por el progreso del objetivo (una misión de eliminación muestra 0/6, una misión de porcentaje muestra 50%). Vuelve al icono cuando no hay progreso disponible. Nunca se muestra en instancias."
 L["On quest mobs in the open world, replaces the quest icon with the objective progress (ex: kill quests show 0/6, percentage objectives show 50%)."] = "En los mobs de misión del mundo abierto, sustituye el icono de misión por el progreso del objetivo (ej.: las misiones de eliminación muestran 0/6, los objetivos de porcentaje muestran 50%)."
@@ -5362,7 +5332,6 @@ L["Parry %.2f%%"] = "Parada %.2f%%"
 L["Parry"] = "Parada"
 L["Partial Charge Shade"] = "Sombra de carga parcial"
 L["Particle Density - Set to Ultra (keeps important spell effects)"] = "Densidad de partículas: configurada en Ultra (mantiene los efectos de hechizo importantes)"
-
 -- == Batch 47 (missing_esES.txt): Party Frames Show When Solo...Profile Imported ====
 L["Party Frames Show When Solo"] = "Mostrar marcos de grupo en solitario"
 L["Party Frames in Small Raids"] = "Marcos de grupo en bandas pequeñas"
@@ -5605,7 +5574,6 @@ L["Professions Book"] = "Libro de profesiones"
 L["Professions Customer Orders"] = "Pedidos de clientes de profesiones"
 L["Professions"] = "Profesiones"
 L["Profile Imported"] = "Perfil importado"
-
 -- == Batch 48 (missing_esES.txt): Profile Name...Removing ====
 L["Profile Name"] = "Nombre del perfil"
 L["Profile name..."] = "Nombre del perfil..."
@@ -5850,7 +5818,6 @@ L["Removes the block from the bar in instanced content, where player coordinates
 L["Removes the block from the bar inside dungeons and raids, where there are no player coordinates."] = "Elimina el bloque de la barra dentro de mazmorras y bandas, donde no hay coordenadas de jugador."
 L["Removes the color codes the plugin writes into its own text, so this block's Text Color applies. Off keeps the plugin's colors."] = "Elimina los códigos de color que el plugin escribe en su propio texto, para que se aplique el Color de texto de este bloque. Desactivado mantiene los colores del plugin."
 L["Removing "] = "Eliminando "
-
 -- == Batch 49 (missing_esES.txt): Removing third-party addon skins...Scale of the /keys popup window. ====
 L["Removing third-party addon skins requires a UI reload."] = "Quitar los estilos de addons de terceros requiere recargar la interfaz."
 L["Rename Action Menu"] = "Renombrar menú de acción"
@@ -6089,7 +6056,6 @@ L["Scale Nameplate On Cast"] = "Escalar placa de nombre al lanzar"
 L["Scale Target Nameplate"] = "Escalar placa de nombre del objetivo"
 L["Scale any window larger or smaller with Shifter"] = "Escala cualquier ventana más grande o más pequeña con Shifter"
 L["Scale of the /keys popup window."] = "Escala de la ventana emergente de /keys."
-
 -- == Batch 50 (missing_esES.txt): Scale of the LFG Reminder popup window...Show Blizzard's native quest type icons ====
 L["Scale of the LFG Reminder popup window."] = "Escala de la ventana emergente del Recordatorio de LFG."
 L["Scale of the bag and bank windows."] = "Escala de las ventanas de bolsas y banco."
@@ -6338,7 +6304,6 @@ L["Show Blizzard Elements"] = "Mostrar elementos de Blizzard"
 L["Show Blizzard Icon Background"] = "Mostrar fondo de icono de Blizzard"
 L["Show Blizzard's addon compartment button on the minimap. Use the cog to choose its corner and nudge its position."] = "Muestra el botón del compartimento de addons de Blizzard en el minimapa. Usa el engranaje para elegir su esquina y ajustar su posición."
 L["Show Blizzard's native quest type icons/buttons on the right instead of EllesmereUI's custom icons. Requires a UI reload."] = "Muestra los iconos/botones nativos de tipo de misión de Blizzard a la derecha en lugar de los iconos personalizados de EllesmereUI. Requiere recargar la interfaz."
-
 -- == Batch 51 (missing_esES.txt): Show Blizzard's private boss-mechanic aura icons...Show Raw Values ====
 L["Show Blizzard's private boss-mechanic aura icons on the player frame."] = "Muestra los iconos de aura privados de mecánica de jefe de Blizzard en el marco de jugador."
 L["Show BoE / Warbound Text"] = "Mostrar texto de BoE / vinculado a la hueste" -- TODO: confirmar termo oficial (Warband/Warbound)
@@ -6585,7 +6550,6 @@ L["Show Raid Tools"] = "Mostrar herramientas de banda"
 L["Show Raid Warning"] = "Mostrar aviso de banda"
 L["Show Raw Rating"] = "Mostrar valoración bruta"
 L["Show Raw Values"] = "Mostrar valores brutos"
-
 -- == Batch 52 (missing_esES.txt): "%1$s" was saved but cannot be loaded...Shows a special color for non caster/mini-boss enemies when you have aggro on them. ====
 L["\"%1$s\" was saved but cannot be loaded because this spec has an assigned profile."] = "\"%1$s\" se guardó, pero no se puede cargar porque esta especialización tiene un perfil asignado."
 L["\"%1$s\" was saved but cannot be loaded because this spec has an assigned profile. Switch specs or remove the spec assignment to use it."] = "\"%1$s\" se guardó, pero no se puede cargar porque esta especialización tiene un perfil asignado. Cambia de especialización o elimina la asignación de perfil para usarlo."
@@ -6826,7 +6790,6 @@ L["Shows a small white tick mark where the cast will be when your interrupt come
 L["Shows a special color for nameplates that another tank in your raid has aggro on."] = "Muestra un color especial en las placas de nombre sobre las que otro tanque de tu banda tiene aggro." -- JARGAO (Aggro)
 L["Shows a special color for non caster/mini-boss enemies when you do not have aggro on them."] = "Muestra un color especial para enemigos que no son lanzadores/minijefes cuando no tienes aggro sobre ellos." -- JARGAO (Aggro)
 L["Shows a special color for non caster/mini-boss enemies when you have aggro on them."] = "Muestra un color especial para enemigos que no son lanzadores/minijefes cuando tienes aggro sobre ellos." -- JARGAO (Aggro)
-
 -- == Batch 53 (missing_esES.txt): Shows a standalone window with spell cast history as bars...Spell  ====
 L["Shows a standalone window with spell cast history as bars. Matches your Damage Meters styling."] = "Muestra una ventana independiente con el historial de lanzamientos como barras. Coincide con el estilo de tus Medidores de daño."
 L["Shows an envelope icon when you have unread mail."] = "Muestra un icono de sobre cuando tienes correo sin leer."
@@ -7072,7 +7035,6 @@ L["Speed Color"] = "Color de velocidad"
 L["Speed Text Position"] = "Posición del texto de velocidad"
 L["Spell"] = "Hechizo"
 L["Spell "] = "Hechizo "
-
 -- == Batch 54 (missing_esES.txt): Spell Casters...Tabard ====
 L["Spell Casters"] = "Lanzadores de hechizos"
 L["Spell Cooldown Font Size"] = "Tamaño de fuente del tiempo de reutilización de hechizo"
@@ -7316,7 +7278,6 @@ L["Tab Spacing"] = "Espaciado de pestañas"
 L["Tab Texture"] = "Textura de pestaña"
 L["Tab Visibility"] = "Visibilidad de pestaña"
 L["Tabard"] = "Sobreveste"
-
 -- == Batch 55 (missing_esES.txt): Tabs...This element will only show while you are mounted ====
 L["Tabs"] = "Pestañas"
 L["Tabs Inside Chat Panel"] = "Pestañas dentro del panel de chat"
@@ -7566,7 +7527,6 @@ L["This element shows as soon as ONE Show condition matches. Hide keeps its mean
 L["This element shows as soon as ONE condition matches, and a Hide lane then means show while that condition is false."] = "Este elemento se muestra en cuanto UNA condición coincide, y un carril Ocultar entonces significa mostrar mientras esa condición sea falsa."
 L["This element will only show while you are inside a house or plot"] = "Este elemento solo se mostrará mientras estés dentro de una casa o parcela"
 L["This element will only show while you are mounted"] = "Este elemento solo se mostrará mientras estés montado"
-
 -- == Batch 56 (missing_esES.txt): This export includes cross profile settings...Toggle visibility of item level text on the character sheet. ====
 L["This export includes cross profile settings that will overwrite the importing user's settings including Quality of Life, Hovercast and more that should typically not be shared with standard profiles. THIS IS NOT RECOMMENDED for public sharing of profiles."] = "Esta exportación incluye ajustes multiperfil que sobrescribirán los ajustes del usuario que la importe, incluyendo Calidad de vida, Hovercast y más, que normalmente no deberían compartirse con perfiles estándar. NO SE RECOMIENDA compartir esto públicamente."
 L["This feature optimizes your in-game graphics settings to give you the best combination of high FPS and visual clarity.\n\nYou can revert all changes at any time by clicking \"Restore My Settings\" which will appear after optimizing.\n\n\nWhat we change:\n\n"] = "Esta función optimiza tus ajustes de gráficos del juego para darte la mejor combinación de FPS altos y claridad visual.\n\nPuedes revertir todos los cambios en cualquier momento haciendo clic en \"Restaurar mis ajustes\", que aparecerá después de optimizar.\n\n\nQué cambiamos:\n\n"
@@ -7813,7 +7773,6 @@ L["Toggle visibility of enchant text on the character sheet."] = "Alterna la vis
 L["Toggle visibility of enemy pet nameplates."] = "Alterna la visibilidad de las placas de nombre de mascotas enemigas."
 L["Toggle visibility of gem icons inside equipment slots."] = "Alterna la visibilidad de los iconos de gema dentro de las ranuras de equipamiento."
 L["Toggle visibility of item level text on the character sheet."] = "Alterna la visibilidad del texto de nivel de objeto en la ficha de personaje."
-
 -- == Batch 57 (missing_esES.txt): Toggle visibility of item level text on the inspect sheet...V Length ====
 L["Toggle visibility of item level text on the inspect sheet."] = "Alterna la visibilidad del texto de nivel de objeto en la ficha de inspección."
 L["Toggle visibility of the Attack stat category."] = "Alterna la visibilidad de la categoría de estadística Ataque."
@@ -8052,7 +8011,6 @@ L["Uses the entry you are pointing at while a menu is kept open with Toggle Menu
 L["Uses the entry you are pointing at while a menu is kept open with Toggle Menu Open. One key shared by every menu, claimed only while a menu is up -- a mouse button keeps its normal use the rest of the time.\n\nLeft-click to set a keybind, then press any key or\nclick any mouse button to use it.\nEscape cancels. Right-click here to unbind."] = "Usa la entrada que estás señalando mientras un menú se mantiene abierto con Alternar menú abierto. Una tecla compartida por todos los menús, reclamada solo mientras un menú está abierto -- un botón del mouse mantiene su uso normal el resto del tiempo.\n\nClic izquierdo para definir un atajo de teclado, luego pulsa cualquier tecla o\nhaz clic en cualquier botón del mouse para usarlo.\nEscape cancela. Clic derecho aquí para desasignarlo."
 L["Utility"] = "Utilidad"
 L["V Length"] = "Longitud V"
-
 -- == Batch 58 (missing_esES.txt): V Width...Wrap Direction ====
 L["V Width"] = "Ancho V"
 L["VA"] = "VA"
@@ -8294,7 +8252,6 @@ L["Wrap After"] = "Ajustar línea después de"
 L["Wrap Around Castbar"] = "Envolver la barra de lanzamiento"
 L["Wrap Border Around Castbar"] = "Envolver borde alrededor de la barra de lanzamiento"
 L["Wrap Direction"] = "Dirección de ajuste de línea"
-
 -- == Batch 59 (missing_esES.txt): Wraps into a new row...target marker, next on each press ====
 L["Wraps into a new row (or column for vertical growth) after this many icons; 0 keeps one continuous run."] = "Pasa a una nueva fila (o columna para crecimiento vertical) después de esta cantidad de iconos; 0 mantiene una sola línea continua."
 L["Wraps into a new row (or column for vertical growth) after this many icons; below 2 keeps one continuous run."] = "Pasa a una nueva fila (o columna para crecimiento vertical) después de esta cantidad de iconos; por debajo de 2 mantiene una sola línea continua."
@@ -8533,7 +8490,6 @@ L["strata"] = "estrato"
 L["target distance"] = "distancia al objetivo"
 L["target marker"] = "marcador de objetivo"
 L["target marker, next on each press"] = "marcador de objetivo, el siguiente en cada pulsación"
-
 -- == Batch 60 (missing_esES.txt, lote final): target markers...한국어 (Korean) ====
 L["target markers"] = "marcadores de objetivo"
 L["the EllesmereUI theme"] = "el tema de EllesmereUI"

@@ -1,6 +1,6 @@
 if EUI_CLIENT_BLOCKED then return end -- pre-12.1 client failsafe (EllesmereUI_ClientGate.lua)
 -------------------------------------------------------------------------------
---  EUI_HealthTicks_Options.lua -- Global Settings > Health Ticks. The places
+--  EUI_HealthTicks_Options.lua -- Appearance > Bars > Health Ticks. The places
 --  that draw ticks and the shared look (EllesmereUI_HealthTicks.lua): marks,
 --  steps, tick edge and tick bar style, with presets and a live preview bar in
 --  the page header. The preview's health and bar color are session state, never
@@ -18,8 +18,6 @@ if not (HT and HB) then return end
 local PlainCreateFrame = CreateFrame
 local CreateFrame = EllesmereUI._Pool.CreateFrame
 
-local GLOBAL_KEY = "_EUIGlobal"
-local PAGE_TICKS = "Health Ticks"
 local WHITE = "Interface\\Buttons\\WHITE8x8"
 local DEFAULTS = HT.DEFAULTS
 local STYLE_KEYS = HT.STYLE_KEYS
@@ -784,24 +782,23 @@ local function HeaderBuilder(hdr)
     return math.abs(y)
 end
 
-function _G._EUI_HealthTicksHeaderBuilder()
-    return HeaderBuilder
-end
-
-function _G._EUI_HealthTicksRefreshHeader()
-    if headerRefresh then headerRefresh() end
-end
-
--------------------------------------------------------------------------------
---  Page builder (dispatched from the Global Settings module registration)
--------------------------------------------------------------------------------
-function _G._EUI_BuildHealthTicksPage(pageName, parent, yOffset)
+-- Adds the Health Ticks controls and preview to Appearance > Bars.
+function _G._EUI_BuildHealthTicksSection(parent, y)
     local W = EllesmereUI.Widgets
-    local y = yOffset
-    local _, h
+    local _, h = W:SectionHeader(parent, "HEALTH TICKS", y)
+    y = y - h
 
-    EllesmereUI:SetContentHeader(HeaderBuilder)
-    parent._showRowDivider = true
+    if not EllesmereUI._prebuilding then
+        local preview = CreateFrame("Frame", nil, parent)
+        preview._searchIgnore = true
+        preview:SetPoint("TOPLEFT", parent, "TOPLEFT", EllesmereUI.CONTENT_PAD, y)
+        preview:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -EllesmereUI.CONTENT_PAD, y)
+        local height = HeaderBuilder(preview)
+        preview:SetHeight(height)
+        EllesmereUI._Pool.Attach(preview, pvBar)
+        EllesmereUI.RegisterWidgetRefresh(Repaint)
+        y = y - height
+    end
 
     _, h = W:SectionHeader(parent, "SHOW TICKS ON", y,
         "Not drawn on a bar that fills vertically, right to left or inverted.");  y = y - h
@@ -831,7 +828,7 @@ function _G._EUI_BuildHealthTicksPage(pageName, parent, yOffset)
         })
     end, 260);  y = y - h
 
-    return math.abs(y)
+    return y
 end
 
 -------------------------------------------------------------------------------
@@ -849,7 +846,7 @@ function EllesmereUI.HealthTicksPlaceCfg(place)
     function cfg.attach(region)
         if not region then return end
         EllesmereUI.BuildInlineButton(region, "Edit Look", function()
-            EllesmereUI:NavigateToElementSettings(GLOBAL_KEY, PAGE_TICKS)
+            EllesmereUI:NavigateToElementSettings(EllesmereUI.APPEARANCE_KEY, "Bars", "HEALTH TICKS")
         end, { width = 84, tip = "Open the Health Ticks page" })
     end
     return cfg

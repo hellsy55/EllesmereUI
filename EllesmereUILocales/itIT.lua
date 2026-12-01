@@ -16,11 +16,10 @@ L["Show a brief message when you cancel your own cast."] = "Mostra brevemente un
 L["Show a brief message when another player or NPC interrupts your cast."] = "Mostra brevemente un messaggio quando un altro giocatore o PNG interrompe il tuo lancio."
 L["WARLOCK"] = "STREGONE"
 L["Soulstone"] = "Pietra dell'Anima"
-L["Show a reminder until your own Soulstone is active on you or another group member."] = "Mostra un promemoria finché la tua Pietra dell'Anima non è attiva su di te o su un altro membro del gruppo."
+L["Reminds you until your Soulstone is on you or a groupmate."] = "Te lo ricorda finché la tua Pietra dell'Anima non è su di te o su un membro del gruppo."
 L["Wrong Demon"] = "Demone errato"
 L["Allowed Demons"] = "Demoni consentiti"
-L["Show a reminder when your Warlock's active pet isn't one of the demons picked in Allowed Demons. A demon only counts while its summon spell is known, so leaving only Felguard picked stays silent for specs/builds that haven't talented Summon Felguard."] = "Mostra un promemoria quando il famiglio attivo del tuo Stregone non è uno dei demoni scelti in Demoni consentiti. Un demone conta solo se conosci il relativo incantesimo di evocazione; selezionando soltanto la Guardia Vil, il promemoria resta inattivo per specializzazioni o configurazioni prive del talento Evoca Guardia Vil."
-L["Pick which demons count as correct for Wrong Demon. A demon only counts while its summon spell is known; with none picked (or everything picked), the reminder never fires."] = "Seleziona quali demoni sono considerati corretti per Demone errato. Un demone conta solo se conosci il relativo incantesimo di evocazione; se non ne selezioni nessuno o li selezioni tutti, il promemoria non si attiva mai."
+L["Demons that count as correct. Picking none or all never reminds."] = "Demoni considerati corretti. Se non ne selezioni nessuno o li selezioni tutti, non avvisa mai."
 L["Name Font"] = "Carattere del nome"
 L["Font Outline"] = "Contorno del carattere"
 L["EUI Global Default"] = "Predefinito globale EUI"
@@ -31,7 +30,7 @@ L["Name Text Size"] = "Dimensione del testo del nome"
 L["Item Count Text Size"] = "Dimensione del testo della quantità oggetti"
 L["Mana Warning Text Size"] = "Dimensione del testo dell'avviso mana"
 
-L["BLIZZARD POPUPS & GAME MENU"] = "POPUP BLIZZARD E MENU DI GIOCO"
+L["BLIZZARD POPUPS & MENUS"] = "POPUP E MENU BLIZZARD"
 L["BLIZZARD BARS, POPUPS & BUTTONS"] = "BARRE, POPUP E PULSANTI BLIZZARD"
 L["Reskin Popups and Menus"] = "Rivesti popup e menu"
 L["Reskins Blizzard's right-click context menus and pop-up dialogs with the EUI dark style. Requires reload to apply."] = "Riveste i menu contestuali e le finestre popup di Blizzard con lo stile scuro EUI. Richiede il ricaricamento dell'interfaccia."
@@ -200,7 +199,6 @@ L["Edit Box Font Size"] = "Dimensione carattere campo di input"
 L["Input on Top"] = "Input in alto"
 L["Separate Sidebar"] = "Separa barra laterale"
 L["Separates the sidebar from the chat panel and gives it its own background and border."] = "Separa la barra laterale dal pannello chat e le assegna uno sfondo e un bordo propri."
-
 -- == Batch 1 (missing_itIT.txt): leading/trailing space & short affix labels ====
 L["    Enemy Units"] = "    Unità nemiche"
 L["    Friendly Units"] = "    Unità amiche"
@@ -224,7 +222,6 @@ L[" frame size"] = " dimensione riquadro"
 L[" preview"] = " anteprima"
 L[" size"] = " dimensione"
 L[" to match the EllesmereUI theme."] = " per abbinarsi al tema di EllesmereUI."
-
 -- == Batch 1: format / placeholder strings ==================================
 L["%.1f%% (Rested: %.1f%%)"] = "%.1f%% (Riposo: %.1f%%)"
 L["%.2f%% Enemy Forces"] = "%.2f%% Forze nemiche"
@@ -306,7 +303,6 @@ L["%s: %.0f%% [Paragon]"] = "%s: %.0f%% [Campione]" -- TODO: confirmar termo ofi
 L["%s: %.0f%% [Renown]"] = "%s: %.0f%% [Fama]"
 L["%s\nPick a gem from the list to socket it."] = "%s\nScegli una gemma dall'elenco per incastonarla."
 L["'%s' is now customized for %s."] = "'%s' ora è personalizzato per %s."
-
 -- == Batch 1: parenthetical UI notes =========================================
 L["(Against Current Target: %.2f%%)"] = "(Contro il bersaglio attuale: %.2f%%)"
 L["(Applies on Window Close)"] = "(Si applica alla chiusura della finestra)"
@@ -331,11 +327,9 @@ L["(no spells)"] = "(nessun incantesimo)"
 L["(one per slot)"] = "(uno per slot)"
 L["(seconds)"] = "(secondi)"
 L["(world)"] = "(mondo)"
-
 -- == Batch 1: messages & confirmations =======================================
 L["*Blizzard's auto targeting (soft target) setting can cause brief flickering when your actual target dies but a soft-target is still active."] = "*L'impostazione di mira automatica di Blizzard (soft target) può causare un breve sfarfallio quando il tuo bersaglio effettivo muore ma un soft target è ancora attivo."
 L["*Please enter a profile name"] = "*Inserisci un nome per il profilo"
-
 -- == Batch 1: '+' add / action buttons =======================================
 L["+ %d more"] = "+ altri %d"
 L["+ Add Band"] = "+ Aggiungi fascia"
@@ -374,7 +368,6 @@ L["+2 Threshold Text Size"] = "+2 Dimensione testo soglia"
 L["+2 Threshold Timer Text"] = "+2 Testo timer soglia"
 L["+3 Threshold Text Size"] = "+3 Dimensione testo soglia"
 L["+3 Threshold Timer Text"] = "+3 Testo timer soglia"
-
 -- == Batch 1: punctuation & short example values =============================
 L[", %1$d not shown in this layout"] = ", %1$d non mostrati in questo layout"
 L["..."] = true
@@ -386,7 +379,6 @@ L["03:27"] = true
 L["03:27:32 PM"] = true
 L["03:27:32"] = true
 L["0min"] = "0min"
-
 -- == Batch 1: raid/party size, portrait & clock labels =======================
 L["10 Man Frame Height"] = "10 Persone Altezza riquadro"
 L["10 Man Frame Width"] = "10 Persone Larghezza riquadro"
@@ -423,7 +415,6 @@ L["40 Man Frame Height"] = "40 Persone Altezza riquadro"
 L["40 Man Frame Width"] = "40 Persone Larghezza riquadro"
 L["40 Man"] = "40 Persone"
 L["50%"] = "50%"
-
 -- == Batch 1: feature descriptions & preset blurbs ============================
 L["A CDM replacement focused on performance, customizations and alerts."] = "Un sostituto del CDM incentrato su prestazioni, personalizzazioni e avvisi."
 L["A Frame Strata dropdown in the Character Crosshair cog controls whether the crosshair draws above or below other UI"] = "Un menu a tendina Livello finestra nell'ingranaggio del Mirino personaggio controlla se il mirino viene disegnato sopra o sotto le altre finestre dell'interfaccia"
@@ -457,7 +448,6 @@ L["A spec override setting Visibility to Never no longer leaves the frame missin
 L["A standalone cast bar for this unit, placeable anywhere in Unlock Mode. Runs alongside the Unit Frames cast bars."] = "Una barra di lancio autonoma per questa unità, posizionabile ovunque in Modalità sblocco. Funziona insieme alle barre di lancio dei Riquadri unità."
 L["A sync group needs at least two profiles"] = "Un gruppo di sincronizzazione richiede almeno due profili"
 L["A target you can attack."] = "Un bersaglio che puoi attaccare."
-
 -- == Batch 1: all-caps section headers ========================================
 L["AA"] = true
 L["ABSORBS"] = "ASSORBIMENTI"
@@ -474,7 +464,6 @@ L["AFK"] = true
 L["AH Current Expansion Only"] = "Solo espansione corrente (Casa d'aste)"
 L["ALL DONORS"] = "TUTTI I DONATORI"
 L["AM"] = true
-
 -- == Batch 2: all-caps section/category headers ===============================
 L["APPEARANCE"] = "ASPETTO"
 L["AR Hei (CJK)"] = true
@@ -490,7 +479,6 @@ L["AUDIO_MUSIC"] = true
 L["AUDIO_SFX"] = true
 L["AURAS"] = "AURE"
 L["AUTO COMBAT LOGGING"] = "REGISTRAZIONE COMBATTIMENTO AUTOMATICA"
-
 -- == Batch 2: general UI labels, actions & descriptions (A...) ================
 L["Abbreviate Amount"] = "Abbrevia quantità"
 L["Abbreviate Stat Labels"] = "Abbrevia etichette statistiche"
@@ -722,7 +710,6 @@ L["All EUI Addons"] = "Tutti gli addon EUI"
 L["All Elements"] = "Tutti gli elementi"
 L["All EllesmereUI settings have been reset to defaults."] = "Tutte le impostazioni di EllesmereUI sono state ripristinate ai valori predefiniti."
 L["All Enemies"] = "Tutti i nemici"
-
 -- == Batch 3 (missing_itIT.txt continued): general UI labels (All.../Apply...) ==
 L["All Frames"] = "Tutti i riquadri"
 L["All Healers"] = "Tutti i guaritori"
@@ -970,7 +957,6 @@ L["Apply to Bar (All Specs)"] = "Applica a barra (Tutte le specializzazioni)"
 L["Apply to Bar"] = "Applica a barra"
 L["Apply to Forces Bar"] = "Applica a barra forze"
 L["Apply to Group"] = "Applica al gruppo"
-
 -- == Batch 4 (missing_itIT.txt continued): Ap.../Ar.../As.../At.../Au.../B... ====
 L["Apply to This Spell and Apply to Bar no longer reset a picked Active State color (or other value-carrying settings on preset icons, trinkets and racials) back to defaults."] = "Applica a questo incantesimo e Applica a barra non ripristinano più ai valori predefiniti un colore Stato attivo selezionato (o altre impostazioni che trasportano un valore su icone preimpostate, trinket e abilità razziali)."
 L["Apply to This Spell"] = "Applica a questo incantesimo"
@@ -4141,7 +4127,6 @@ L["Icons Per Row"] = "Icone per riga"
 L["Idle Fade Delay"] = "Ritardo dissolvenza inattività"
 L["Idle Fade Strength"] = "Intensità dissolvenza inattività"
 L["Ignore"] = "Ignora"
-
 -- == Batch 17 (missing keys diff, 2026-09-11): Ignored...Kick (Focus) ====
 L["Ignored"] = "Ignorato"
 L["Imp"] = "Folletto" -- NAO-OFICIAL
@@ -4385,7 +4370,6 @@ L["Keystone Popup Text Size"] = "Dimensione testo popup keystone"
 L["Kick Hint Settings"] = "Impostazioni suggerimento Calcio"
 L["Kick Ready Mid-Cast Hint"] = "Suggerimento Calcio pronto a metà lancio"
 L["Kick\n(Focus)"] = "Calcio\n(Focus)" -- NAO-OFICIAL
-
 -- == Batch 18 (missing keys diff, 2026-09-11): Kidney Shot...Map Coordinates Text Size ====
 L["Kidney Shot"] = "Colpo ai Reni" -- NAO-OFICIAL
 L["Kings' Rest"] = "Riposo del Re"
@@ -4627,7 +4611,6 @@ L["Many of ElvUI's modules are incompatible with EllesmereUI. Make sure to disab
 L["Map & Quest Log"] = "Mappa e registro missioni"
 L["Map Coordinates Settings"] = "Impostazioni coordinate mappa"
 L["Map Coordinates Text Size"] = "Dimensione testo coordinate mappa"
-
 -- == Batch 19 (missing keys diff, 2026-09-11): Map Icon Size (Blips)...NPCs ====
 L["Map Icon Size (Blips)"] = "Dimensione icona mappa (blip)"
 L["Map"] = "Mappa"
@@ -4872,7 +4855,6 @@ L["NEW"] = "NUOVO"
 L["NPC Bar & Name Color"] = "Colore barra e nome PNG"
 L["NPC Names"] = "Nomi PNG"
 L["NPCs"] = "PNG"
-
 -- == Batch 20 (missing keys diff, 2026-09-11): NPX...OneBank (%d) ====
 L["NPX"] = true
 L["Nagrand Arena"] = "Arena di Nagrand"
@@ -5121,7 +5103,6 @@ L["OneBag Sort"] = "Ordinamento OneBag"
 L["OneBag sorting will physically reorganize items in your bags. The changes persist even if you disable EllesmereUI Bags."] = "L'ordinamento OneBag riorganizzerà fisicamente gli oggetti nelle tue borse. Le modifiche persistono anche se disattivi EllesmereUI Bags."
 L["OneBag"] = "OneBag"
 L["OneBank (%d)"] = "OneBank (%d)"
-
 -- == Batch 21 (missing keys diff, 2026-09-11): OneBank...Paste an EllesmereUI profile string below ====
 L["OneBank"] = "OneBank"
 L["OneWarbank (%d)"] = "OneWarbank (%d)"
@@ -5367,7 +5348,6 @@ L["Passive Pet Reminder"] = "Promemoria famiglio passivo"
 L["Passive Pet"] = "Famiglio passivo"
 L["Paste Interrupted"] = "Incolla interrotto"
 L["Paste an EllesmereUI profile string below"] = "Incolla una stringa profilo EllesmereUI qui sotto"
-
 -- == Batch 22 (missing keys diff, 2026-09-11): Paste your profile string here...Protection - Warrior ====
 L["Paste your profile string here..."] = "Incolla qui la tua stringa profilo..."
 L["Patch 12.1 changes a lot, and EllesmereUI changed with it. This video walks you through the most important changes so you can jump straight back in. Copy the link below and watch it in your browser."] = "La patch 12.1 cambia molte cose, ed EllesmereUI è cambiato con lei. Questo video ti guida attraverso i cambiamenti più importanti così puoi tornare subito operativo. Copia il link qui sotto e guardalo nel tuo browser."
@@ -5607,7 +5587,6 @@ L["Promote Override & Delete ALL Overrides"] = "Promuovi sostituzione ed elimina
 L["Promote Override to Profile"] = "Promuovi sostituzione a profilo"
 L["Promoting an override reloads the UI and cannot run in combat. Leave combat and try again."] = "Promuovere una sostituzione ricarica l'interfaccia e non può essere eseguito in combattimento. Esci dal combattimento e riprova."
 L["Prot Warrior Ignore Pain Bar"] = "Barra Ignora il Dolore Guerriero Protezione" -- NAO-OFICIAL
-
 -- == Batch 23 (missing keys diff, 2026-09-12): Português (BR)...Repaired all items for  ====
 L["Português (BR)"] = true
 L["Protection"] = "Protezione"
@@ -5863,7 +5842,6 @@ L["Rep Bar Visibility"] = "Visibilità barra reputazione"
 L["Rep"] = "Rep" -- JARGAO
 L["Repair %"] = "Riparazione %"
 L["Repair"] = "Riparazione"
-
 -- == Batch 24 (missing keys diff, 2026-09-12): Repaired all items for %s...Seat of the Triumvirate ====
 L["Repaired all items for %s"] = "Ha riparato tutti gli oggetti per %s"
 L["Replace Quest Icon with Objective"] = "Sostituisci icona missione con l'obiettivo"
@@ -6112,7 +6090,6 @@ L["Search Spells"] = "Cerca incantesimi"
 L["Search name, source, favorite..."] = "Cerca nome, fonte, preferito..."
 L["Search titles..."] = "Cerca titoli..."
 L["Seat of the Triumvirate"] = "Sede del Triumvirato" -- TODO: confirmar termo oficial
-
 -- == Batch 25 (missing keys diff, 2026-09-12): Second Row Icon Size...Show Coordinates on Map ====
 L["Second Row Icon Size"] = "Dimensione icona seconda riga"
 L["Second Timer"] = "Secondo timer"
@@ -6370,7 +6347,6 @@ L["Show Cooldown Text"] = "Mostra testo tempo di recupero"
 L["Show Cooldowns"] = "Mostra tempi di recupero"
 L["Show Coordinates Below Map"] = "Mostra coordinate sotto la mappa"
 L["Show Coordinates on Map"] = "Mostra coordinate sulla mappa"
-
 -- == Batch 26 (missing keys diff, 2026-09-12): Show Coordinates...Show Tooltip on Hover ====
 L["Show Coordinates"] = "Mostra coordinate"
 L["Show Countdown Text"] = "Mostra testo conto alla rovescia"
@@ -6626,7 +6602,6 @@ L["Show Tooltip Data"] = "Mostra dati descrizione"
 L["Show Tooltip For"] = "Mostra descrizione per"
 L["Show Tooltip on Achievement"] = "Mostra descrizione sul successo"
 L["Show Tooltip on Hover"] = "Mostra descrizione al passaggio del mouse"
-
 -- == Batch 27 (missing keys diff, 2026-09-12): Show Tooltip on Item...Shows the overlay only for debuffs you can currently dispel. ====
 L["Show Tooltip on Item"] = "Mostra descrizione sull'oggetto"
 L["Show Tooltip on Map"] = "Mostra descrizione sulla mappa"
@@ -6880,7 +6855,6 @@ L["Shows the marker icon next to the coordinates."] = "Mostra l'icona indicatore
 L["Shows the nameplate-style dragon badge on elite, rare elite, and rare targets."] = "Mostra il distintivo drago in stile targhetta nome sui bersagli elite, elite raro e raro."
 L["Shows the online friend and guild counters."] = "Mostra i contatori di amici e gilda online."
 L["Shows the overlay only for debuffs you can currently dispel."] = "Mostra la sovrapposizione solo per gli indebolimenti che puoi attualmente dissolvere."
-
 -- == Batch 28 (missing keys diff, 2026-09-12): Shows the ping mark on a member's frame...Stamina ====
 L["Shows the ping mark on a member's frame when someone pings them (needs Blizzard's Show Pings on Raid Frames setting on)."] = "Mostra il segno di ping sul riquadro di un membro quando qualcuno lo pinga (richiede l'impostazione di Blizzard Mostra ping sui riquadri incursione attivata)."
 L["Shows the plugin's own icon next to its text."] = "Mostra l'icona propria del plugin accanto al suo testo."
@@ -7134,7 +7108,6 @@ L["Stamina %d (%d+%d)"] = "Costituzione %d (%d+%d)"
 L["Stamina %d (%d-%d)"] = "Costituzione %d (%d-%d)"
 L["Stamina %d"] = "Costituzione %d"
 L["Stamina"] = "Costituzione"
-
 -- == Batch 29 (missing keys diff, 2026-09-12): Stamps system messages...Text Growth ====
 L["Stamps system messages, loot, achievements, and addon prints, not just player chat"] = "Marca con timbro i messaggi di sistema, il bottino, i successi e le stampe degli addon, non solo la chat dei giocatori"
 L["Stance Bar"] = "Barra postura"
@@ -7389,7 +7362,6 @@ L["Text Bar"] = "Barra testo"
 L["Text Display"] = "Visualizzazione testo"
 L["Text Format"] = "Formato testo"
 L["Text Growth"] = "Crescita testo"
-
 -- == Batch 30 (missing keys diff, 2026-09-12): Text Offset Y...This profile string does not carry any Window & Tooltip Skins settings. ====
 L["Text Offset Y"] = "Scostamento Y testo"
 L["Text Offset"] = "Scostamento testo"

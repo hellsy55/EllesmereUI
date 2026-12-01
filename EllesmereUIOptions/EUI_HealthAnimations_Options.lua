@@ -1,6 +1,6 @@
 if EUI_CLIENT_BLOCKED then return end -- pre-12.1 client failsafe (EllesmereUI_ClientGate.lua)
 -------------------------------------------------------------------------------
---  EUI_HealthAnimations_Options.lua -- Global Settings > Health Animations.
+--  EUI_HealthAnimations_Options.lua -- Appearance > Motion > Health Animations.
 --  The look of the damage and heal animations (EllesmereUI_HealthAnimations.lua):
 --  one look for nameplates and one for raid and party frames, picked in the
 --  page header above a preview bar, plus the places each animation shows on.
@@ -15,9 +15,6 @@ if not (HTr and HB) then return end
 -- host are reset and dressed again by the next build instead of made anew;
 -- elsewhere this is CreateFrame.
 local CreateFrame = EllesmereUI._Pool.CreateFrame
-
-local PAGE_NAME = "Health Animations"
-local GLOBAL_KEY = "_EUIGlobal"
 
 -- Which look the page edits: "plates" or "frames". Session only, never saved.
 local selectedSet = "plates"
@@ -431,7 +428,7 @@ end
 
 -- Opens this page on the look that place uses.
 local function EditLook(place)
-    EllesmereUI:NavigateToElementSettings(GLOBAL_KEY, PAGE_NAME, nil, function()
+    EllesmereUI:NavigateToElementSettings(EllesmereUI.APPEARANCE_KEY, "Motion", "HEALTH ANIMATIONS", function()
         selectedSet = HTr.SetOf(place)
     end)
 end
@@ -491,7 +488,7 @@ local function StyleCog(rgn)
 end
 
 -------------------------------------------------------------------------------
---  Page builder (dispatched from the Global Settings module registration)
+--  Health Animations section for Appearance > Motion
 -------------------------------------------------------------------------------
 local function ConfirmReset()
     local set = selectedSet
@@ -507,16 +504,15 @@ local function ConfirmReset()
     })
 end
 
-function _G._EUI_BuildHealthAnimationsPage(pageName, parent, yOffset)
+function _G._EUI_BuildHealthAnimationsSection(parent, y)
     local W = EllesmereUI.Widgets
     local BLANK = EllesmereUI.BlankRowCfg
-    local y = yOffset
     local _, h
     local row
     local plates = selectedSet == "plates"
 
-    EllesmereUI:SetContentHeader(HeaderBuilder)
-    parent._showRowDivider = true
+    if not EllesmereUI._prebuilding then EllesmereUI:SetContentHeader(HeaderBuilder) end
+    _, h = W:SectionHeader(parent, "HEALTH ANIMATIONS", y);  y = y - h
 
     ---------------------------------------------------------------------------
     --  SHOW ANIMATIONS ON: both animations, every place
@@ -653,6 +649,5 @@ function _G._EUI_BuildHealthAnimationsPage(pageName, parent, yOffset)
           onClick = ConfirmReset },
         BLANK());  y = y - h
 
-    -- Framework contract: return the positive total content height.
-    return math.abs(y)
+    return y
 end

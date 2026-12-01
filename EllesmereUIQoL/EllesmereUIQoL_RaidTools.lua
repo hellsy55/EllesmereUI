@@ -211,6 +211,7 @@ local function SkinPanelBg(f)
     topBar:SetPoint("TOPLEFT")
     topBar:SetPoint("TOPRIGHT")
     topBar:SetHeight(TOPBAR_H)
+    f._bgOverlay, f._titleBar = bg, topBar
     -- No art left to re-crop on a height change; kept as a harmless no-op so
     -- ApplyLayout's post-resize f._bgFit() calls have nothing to break.
     f._bgFit = function() end
@@ -221,7 +222,8 @@ end
 local function SkinPanelBorder(f)
     local info = C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(BORDER_ATLAS)
     if not info then
-        EllesmereUI.MakeBorder(f, BRD_R, BRD_G, BRD_B, BRD_A, EllesmereUI.PP)
+        local border = EllesmereUI.MakeBorder(f, BRD_R, BRD_G, BRD_B, BRD_A, EllesmereUI.PP)
+        f._windowBorder = border and border._frame
         return
     end
     local ov = CreateFrame("Frame", nil, f)
@@ -230,6 +232,7 @@ local function SkinPanelBorder(f)
     local tex = ov:CreateTexture(nil, "OVERLAY", nil, 7)
     tex:SetAtlas(BORDER_ATLAS)
     tex:SetAllPoints(ov)
+    f._windowBorder = ov
 end
 
 -- Button chrome: flat fill, 1px line, white hover on the HIGHLIGHT layer
@@ -284,6 +287,30 @@ local previewOn = false        -- Raid Tools settings page is in front (see Appl
 local lastSuppressed           -- assist gate verdict currently ON SCREEN (see AssistSuppressed)
 local toggleButton             -- keybind target; also the out-of-combat path
 local runtime = {}             -- lazily-created runtime state
+runtime.COMPACT_H    = 40
+runtime.COMPACT_W    = 400
+runtime.COMPACT_MIN_W = 365
+runtime.COMPACT_MIN_H = 28
+runtime.COMPACT_PAD  = 6
+runtime.COMPACT_ICON = 28
+runtime.COMPACT_GAP  = 4
+runtime.COMPACT_DIVIDER_OFFSET = 5
+runtime.MARKER_NAME = {
+    "Star", "Circle", "Diamond", "Triangle",
+    "Moon", "Square", "Cross", "Skull",
+}
+runtime.COMPACT_MARKER_TIP_ROWS = {
+    { "Left Click",          "Toggle target marker" },
+    { "Right Click",         "Place world marker" },
+    { "Shift + Left Click",  "Clear target marker" },
+    { "Shift + Right Click", "Clear world marker" },
+}
+runtime.COMPACT_CLEAR_TIP_ROWS = {
+    { "Left Click",  "Clear target marker" },
+    { "Right Click", "Clear all world markers" },
+}
+runtime.compactMarkerButtons = {}
+runtime.COMPACT_UNLOCK_KEY = "EUI_RaidTools_Compact"
 runtime.roleColumns = {
     { role = "TANK",    label = "Tank" },
     { role = "HEALER",  label = "Heal" },
@@ -671,13 +698,24 @@ end
 local function ShowAs()
     local p = P()
     local v = p and p.showAs
-    if v ~= "two" and v ~= "group" and v ~= "markers" then v = "one" end
+    if v ~= "compact" and v ~= "two" and v ~= "group" and v ~= "markers" then v = "one" end
     return v
 end
 ns.ShowAs = ShowAs
 
+function runtime.CompactWidth()
+    local p = P()
+    return math.max(runtime.COMPACT_MIN_W, (p and p.compactWidth) or runtime.COMPACT_W)
+end
+
+function runtime.CompactHeight()
+    local p = P()
+    return math.max(runtime.COMPACT_MIN_H, (p and p.compactHeight) or runtime.COMPACT_H)
+end
+
 local function WindowScale()
     local p = P()
+    if p and ShowAs() == "compact" then return p.compactScale or p.scale or 1 end
     return (p and p.scale) or 1
 end
 
@@ -686,6 +724,7 @@ end
 local function Visibility()
     local p = P()
     local v = p and p.visibility
+    if p and ShowAs() == "compact" then v = p.compactDisplay or v end
     if v ~= "mouseover" then v = "always" end
     return v
 end
@@ -840,7 +879,9 @@ end
 --     clearing across action1 and action2.
 local function MakeMarkerButton(parent, index, kind)
     local b = CreateFrame("Button", nil, parent, "SecureActionButtonTemplate")
-    b:SetSize(MARKER_SZ, MARKER_SZ)
+    local compact = kind == "compact" or kind == "compact-clear"
+    local size = compact and runtime.COMPACT_ICON or MARKER_SZ
+    b:SetSize(size, size)
     -- One phase only: the "!" prefix toggles the marker, so firing on both the
     -- down and the up would set it and immediately clear it again. useOnKeyDown
     -- is pinned because left unset it follows the ActionButtonUseKeyDown CVar,
@@ -854,7 +895,28 @@ local function MakeMarkerButton(parent, index, kind)
     b.icon = icon
     b._kind = kind
 
-    if kind == "target" then
+    if kind == "compact" then
+        local worldID = SYMBOL_TO_WORLD[index]
+        -- One symbol, four combat-safe actions. The ordinary clicks perform
+        -- the frequent actions; Shift exposes their explicit clear variants.
+        b:SetAttribute("type1", "macro")
+        b:SetAttribute("macrotext1", (SLASH_TARGET_MARKER1 or "/tm") .. " !" .. index)
+        b:SetAttribute("type2", "worldmarker")
+        b:SetAttribute("marker2", tostring(worldID))
+        b:SetAttribute("action2", "set")
+        b:SetAttribute("shift-type1", "macro")
+        b:SetAttribute("shift-macrotext1", (SLASH_TARGET_MARKER1 or "/tm") .. " 0")
+        b:SetAttribute("shift-type2", "worldmarker")
+        b:SetAttribute("shift-marker2", tostring(worldID))
+        b:SetAttribute("shift-action2", "clear")
+        b._worldID = worldID
+    elseif kind == "compact-clear" then
+        b:SetAttribute("type1", "macro")
+        b:SetAttribute("macrotext1", (SLASH_TARGET_MARKER1 or "/tm") .. " 0")
+        b:SetAttribute("type2", "macro")
+        b:SetAttribute("macrotext2",
+            (SLASH_CLEAR_WORLD_MARKER1 or "/cwm") .. " " .. (ALL or "All"))
+    elseif kind == "target" then
         -- Left: toggle this marker on the target. Right: clear it. With no
         -- target selected there is nothing for /tm to mark, so the second
         -- clause falls back to the "@player" macro unit tag -- this applies
@@ -899,15 +961,42 @@ local function MakeMarkerButton(parent, index, kind)
     -- (our CreateFrame'd button); RefreshPermissions owns its value.
     icon:SetAlpha(0.8)
     b._baseAlpha = 0.8
+    if kind == "compact" then
+        -- The "marker is down" underline rides its own child FRAME: its
+        -- visibility follows an answer that can be secret (see
+        -- runtime.RefreshCompactMarkerState), and SetAlphaFromBoolean -- the
+        -- secret-safe switch -- renders nothing on a texture. A plain frame
+        -- takes no mouse input, so the host never eats the button's clicks.
+        local host = CreateFrame("Frame", nil, b)
+        host:SetAllPoints(b)
+        host:SetAlpha(0)
+        local active = host:CreateTexture(nil, "OVERLAY")
+        active:SetPoint("BOTTOMLEFT", b, "BOTTOMLEFT", 2, -2)
+        active:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -2, -2)
+        active:SetHeight(2)
+        local ar, ag, ab = 0.05, 0.82, 0.62
+        if EllesmereUI.GetAccentColor then ar, ag, ab = EllesmereUI.GetAccentColor() end
+        active:SetColorTexture(ar, ag, ab, 0.95)
+        b._activeHost = host
+    end
     b:SetScript("OnEnter", function(self)
         if (self._baseAlpha or 0.8) >= 0.8 then self.icon:SetAlpha(1) end
+        if compact and runtime.ShowCompactTip then
+            if kind == "compact-clear" then
+                runtime.ShowCompactTip(self, "Clear Markers", runtime.COMPACT_CLEAR_TIP_ROWS)
+            else
+                runtime.ShowCompactTip(self, runtime.MARKER_NAME[index] or "Raid Marker",
+                    runtime.COMPACT_MARKER_TIP_ROWS)
+            end
+        end
     end)
     b:SetScript("OnLeave", function(self)
         self.icon:SetAlpha(self._baseAlpha or 0.8)
+        if compact and runtime.HideCompactTip then runtime.HideCompactTip(self) end
     end)
 
     markerButtons[#markerButtons + 1] = b
-    markerRowButtons[kind][#markerRowButtons[kind] + 1] = b
+    if not compact then markerRowButtons[kind][#markerRowButtons[kind] + 1] = b end
     return b
 end
 
@@ -2046,6 +2135,321 @@ local function BuildMarkersContent()
     LayoutMarkersContent()
 end
 
+
+-- Compact Band uses its own holder so the existing window layouts and secure
+-- marker buttons keep their original geometry.
+-- Its tooltip copies the established Data Bars grammar locally because that
+-- child addon is optional: bracketed title, input left and result right.
+do
+    local tip, owner
+    local rows = {}
+    local TIP_PAD, TIP_ROW_GAP, TIP_COL_GAP, TIP_FONT_SIZE = 10, 3, 18, 12
+
+    local function SetTipFont(fs)
+        local path = EllesmereUI.GetFontPath(FONT_KEY)
+        local _, _, flags = fs:GetFont()
+        if not path and GameFontNormal then
+            local fallbackPath, _, fallbackFlags = GameFontNormal:GetFont()
+            path, flags = fallbackPath, fallbackFlags
+        end
+        if path then fs:SetFont(path, TIP_FONT_SIZE, flags or "") end
+    end
+
+    local function EnsureTip()
+        if tip then return tip end
+        tip = CreateFrame("Frame", "EllesmereUIRaidToolsTip", UIParent)
+        tip:SetFrameStrata("TOOLTIP")
+        tip:SetFrameLevel(900)
+        tip:SetClampedToScreen(true)
+        tip:Hide()
+        -- The tooltip look (the game tooltip's while Blizzard Skins+ reskins it);
+        -- shown and hidden through the parent's tooltip helpers, at once with
+        -- Relaxed Animations off, faded with it on.
+        EllesmereUI.MakeTooltipLook(tip)
+        return tip
+    end
+
+    local function EnsureRow(i)
+        local row = rows[i]
+        if not row then
+            row = {
+                left = tip:CreateFontString(nil, "OVERLAY"),
+                right = tip:CreateFontString(nil, "OVERLAY"),
+            }
+            rows[i] = row
+        end
+        SetTipFont(row.left)
+        SetTipFont(row.right)
+        return row
+    end
+
+    runtime.ShowCompactTip = function(ownerFrame, title, actions)
+        EnsureTip()
+        owner = ownerFrame
+        local count = #actions + 2
+        local maxLeft, maxRight, totalH = 0, 0, 0
+        for i = 1, count do
+            local row = EnsureRow(i)
+            row.left:ClearAllPoints()
+            row.right:ClearAllPoints()
+            row.left:SetWordWrap(false)
+            row.right:SetWordWrap(false)
+            row.left:SetWidth(0)
+            row.right:SetWidth(0)
+
+            if i == 1 then
+                row.left:SetText("[" .. EllesmereUI.L(title) .. "]")
+                row.right:SetText("")
+                row.right:Hide()
+                row._h = row.left:GetStringHeight() or TIP_FONT_SIZE
+            elseif i == 2 then
+                row.left:SetText("")
+                row.right:SetText("")
+                row.right:Hide()
+                row._h = 4
+            else
+                local action = actions[i - 2]
+                row.left:SetText(EllesmereUI.L(action[1]))
+                row.right:SetText(EllesmereUI.L(action[2]))
+                row.right:Show()
+                row._h = math.max(row.left:GetStringHeight() or TIP_FONT_SIZE,
+                    row.right:GetStringHeight() or TIP_FONT_SIZE)
+            end
+            row.left:SetTextColor(1, 1, 1, 1)
+            row.right:SetTextColor(1, 1, 1, 1)
+            row.left:Show()
+            maxLeft = math.max(maxLeft, row.left:GetStringWidth() or 0)
+            if row.right:IsShown() then
+                maxRight = math.max(maxRight, row.right:GetStringWidth() or 0)
+            end
+            totalH = totalH + row._h + (i > 1 and TIP_ROW_GAP or 0)
+        end
+        for i = count + 1, #rows do
+            rows[i].left:Hide()
+            rows[i].right:Hide()
+        end
+
+        local innerW = maxLeft + (maxRight > 0 and TIP_COL_GAP + maxRight or 0)
+        tip:SetSize(math.max(60, innerW + TIP_PAD * 2),
+            math.max(24, totalH + TIP_PAD * 2))
+        -- The game tooltip's Font Size Scale, as the whole tip's scale.
+        tip:SetScale(EllesmereUI.TooltipFontScale())
+        local y = -TIP_PAD
+        for i = 1, count do
+            local row = rows[i]
+            row.left:SetPoint("TOPLEFT", tip, "TOPLEFT", TIP_PAD, y)
+            if row.right:IsShown() then
+                row.right:SetPoint("TOPRIGHT", tip, "TOPRIGHT", -TIP_PAD, y)
+            end
+            y = y - row._h - TIP_ROW_GAP
+        end
+
+        local level = 900
+        if GameTooltip and GameTooltip.GetFrameLevel then
+            local gameTipLevel = GameTooltip:GetFrameLevel()
+            if gameTipLevel then level = math.max(level, gameTipLevel + 10) end
+        end
+        if tip:GetFrameLevel() < level then tip:SetFrameLevel(level) end
+        tip:ClearAllPoints()
+        local _, cy = ownerFrame:GetCenter()
+        if cy and cy < UIParent:GetHeight() / 2 then
+            tip:SetPoint("BOTTOM", ownerFrame, "TOP", 0, 6)
+        else
+            tip:SetPoint("TOP", ownerFrame, "BOTTOM", 0, -6)
+        end
+        EllesmereUI.ShowTooltipFrame(tip)
+    end
+
+    runtime.HideCompactTip = function(ownerFrame)
+        if not tip or (ownerFrame and owner ~= ownerFrame) then return end
+        owner = nil
+        EllesmereUI.HideTooltipFrame(tip)
+    end
+end
+
+function runtime.MakeCompactActionButton(parent, label, tipBuilder, onClick)
+    local b = CreateFrame("Button", nil, parent)
+    b:SetSize(runtime.COMPACT_ICON, runtime.COMPACT_ICON)
+    b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    b:SetScript("OnClick", onClick)
+    local fs = TrackFont(parent, EllesmereUI.MakeFont(b, 11, nil, 1, 1, 1), 11)
+    fs:SetPoint("CENTER")
+    fs:SetText(label)
+    fs:SetAlpha(0.8)
+    b.label = fs
+    b:SetScript("OnEnter", function(self)
+        self.label:SetAlpha(1)
+        local title, actions = tipBuilder()
+        runtime.ShowCompactTip(self, title, actions)
+    end)
+    b:SetScript("OnLeave", function(self)
+        self.label:SetAlpha(0.8)
+        runtime.HideCompactTip(self)
+    end)
+    groupButtons[#groupButtons + 1] = b
+    return b
+end
+
+function runtime.CompactPullTime(slot)
+    local times = (P() and P().pullTimes) or {}
+    local value = times[slot]
+    if value == nil then value = PULL_DEFAULTS[slot] end
+    return value and value > 0 and value or nil
+end
+
+-- Fill the complete marker region instead of leaving a dead elastic gap before
+-- the utilities. Skull owns the left edge, Clear owns the right edge beside
+-- the divider, and the seven symbols between them share the remaining width.
+function runtime.LayoutCompactMarkers()
+    if not runtime.compactHolder or not sections.Group or #runtime.compactMarkerButtons < 2 then return end
+    local width = sections.Group:GetWidth()
+    if not width or width < runtime.COMPACT_MIN_W then return end
+
+    local utilityCount = runtime.compactPullButton and runtime.compactPullButton:IsShown() and 2 or 1
+    local utilityWidth = utilityCount * runtime.COMPACT_ICON
+        + (utilityCount - 1) * runtime.COMPACT_GAP
+    local firstLeft = runtime.COMPACT_PAD
+    local lastLeft = width - runtime.COMPACT_PAD - utilityWidth
+        - runtime.COMPACT_DIVIDER_OFFSET - runtime.COMPACT_GAP - runtime.COMPACT_ICON
+    local stride = (lastLeft - firstLeft) / (#runtime.compactMarkerButtons - 1)
+
+    for i, button in ipairs(runtime.compactMarkerButtons) do
+        button:ClearAllPoints()
+        local x = math.floor(firstLeft + (i - 1) * stride + 0.5)
+        button:SetPoint("LEFT", runtime.compactHolder, "LEFT", x, 0)
+    end
+end
+
+function runtime.RefreshCompactPullState()
+    if not runtime.compactPullButton then return end
+    local secs = runtime.CompactPullTime(3) or runtime.CompactPullTime(2) or runtime.CompactPullTime(1)
+    runtime.compactPullButton:SetShown(secs ~= nil)
+    if runtime.compactReadyButton then
+        runtime.compactReadyButton:Show()
+        runtime.compactReadyButton:ClearAllPoints()
+        runtime.compactReadyButton:SetPoint("RIGHT", runtime.compactHolder, "RIGHT", -runtime.COMPACT_PAD, 0)
+    end
+    runtime.compactPullButton:ClearAllPoints()
+    if secs and runtime.compactReadyButton then
+        runtime.compactPullButton:SetPoint("RIGHT", runtime.compactReadyButton, "LEFT", -runtime.COMPACT_GAP, 0)
+    end
+    if runtime.compactDivider and runtime.compactReadyButton then
+        local firstUtility = secs and runtime.compactPullButton or runtime.compactReadyButton
+        runtime.compactDivider:ClearAllPoints()
+        runtime.compactDivider:SetPoint("TOP", firstUtility, "TOPLEFT",
+            -runtime.COMPACT_DIVIDER_OFFSET, -2)
+        runtime.compactDivider:SetPoint("BOTTOM", firstUtility, "BOTTOMLEFT",
+            -runtime.COMPACT_DIVIDER_OFFSET, 2)
+    end
+    runtime.LayoutCompactMarkers()
+end
+
+-- The compact band's marker state: a symbol greys out, and the accent line
+-- under it lights, while that world marker is on the ground.
+--
+-- IsRaidMarkerActive answers a SECRET boolean during chat messaging lockdown:
+-- on every dungeon and raid map, in or out of combat, and through boss
+-- encounters, keystones and PvP matches. So the answer is never tested here.
+-- It goes through C_CurveUtil into the icon's desaturation and into the line
+-- host's SetAlphaFromBoolean, both of which take a secret from our code, and
+-- the client resolves it; a plain answer takes the same calls. Nothing is
+-- kept, so the next RAID_TARGET_UPDATE repaints from scratch.
+function runtime.RefreshCompactMarkerState()
+    -- Hidden buttons are left alone: switching back to the band runs
+    -- ApplyLayout, which ends by calling this.
+    if ShowAs() ~= "compact" then return end
+    for _, b in ipairs(runtime.compactMarkerButtons) do
+        -- The clear button carries no world marker and never greys out.
+        local id = b._worldID
+        if id and IsRaidMarkerActive then
+            local active = IsRaidMarkerActive(id)
+            b.icon:SetDesaturation(C_CurveUtil.EvaluateColorValueFromBoolean(active, 1, 0))
+            b._activeHost:SetAlphaFromBoolean(active, 1, 0)
+        end
+    end
+end
+
+function runtime.BuildCompactContent()
+    runtime.compactHolder = CreateFrame("Frame", nil, sections.Group)
+    runtime.compactHolder:SetHeight(runtime.COMPACT_H)
+    fontOwners[#fontOwners + 1] = runtime.compactHolder
+
+    -- Blizzard's marker menus and the supplied references both read
+    -- Star -> Skull from left to right, followed by one clear action.
+    local markerOrder = { 1, 2, 3, 4, 5, 6, 7, 8 }
+    for _, index in ipairs(markerOrder) do
+        local b = MakeMarkerButton(runtime.compactHolder, index, "compact")
+        runtime.compactMarkerButtons[#runtime.compactMarkerButtons + 1] = b
+    end
+    local clear = MakeMarkerButton(runtime.compactHolder, 0, "compact-clear")
+    runtime.compactMarkerButtons[#runtime.compactMarkerButtons + 1] = clear
+
+    runtime.compactReadyButton = runtime.MakeCompactActionButton(runtime.compactHolder,
+        "RC",
+        function()
+            local actions = { { "Left Click", "Ready Check" } }
+            if ButtonShown("showRoleCheck") then
+                actions[#actions + 1] = { "Right Click", "Role Check" }
+            end
+            if BuffCheckShown() then
+                actions[#actions + 1] = { "Shift + Left Click", "Buff Check" }
+            end
+            return "Ready Check", actions
+        end,
+        function(_, button)
+            if button == "RightButton" then
+                if ButtonShown("showRoleCheck") then InitiateRolePoll() end
+            elseif IsShiftKeyDown() and BuffCheckShown() then
+                ToggleBuffCheck()
+            else
+                DoReadyCheck()
+            end
+        end)
+
+    runtime.compactPullButton = runtime.MakeCompactActionButton(runtime.compactHolder,
+        "PT",
+        function()
+            local a = runtime.CompactPullTime(1) or "off"
+            local b = runtime.CompactPullTime(2) or "off"
+            local c = runtime.CompactPullTime(3) or "off"
+            return "Pull Timer", {
+                { "Left Click", "Pull " .. c },
+                { "Shift + Left Click", "Pull " .. b },
+                { "Ctrl + Left Click", "Pull " .. a },
+                { "Right Click", "Stop pull timer" },
+            }
+        end,
+        function(_, button)
+            if button == "RightButton" then StopPull(); return end
+            local secs
+            if IsControlKeyDown() then
+                secs = runtime.CompactPullTime(1)
+            elseif IsShiftKeyDown() then
+                secs = runtime.CompactPullTime(2)
+            else
+                secs = runtime.CompactPullTime(3) or runtime.CompactPullTime(2) or runtime.CompactPullTime(1)
+            end
+            if secs then StartPull(secs) end
+        end)
+
+    -- Pull is the inner utility beside the marker region; Ready Check owns the
+    -- far-right edge, matching the established scan order from raid action to
+    -- group confirmation.
+    runtime.compactReadyButton:SetPoint("RIGHT", runtime.compactHolder, "RIGHT", -runtime.COMPACT_PAD, 0)
+    runtime.compactPullButton:SetPoint("RIGHT", runtime.compactReadyButton, "LEFT", -runtime.COMPACT_GAP, 0)
+
+    runtime.compactDivider = runtime.compactHolder:CreateTexture(nil, "ARTWORK")
+    runtime.compactDivider:SetColorTexture(1, 1, 1, 0.10)
+    runtime.compactDivider:SetWidth(1)
+    runtime.compactDivider:SetPoint("TOP", runtime.compactPullButton, "TOPLEFT",
+        -runtime.COMPACT_DIVIDER_OFFSET, -2)
+    runtime.compactDivider:SetPoint("BOTTOM", runtime.compactPullButton, "BOTTOMLEFT",
+        -runtime.COMPACT_DIVIDER_OFFSET, 2)
+
+    runtime.RefreshCompactPullState()
+    runtime.RefreshCompactMarkerState()
+end
+
 -- The collapsed-state square: bg + border + the icon, expanding on click.
 -- A click template (not a state template) -- it cannot dispatch _onstate, so
 -- the shells fan the driver verdict to it (see MakeShell).
@@ -2364,13 +2768,45 @@ local function ApplyLayout()
     local showAs = ShowAs()
     local winGroup, winMarkers = sections.Group, sections.Markers
 
-    local collapseUI = p and p.collapsedIcon ~= false
+    local compact = showAs == "compact"
+    if not compact then
+        winGroup:SetWidth(PANEL_W)
+        winMarkers:SetWidth(PANEL_W)
+    end
+    if winGroup._bgOverlay then
+        if compact then
+            winGroup._bgOverlay:SetColorTexture(p.compactBgR or 0, p.compactBgG or 0,
+                p.compactBgB or 0, p.compactBgA or 0.62)
+        else
+            winGroup._bgOverlay:SetColorTexture(0, 0, 0, 1)
+        end
+    end
+    if winGroup._titleBar then winGroup._titleBar:SetShown(not compact) end
+    if winGroup._windowBorder then winGroup._windowBorder:SetShown(not compact) end
+    if raidGroupsCogBtn then raidGroupsCogBtn:SetShown(not compact) end
+    if raidCheckBtn then raidCheckBtn:SetShown(not compact) end
+    if inviteToolsBtn then inviteToolsBtn:SetShown(not compact) end
+    local collapseUI = not compact and p and p.collapsedIcon ~= false
     winGroup._collapseBtn:SetShown(collapseUI)
     -- Two Windows: only Group & Pull carries the collapse control -- one
     -- button folds the whole feature, and a second on Markers would just be
     -- a duplicate. Markers keeps its own ONLY when it is the lone window.
     local markersHasBtn = collapseUI and showAs ~= "two"
     winMarkers._collapseBtn:SetShown(markersHasBtn)
+
+    if compact then
+        if not runtime.compactHolder then runtime.BuildCompactContent() end
+        winGroup:SetSize(runtime.CompactWidth(), runtime.CompactHeight())
+        runtime.compactHolder:SetAllPoints(winGroup)
+        runtime.compactHolder:Show()
+        groupHolder:Hide()
+        markersHolder:Hide()
+        shellTitle.Group:Hide()
+        runtime.RefreshCompactPullState()
+        runtime.RefreshCompactMarkerState()
+        return
+    end
+    if runtime.compactHolder then runtime.compactHolder:Hide() end
 
     -- The close (collapse) button rides the SAME corner Open Direction
     -- anchors the collapsed icon to, so the panel closes at the exact spot
@@ -2564,23 +3000,24 @@ local function DefaultPos(key)
     return { point = corner, relPoint = corner, x = (xSign * MARGIN) / s, y = vOff / s }
 end
 
-local function ApplySectionPosition(key)
+local function ApplySectionPosition(key, unlockKey, posKey)
     local f = sections[key]
     if not f then return end
     if InCombatLockdown() then applyPending = true; return end
 
-    local pos = ((P() and P().pos) or {})[key] or DefaultPos(key)
+    unlockKey = unlockKey or (UNLOCK_KEY .. key)
+    local pos = ((P() and P().pos) or {})[posKey or key] or DefaultPos(key)
     if EllesmereUI.ApplyCenterPosition
        and pos.point == "CENTER" and pos.relPoint == "CENTER" then
         -- Skips anchor-linked elements itself, and defers its own combat case
         -- for protected frames. FALSE means it could not resolve a live frame
         -- for this key -- fall through to the plain path, exactly as unlock
         -- mode's own caller does.
-        if EllesmereUI.ApplyCenterPosition(UNLOCK_KEY .. key, pos) then return end
+        if EllesmereUI.ApplyCenterPosition(unlockKey, pos) then return end
     end
 
     -- Anything not in that convention is a default or a pre-conversion value.
-    if EllesmereUI.IsUnlockAnchored and EllesmereUI.IsUnlockAnchored(UNLOCK_KEY .. key) then
+    if EllesmereUI.IsUnlockAnchored and EllesmereUI.IsUnlockAnchored(unlockKey) then
         return
     end
     f:ClearAllPoints()
@@ -2602,7 +3039,11 @@ local function ApplyPositions()
     -- screen; One Window and Only Group & Pull ride pos.Group, Only Markers
     -- rides pos.Markers.
     local showAs = ShowAs()
-    if showAs ~= "markers" then ApplySectionPosition("Group") end
+    if showAs == "compact" then
+        ApplySectionPosition("Group", runtime.COMPACT_UNLOCK_KEY, "Compact")
+    elseif showAs ~= "markers" then
+        ApplySectionPosition("Group")
+    end
     if showAs == "two" or showAs == "markers" then ApplySectionPosition("Markers") end
 end
 
@@ -2645,7 +3086,7 @@ local function ApplyVisibility()
     }
     -- One seed for every show (see header): Default to Collapsed When Shown.
     -- With the toggle off the seed is "expanded" and the icon never shows.
-    local startExpanded = not (p and p.collapsedIcon ~= false)
+    local startExpanded = showAs == "compact" or not (p and p.collapsedIcon ~= false)
 
     -- Settings preview (the TBB-placeholder arrangement): while the Raid
     -- Tools page is in front, the windows are forced shown and FULLY EXPANDED
@@ -2680,7 +3121,7 @@ local function ApplyVisibility()
     -- something, so it is on while the mode is active and the assist gate is
     -- open. With it shut the keybind and the slash command go quiet too --
     -- both run the secure snippets, and those refuse a disabled frame.
-    iconBtn:SetAttribute("enabled", not suppressed)
+    iconBtn:SetAttribute("enabled", showAs ~= "compact" and not suppressed)
     iconBtn:SetAttribute("visible", visNow)
     iconBtn:SetAttribute("override", "")
     iconBtn:SetAttribute("startexpanded", startExpanded)
@@ -3072,6 +3513,9 @@ local function EnsureEvents()
                 wasInGroup = inGroup
             end
             if Mode() == "never" then return end
+            if event == "RAID_TARGET_UPDATE" or event == "PLAYER_ENTERING_WORLD" then
+                runtime.RefreshCompactMarkerState()
+            end
             -- Quick Fire shares these events, but each only does work while
             -- enabled. An old Quick Fire frame can survive being disabled. An
             -- instance change is latched for the next prime out of combat (see
@@ -3117,7 +3561,7 @@ local function EnsureEvents()
     ev:RegisterEvent("ENCOUNTER_START")
     ev:RegisterEvent("ENCOUNTER_END")
     local p = P()
-    if Mode() ~= "never" and (p and p.quickFire == true) then
+    if Mode() ~= "never" and (ShowAs() == "compact" or (p and p.quickFire == true)) then
         ev:RegisterEvent("RAID_TARGET_UPDATE")
     else
         ev:UnregisterEvent("RAID_TARGET_UPDATE")
@@ -3155,7 +3599,7 @@ local function RegisterUnlock()
                 -- One Window / Only Group & Pull = the Group element alone,
                 -- Two Windows = both, Only Markers = the Markers element alone.
                 local showAs = ShowAs()
-                if key == "Group" and showAs == "markers" then return nil end
+                if key == "Group" and (showAs == "markers" or showAs == "compact") then return nil end
                 if key == "Markers" and showAs ~= "two" and showAs ~= "markers" then return nil end
                 BuildAll()
                 return sections[key]
@@ -3197,6 +3641,71 @@ local function RegisterUnlock()
             applyPos = function() ApplySectionPosition(key) end,
         })
     end
+    elements[#elements + 1] = MK({
+        key      = runtime.COMPACT_UNLOCK_KEY,
+        label    = "Compact Band",
+        group    = "Raid Tools",
+        order    = 540,
+        getFrame = function()
+            if Mode() == "never" or AssistSuppressed() or ShowAs() ~= "compact" then
+                return nil
+            end
+            BuildAll()
+            return sections.Group
+        end,
+        getSize = function()
+            local scale = WindowScale()
+            return runtime.CompactWidth() * scale, runtime.CompactHeight() * scale
+        end,
+        setWidth = function(_, newW)
+            local p = P()
+            if not (p and newW) then return end
+            local PP = EllesmereUI and EllesmereUI.PP
+            p.compactWidth = math.max(runtime.COMPACT_MIN_W,
+                PP and PP.Snap(newW / WindowScale()) or math.floor(newW / WindowScale() + 0.5))
+            -- An anchor pass can reach this in combat: the layout shows and hides
+            -- protected buttons, so it waits for the regen Apply.
+            if sections.Group then
+                if InCombatLockdown() then applyPending = true; EnsureEvents()
+                else ApplyLayout() end
+            end
+        end,
+        setHeight = function(_, newH)
+            local p = P()
+            if not (p and newH) then return end
+            local PP = EllesmereUI and EllesmereUI.PP
+            p.compactHeight = math.max(runtime.COMPACT_MIN_H,
+                PP and PP.Snap(newH / WindowScale()) or math.floor(newH / WindowScale() + 0.5))
+            if sections.Group then
+                if InCombatLockdown() then applyPending = true; EnsureEvents()
+                else ApplyLayout() end
+            end
+        end,
+        savePos = function(_, point, relPoint, x, y)
+            if not point then return end
+            local p = P()
+            if not (p and p.pos) then return end
+            if EllesmereUI.ConvertToCenterPos then
+                point, relPoint, x, y = EllesmereUI.ConvertToCenterPos(
+                    runtime.COMPACT_UNLOCK_KEY, point, relPoint, x, y)
+            end
+            p.pos.Compact = { point = point, relPoint = relPoint, x = x, y = y }
+            if not EllesmereUI._unlockActive then
+                ApplySectionPosition("Group", runtime.COMPACT_UNLOCK_KEY, "Compact")
+            end
+        end,
+        loadPos = function() return ((P() and P().pos) or {}).Compact end,
+        clearPos = function()
+            local p = P()
+            if p and p.pos then p.pos.Compact = nil end
+        end,
+        applyPos = function()
+            if ShowAs() ~= "compact" then return end
+            ApplySectionPosition("Group", runtime.COMPACT_UNLOCK_KEY, "Compact")
+        end,
+    })
+
+
     if #elements > 0 then
         EllesmereUI:RegisterUnlockElements(elements, "EllesmereUIQoL")
     end
@@ -3208,6 +3717,27 @@ end
 -- "never" included (SetAttribute is as protected as Hide). So in combat the
 -- whole request is parked behind applyPending, with the REGEN listener
 -- guaranteed alive to finish it.
+-- Carry the standalone band's appearance and geometry forward once per
+-- profile. Selecting the new layout and enabling Raid Tools remain explicit.
+function runtime.MigrateCompactBand()
+    local profile = db and db.profile
+    local p, old = profile and profile.raidTools, profile and profile.raidToolsCompactBand
+    if not (p and type(old) == "table") or p.compactBandMigrated then return end
+    p.compactWidth = p.compactWidth or tonumber(old.width)
+    p.compactHeight = p.compactHeight or tonumber(old.height)
+    p.compactScale = p.compactScale or tonumber(old.scale)
+    p.compactDisplay = p.compactDisplay or old.display
+    p.compactBgR = p.compactBgR or tonumber(old.bgR)
+    p.compactBgG = p.compactBgG or tonumber(old.bgG)
+    p.compactBgB = p.compactBgB or tonumber(old.bgB)
+    p.compactBgA = p.compactBgA or tonumber(old.bgA)
+    local pos = old.pos
+    if p.pos and not p.pos.Compact and type(pos) == "table" and pos.point then
+        p.pos.Compact = { point = pos.point, relPoint = pos.relPoint, x = pos.x, y = pos.y }
+    end
+    p.compactBandMigrated = true
+end
+
 function Apply()
     -- Raid Buff Check registers plain events only, so it follows the settings
     -- even in combat and with the panels on Never.
@@ -3218,6 +3748,7 @@ function Apply()
         return
     end
     applyPending = false
+    runtime.MigrateCompactBand()
 
     -- The settings preview builds and shows even on Never: the page being in
     -- front means the user is configuring the thing, and an invisible subject

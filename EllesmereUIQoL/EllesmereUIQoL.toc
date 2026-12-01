@@ -4,7 +4,7 @@
 ## Group: EllesmereUI
 ## Notes: Lightweight quality of life tools and enhancements.
 ## Author: Ellesmere
-## Version: 9.9.6
+## Version: 10.0.3
 ## Dependencies: EllesmereUI
 ## SavedVariables: EllesmereUIQoLDB, EllesmereUIRaidGroupsData
 ## IconTexture: Interface\AddOns\EllesmereUI\media\eg-logo.tga
@@ -21,6 +21,7 @@ EllesmereUIQoL_Keys.lua
 EllesmereUIQoL_TeleportPrompt.lua
 EllesmereUIQoL_Waypoint.lua
 EllesmereUIQoL_PasteCommands.lua
+EllesmereUIQoL_WaypointArrow.lua
 EllesmereUIQoL_Shifter.lua
 EllesmereUIQoL_MovementAlert.lua
 EllesmereUIQoL_RaidGroups.lua
@@ -28,7 +29,6 @@ EllesmereUIQoL_RaidTools.lua
 EllesmereUIQoL_InviteTools.lua
 EllesmereUIQoL_InviteToolsRealmNames.lua
 EllesmereUIQoL_InviteToolsList.lua
-EllesmereUIQoL_RaidToolsCompactBand.lua
 EllesmereUIQoL_RaidCheck.lua
 EllesmereUIQoL_FailedCastAlert.lua
 EllesmereUIQoL_PreyBar.lua
@@ -37,6 +37,8 @@ EllesmereUIQoL_SelfCombatText.lua
 EllesmereUIQoL_Alerts.lua
 EllesmereUIQoL_UpgradeTooltip.lua
 EllesmereUIQoL_DialogKeys.lua
+# Level Up Toast paused (owner 2026-12-01, coming back later): uncomment the next line, the options row in EUI_QoL_Options.lua and its 10.0 What's New card
+# EllesmereUIQoL_LevelUp.lua
 EUI_UpgradeCalc.lua
 EllesmereUIQoL_ItemIcons.lua
 EllesmereUIQoL_ItemIcons_Elements.lua

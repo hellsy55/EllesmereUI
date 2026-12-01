@@ -104,6 +104,7 @@ local function PendingWatcherOnEvent(self, event, u)
     if ns.RemoveFriendlyNPCOverlayForUnit then
         ns.RemoveFriendlyNPCOverlayForUnit(u, currentPlate)
     end
+    ns.NP_DropNameOnlyMarker(currentPlate)
     -- Remove friendly plate WITHOUT restoring Blizzard UF (we'll suppress it as enemy)
     if ns.RemoveFriendlyPlateNoRestore then
         ns.RemoveFriendlyPlateNoRestore(u)
@@ -150,6 +151,7 @@ local function EnemyWatcherOnEvent(self, event, u)
         pendingUnits[u] = currentPlate
         pendingWatchers[u] = AcquirePendingWatcher(u)
         if ns.TryAddFriendlyPlate then ns.TryAddFriendlyPlate(u) end
+        ns.NP_SyncNameOnlyMarker(currentPlate, u)
     end
 end
 
@@ -297,6 +299,9 @@ end
 -- Drop the highlight tracking if `plate` is the one currently highlighted.
 -- Called from both enemy and friendly plate removal.
 function ns._ClearMouseoverPlate(plate)
+    -- Only a hovered or targeted plate going away moves what the NPC overlays show
+    -- (the target's plate stays the cached one until after this call).
+    local pointed = ns._currentMouseoverPlate == plate or ns._cachedTargetPlate == plate
     if ns._currentMouseoverPlate == plate then
         ns._currentMouseoverPlate = nil
         if ns._mouseoverTicker then ns._mouseoverTicker:Cancel(); ns._mouseoverTicker = nil end
@@ -308,8 +313,8 @@ function ns._ClearMouseoverPlate(plate)
         if plate.ApplyBorder then plate:ApplyBorder() end
     end
     plate._hoverFxOn = nil
-    if ns.FriendlyOverlayActive and ns.FriendlyOverlayActive() then
-        ns.OnTargetChangedNPCOverlays()
+    if pointed and ns.FriendlyOverlayActive and ns.FriendlyOverlayActive() then
+        ns.QueueNPCOverlayPass()
     end
 end
 
@@ -496,7 +501,7 @@ manager:SetScript("OnEvent", function(self, event, unit)
             -- Second pass on the next frame: the plate's own unit is not always
             -- settled when PLAYER_TARGET_CHANGED runs.
             ns.OnTargetChangedNPCOverlays()
-            C_Timer.After(0, ns.OnTargetChangedNPCOverlays)
+            ns.QueueNPCOverlayPass()
         end
     elseif event == "PLAYER_FOCUS_CHANGED" then
         -- PERF: only update old + new focus plates instead of iterating all
@@ -557,6 +562,7 @@ manager:SetScript("OnEvent", function(self, event, unit)
         -- A marked NPC is shown by the name-only overlay even with its nameplate
         -- toggle off, so the marker has to decide those plates too.
         if ns.RefreshMarkedNPCOverlays then ns.RefreshMarkedNPCOverlays() end
+        ns.NP_RepaintNameOnlyMarkers()
     elseif event == "PLAYER_REGEN_DISABLED" or event == "PLAYER_REGEN_ENABLED" then
         if event == "PLAYER_REGEN_ENABLED" and ns.ApplyScreenInsets then ns.ApplyScreenInsets() end
         for _, plate in pairs(ns.plates) do

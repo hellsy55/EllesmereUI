@@ -17,6 +17,9 @@ local frames, AbbreviateNumbers = I.frames, I.AbbreviateNumbers
 local UF_SecretSafeHealthColor = I.UF_SecretSafeHealthColor
 local db
 I.dbSetters[#I.dbSetters + 1] = function(v) db = v end
+-- Relaxed Animations (EllesmereUI_Motion.lua); nil while the feature is off.
+local M
+EllesmereUI.Motion.setters[#EllesmereUI.Motion.setters + 1] = function(v) M = v end
 
 -------------------------------------------------------------------------------
 --  Engine painters (oUF extraction). ns.Colors carries the exact color table
@@ -92,11 +95,6 @@ do
         end
         -- Identity and show repaints must snap to the new boss's health,
         -- not animate from the old occupant's possibly full bar.
-        local interpolation = element.smoothing
-        if isBoss and (event == "Show" or event == "UnitChanged"
-                       or event == "BossSettled") then
-            interpolation = nil
-        end
         -- A corpse fires no further UNIT_HEALTH, so the death tick's paint is the
         -- last one the bar gets: zero it from the dead flag (a plain boolean in
         -- restricted content, where the value is secret) instead of the value,
@@ -104,12 +102,21 @@ do
         -- leaves a sliver standing on a bar that gets no further ticks.
         -- UnitIsDead, not UnitIsDeadOrGhost: a ghost is at full health, and
         -- Blizzard's own bar reads it the same way (CompactUnitFrame_UpdateHealthColor).
+        -- Relaxed Animations: only a health tick of the unit the bar already
+        -- shows eases (UNIT_HEALTH, or the target-of-target poll's "Poll", which
+        -- runs only while the unit is the same); a unit change, a show and every
+        -- other paint land at once.
+        local interp = (M and M.ease and event ~= "UNIT_HEALTH" and event ~= "Poll"
+            and Enum.StatusBarInterpolation.Immediate) or element.smoothing
+        if isBoss and (event == "Show" or event == "UnitChanged" or event == "BossSettled") then
+            interp = Enum.StatusBarInterpolation.Immediate
+        end
         if not UnitIsConnected(unit) then
-            element:SetValue(UnitHealthMax(unit), interpolation)
+            element:SetValue(UnitHealthMax(unit), interp)
         elseif UnitIsDead(unit) then
             element:SetValue(0)
         else
-            element:SetValue(UnitHealth(unit), interpolation)
+            element:SetValue(UnitHealth(unit), interp)
         end
         -- Color inputs (class/reaction/dark/disconnect/tap) change via their
         -- own events or identity repaints -- a pure health tick re-runs the
@@ -147,6 +154,7 @@ do
         -- The resolved type for the value pass below, and its token in the
         -- power events' payload form for the engine's event filter. A secret
         -- type stashes nothing (no filter; the value pass paints in full).
+        local prevP = M and M.ease and element._euiPNum
         if issecretvalue(pnum) then
             element._euiPNum, element._euiPTok = nil, nil
         else
@@ -159,13 +167,22 @@ do
         end
         local max = UnitPowerMax(unit, pnum)
         element:SetMinMaxValues(0, max)
+        -- Relaxed Animations eases a value tick of the power type the bar
+        -- already showed (never a boss slot, whose occupant can change with
+        -- no event); a show, a unit or type change and every other paint snap,
+        -- Smooth Power Bars included, as the health bar does.
+        local interp = element.smoothing
+        if M and M.ease then
+            interp = (prevP and event == "UNIT_POWER_UPDATE" and element._euiPNum == prevP
+                and not unit:find("^boss")) and M.ease or Enum.StatusBarInterpolation.Immediate
+        end
         local cur
         if UnitIsConnected(unit) then
             cur = UnitPower(unit, pnum)
-            element:SetValue(cur, element.smoothing)
+            element:SetValue(cur, interp)
         else
             cur = max
-            element:SetValue(max, element.smoothing)
+            element:SetValue(max, interp)
         end
         if element.colorPower then
             local color = ns.Colors.power[pnum] or (ptoken and ns.Colors.power[ptoken])
@@ -193,7 +210,9 @@ do
         if pnum == nil then
             PaintPower(frame, unit, "UNIT_POWER_FREQUENT")
         elseif UnitIsConnected(unit) then
-            element:SetValue(UnitPower(unit, pnum), element.smoothing)
+            -- A value of the type the full paint stashed: eased while Relaxed
+            -- Animations is on.
+            element:SetValue(UnitPower(unit, pnum), M and M.ease or element.smoothing)
         end
         ns.UF_PaintPowerText(frame, unit)
     end)
@@ -359,9 +378,12 @@ do
   -- status: an offline, dead or ghost unit reads OFFLINE / DEAD. Only the
   -- current value takes it, so Health # / Max # names the status once
   -- ("DEAD / 150 K"). shortHealth (healthshort): always one decimal with an
-  -- uppercase K/M/B (ns.AbbreviateShortHealth), whatever the Number Format says.
-  -- valueType: the Number Format type; boss frames read "bossHealth" instead.
-  local function MakeAbbrevHP(getHP, status, shortHealth, valueType)
+  -- uppercase K/M/B (ns.AbbreviateShortHealth), whatever the decimal options say.
+  -- valueType: the Number Format type without a decimal config; boss frames
+  -- read "bossHealth" instead. blankAtZero: a value of zero reads as nothing
+  -- (IsZeroValue keeps the test secret-safe).
+  local IsZeroValue = EllesmereUI.IsZeroValue
+  local function MakeAbbrevHP(getHP, status, shortHealth, valueType, blankAtZero)
     return function(unit)
       if not unit or not UnitExists(unit) then return "" end
       if status then
@@ -369,6 +391,7 @@ do
         if UnitIsDeadOrGhost(unit) then return EllesmereUI.L("DEAD") end
       end
       local hp = getHP(unit) or 0
+      if blankAtZero and IsZeroValue(hp) then return "" end
       if shortHealth then return ns.AbbreviateShortHealth(hp) end
       return ns.AbbreviateValue(hp, IS_BOSS_UNIT[unit] and "bossHealth" or valueType)
     end
@@ -377,6 +400,10 @@ do
   TagFns.curhpshort = MakeAbbrevHP(UnitHealth, true, nil, "health")
   TagFns.healthshort = MakeAbbrevHP(UnitHealth, true, true)
   TagFns.maxhpshort = MakeAbbrevHP(UnitHealthMax, nil, nil, "maxHealth")
+
+  -- Health Missing #: abbreviated like curhpshort, empty at full health (the raid
+  -- frames' "missing" mode).
+  TagFns.missinghp = MakeAbbrevHP(UnitHealthMissing, true, nil, "health", true)
 end
 
 do
@@ -870,6 +897,7 @@ do
     P.curhpshort  = TagFns.curhpshort
     P.healthshort = TagFns.healthshort
     P.maxhpshort  = TagFns.maxhpshort
+    P.missinghp   = TagFns.missinghp
     P.perhp       = TagFns.perhp
     P.perhpnosign = TagFns.perhpnosign
     P.level       = TagFns.level
@@ -919,6 +947,14 @@ do
     P.maxhp = function(u)
         if not u or not UnitExists(u) then return "" end
         return sf("%d", UnitHealthMax(u) or 0)
+    end
+    -- [hp:missing]: the full number, empty at full health as [hp:missing:abr]
+    -- (Health Missing #) is, the status named as [hp] does.
+    P.missinghpfull = function(u)
+        if not u or not UnitExists(u) then return "" end
+        if not UnitIsConnected(u) then return EllesmereUI.L("OFFLINE") end
+        if UnitIsDeadOrGhost(u) then return EllesmereUI.L("DEAD") end
+        return sf("%s", C_StringUtil.TruncateWhenZero(UnitHealthMissing(u) or 0))
     end
     P.curppfull = function(u)
         local pType = _G._EUI_ResolvedPowerType[u] or UnitPowerType(u)
@@ -1027,6 +1063,7 @@ do
         curhpshort   = { "%s", "curhpshort" },
         healthshort  = { "%s", "healthshort" },
         curmaxhp     = { "%s / %s", "curhpshort", "maxhpshort" },
+        missinghp    = { "%s", "missinghp" },
         perhp        = { "%s%%", "perhp" },
         perhpnosign  = { "%s", "perhpnosign" },
         perpp        = { "%s%%", "perpp" },
@@ -1068,6 +1105,7 @@ do
     local PIECE_READS = {
         [P.perhp] = "hp", [P.perhpnosign] = "hp", [P.curhpshort] = "hp",
         [P.healthshort] = "hp", [P.maxhpshort] = "hp", [P.curhp] = "hp", [P.maxhp] = "hp",
+        [P.missinghp] = "hp", [P.missinghpfull] = "hp",
         [P.perpp] = "pp", [P.curpp] = "pp", [P.maxpp] = "pp", [P.curppfull] = "pp", [P.maxppfull] = "pp",
         [P.absorb] = "abs", [P.absorbshort] = "abs",
         [P.healabsorb] = "habs", [P.healabsorbshort] = "habs",
@@ -1145,7 +1183,8 @@ do
     -- Options, preview and the width estimate read the same catalog.
     local TAG_CATALOG = EllesmereUI.TextTags.Bind(EllesmereUI.TextTags.UNIT, {
         ["hp"] = P.curhp, ["hp:abr"] = P.curhpshort, ["hp:max"] = P.maxhp,
-        ["hp:max:abr"] = P.maxhpshort, ["hp:pct"] = P.perhp,
+        ["hp:max:abr"] = P.maxhpshort, ["hp:missing"] = P.missinghpfull, ["hp:missing:abr"] = P.missinghp,
+        ["hp:pct"] = P.perhp,
         ["pp"] = P.curppfull, ["pp:abr"] = P.curpp, ["pp:max"] = P.maxppfull,
         ["pp:max:abr"] = P.maxpp, ["pp:pct"] = P.perpp,
         ["absorb"] = P.absorb, ["absorb:abr"] = P.absorbshorttag,
