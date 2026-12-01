@@ -4139,7 +4139,7 @@ local function CollectAllChildren(wrapper)
 end
 
 function EllesmereUI:NavigateToElementSettings(moduleName, pageName, sectionName, preSelectFn, highlightText)
-    moduleName, pageName = EllesmereUI._ResolveMovedPage(moduleName, pageName, sectionName)
+    moduleName, pageName, sectionName = EllesmereUI._ResolveMovedPage(moduleName, pageName, sectionName)
     -- For split rows (DualRow etc.), narrow a deep-link highlight to the half/slot whose own
     -- label matches instead of pulsing the whole row; returns that child region, or nil to fall
     -- back to the full row. Inline, not a file-scope local: the main chunk is at the 200-local cap.
@@ -6032,6 +6032,8 @@ EUI_NS.MOVED_PAGES = {
         Fonts    = { EllesmereUI.APPEARANCE_KEY, "Text" },
         Numbers  = { EllesmereUI.APPEARANCE_KEY, "Text" },
         Colors   = { EllesmereUI.APPEARANCE_KEY, "Colors" },
+        ["Health Ticks"] = { EllesmereUI.APPEARANCE_KEY, "Bars", defaultSection = "HEALTH TICKS" },
+        ["Health Animations"] = { EllesmereUI.APPEARANCE_KEY, "Motion", defaultSection = "HEALTH ANIMATIONS" },
         Textures = { EllesmereUI.APPEARANCE_KEY, "Bars", sections = { Chat = "Windows", Minimap = "Windows" } },
     },
 }
@@ -6042,17 +6044,17 @@ EUI_NS.MOVED_PAGES = {
 function EllesmereUI._ResolveMovedPage(module, page, section)
     local moved = module and page and EUI_NS.MOVED_PAGES[module]
     local to = moved and moved[page]
-    if not to then return module, page end
+    if not to then return module, page, section end
     if to.sections and type(section) == "string" then
         for name, p in pairs(to.sections) do
             local loc = EllesmereUI.L(name)
             if section == name or section:sub(1, #name + 1) == name .. " "
                or section == loc or section:sub(1, #loc + 1) == loc .. " " then
-                return to[1], p
+                return to[1], p, section
             end
         end
     end
-    return to[1], to[2]
+    return to[1], to[2], section or to.defaultSection
 end
 
 function EllesmereUI:SelectModule(folderName, requestedPage)

@@ -201,11 +201,10 @@ local USED_BY = {
 }
 
 -------------------------------------------------------------------------------
---  UI Accent Color | EUI Options Theme: one row, built by Global Settings >
---  General (its DISPLAY section) and by this page's ACCENT section. Both
---  copies read and write the same settings. Returns the row's height.
+--  UI Accent Color | EUI Options Theme: the shared appearance controls.
+--  Returns the row's height.
 -------------------------------------------------------------------------------
-function EllesmereUI._BuildAccentThemeRow(parent, y)
+local function BuildAccentThemeRow(parent, y)
     local W = EllesmereUI.Widgets
     local themeValues = {}
     for _, name in ipairs(EllesmereUI.THEME_ORDER) do
@@ -349,7 +348,36 @@ function _G._EUI_BuildColorsPage(pageName, parent, yOffset)
     --  ACCENT: the options' accent color and the options panel theme
     -------------------------------------------------------------------
     _, h = W:SectionHeader(parent, "ACCENT", y);  y = y - h
-    h = EllesmereUI._BuildAccentThemeRow(parent, y);  y = y - h
+    h = BuildAccentThemeRow(parent, y);  y = y - h
+    -- Independent options-panel accent (account-wide). OFF retains the
+    -- existing panel colors, which follow the active UI accent.
+    _, h = W:DualRow(parent, y,
+        { type="toggle", text="Custom Options Panel Accent",
+          tooltip="Enable an independent accent color for the EllesmereUI options panel. Off: the panel follows UI Accent Color.",
+          getValue=function() return EllesmereUI.HasOptionsPanelAccentOverride() end,
+          setValue=function(v)
+              if v then
+                  if not EllesmereUI.HasOptionsPanelAccentOverride() then
+                      EllesmereUI.SetOptionsPanelAccentColor(EllesmereUI.GetAccentColor())
+                  end
+              else
+                  EllesmereUI.ResetOptionsPanelAccentColor()
+              end
+              EllesmereUI:RefreshPage(true)
+          end },
+        { type="colorpicker", text="Options Panel Accent Color", hasAlpha=false,
+          tooltip="Accent used by the options panel only, independent of the in-game UI accent.",
+          disabled=function() return not EllesmereUI.HasOptionsPanelAccentOverride() end,
+          disabledTooltip = "Custom Options Panel Accent",
+          getValue=function()
+              local r, g, b = EllesmereUI.GetOptionsPanelAccentColor()
+              return r, g, b, 1
+          end,
+          setValue=function(r, g, b)
+              EllesmereUI.SetOptionsPanelAccentColor(r, g, b)
+          end }
+    ); y = y - h
+
     _, h = W:Spacer(parent, y, 20);  y = y - h
 
     -------------------------------------------------------------------

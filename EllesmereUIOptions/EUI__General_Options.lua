@@ -21,8 +21,6 @@ local CreateFrame = EllesmereUI._Pool.CreateFrame
 -- and the Textures cards sit on its Bars and Windows tabs.
 local PAGE_GENERAL      = "General"
 local PAGE_GAMEPAD    = "Gamepad"   -- controller settings page; body lives in EUI_Gamepad_Options.lua
-local PAGE_TICKS       = "Health Ticks"       -- body lives in EUI_HealthTicks_Options.lua
-local PAGE_ANIM        = "Health Animations"  -- body lives in EUI_HealthAnimations_Options.lua
 local PAGE_PROFILES    = "Profiles"
 local PAGE_PRESETS     = "Presets"   -- navigation tab over the presets subpage of the profiles page
 local PAGE_WHATSNEW    = "Patch Notes"
@@ -2640,38 +2638,8 @@ initFrame:SetScript("OnEvent", function(self)
         -------------------------------------------------------------------
         _, h = W:SectionHeader(parent, "DISPLAY", y);  y = y - h
 
-        -- Row 1: UI Accent Color | EUI Options Theme (the same row as
-        -- Appearance > Colors' ACCENT section: EUI_Colors_Options.lua)
-        h = EllesmereUI._BuildAccentThemeRow(parent, y);  y = y - h
-
-        -- Independent options-panel accent (account-wide). OFF retains the
-        -- existing panel colors, which follow the active UI accent.
-        _, h = W:DualRow(parent, y,
-            { type="toggle", text="Custom Options Panel Accent",
-              tooltip="Enable an independent accent color for the EllesmereUI options panel. Off: the panel follows UI Accent Color.",
-              getValue=function() return EllesmereUI.HasOptionsPanelAccentOverride() end,
-              setValue=function(v)
-                  if v then
-                      if not EllesmereUI.HasOptionsPanelAccentOverride() then
-                          EllesmereUI.SetOptionsPanelAccentColor(EllesmereUI.GetAccentColor())
-                      end
-                  else
-                      EllesmereUI.ResetOptionsPanelAccentColor()
-                  end
-                  EllesmereUI:RefreshPage(true)
-              end },
-            { type="colorpicker", text="Options Panel Accent Color", hasAlpha=false,
-              tooltip="Accent used by the options panel only, independent of the in-game UI accent.",
-              disabled=function() return not EllesmereUI.HasOptionsPanelAccentOverride() end,
-              disabledTooltip = "Custom Options Panel Accent",
-              getValue=function()
-                  local r, g, b = EllesmereUI.GetOptionsPanelAccentColor()
-                  return r, g, b, 1
-              end,
-              setValue=function(r, g, b)
-                  EllesmereUI.SetOptionsPanelAccentColor(r, g, b)
-              end }
-        ); y = y - h
+        y = EllesmereUI.BuildLinkRow(parent, y, "UI Accent Color and EUI Options Theme",
+            EllesmereUI.APPEARANCE_KEY, "Colors", "ACCENT", "UI Accent Color")
 
         -- EUI Options Language (UI Scale row's right slot): options-panel display language (auto-detects the client; untranslated text falls back to English).
         local langCfg
@@ -3309,7 +3277,7 @@ initFrame:SetScript("OnEvent", function(self)
     end
 
     -- Profiles and Patch Notes are their own sidebar pages (registered below), and Style, Glows, Fonts, Numbers, Colors and the Textures cards are on Appearance tabs, so Global Settings owns General, plus Gamepad while a module it configures is loaded, then Reset Settings and Uninstall, and EUI Legends last (suite builds only, as Patch Notes).
-    local globalPages = { PAGE_GENERAL, PAGE_TICKS, PAGE_ANIM }
+    local globalPages = { PAGE_GENERAL }
     if EllesmereUI.ModuleNS("EllesmereUIActionBars") or EllesmereUI.ModuleNS("EllesmereUIUnitFrames")
        or EllesmereUI.ModuleNS("EllesmereUIResourceBars") then
         globalPages[#globalPages + 1] = PAGE_GAMEPAD
@@ -3337,10 +3305,6 @@ initFrame:SetScript("OnEvent", function(self)
                     return BuildGeneralPage(pageName, parent, yOffset)
                 elseif pageName == PAGE_GAMEPAD then
                     return _G._EUI_BuildGamepadPage and _G._EUI_BuildGamepadPage(pageName, parent, yOffset)
-                elseif pageName == PAGE_TICKS then
-                    return _G._EUI_BuildHealthTicksPage and _G._EUI_BuildHealthTicksPage(pageName, parent, yOffset)
-                elseif pageName == PAGE_ANIM then
-                    return _G._EUI_BuildHealthAnimationsPage and _G._EUI_BuildHealthAnimationsPage(pageName, parent, yOffset)
                 elseif pageName == PAGE_WHATSNEW then
                     return EllesmereUI._BuildWhatsNewPage(pageName, parent, yOffset)
                 elseif pageName == PAGE_LEGENDS then
@@ -3356,10 +3320,6 @@ initFrame:SetScript("OnEvent", function(self)
                 return BuildGeneralPage(pageName, parent, yOffset)
             elseif pageName == PAGE_GAMEPAD then
                 return _G._EUI_BuildGamepadPage and _G._EUI_BuildGamepadPage(pageName, parent, yOffset)
-            elseif pageName == PAGE_TICKS then
-                return _G._EUI_BuildHealthTicksPage and _G._EUI_BuildHealthTicksPage(pageName, parent, yOffset)
-            elseif pageName == PAGE_ANIM then
-                return _G._EUI_BuildHealthAnimationsPage and _G._EUI_BuildHealthAnimationsPage(pageName, parent, yOffset)
             elseif pageName == PAGE_PROFILES then
                 return _G._EUI_BuildProfilesPage(pageName, parent, yOffset)
             elseif pageName == PAGE_WHATSNEW then
@@ -3372,22 +3332,7 @@ initFrame:SetScript("OnEvent", function(self)
                 return EllesmereUI._BuildLegendsPage(pageName, parent, yOffset)
             end
         end,
-        getHeaderBuilder = function(pageName)
-            if pageName == PAGE_TICKS and _G._EUI_HealthTicksHeaderBuilder then
-                return _G._EUI_HealthTicksHeaderBuilder()
-            end
-            if pageName == PAGE_ANIM and _G._EUI_HealthAnimationsHeaderBuilder then
-                return _G._EUI_HealthAnimationsHeaderBuilder()
-            end
-            return nil
-        end,
         onPageCacheRestore = function(pageName)
-            if pageName == PAGE_TICKS and _G._EUI_HealthTicksRefreshHeader then
-                _G._EUI_HealthTicksRefreshHeader()
-            end
-            if pageName == PAGE_ANIM and _G._EUI_HealthAnimationsRefreshHeader then
-                _G._EUI_HealthAnimationsRefreshHeader()
-            end
             if pageName ~= PAGE_PROFILES then
                 CleanupProfilesRoot()
             elseif pageName == PAGE_PROFILES and not EllesmereUI._profilesRoot then
@@ -3407,7 +3352,7 @@ initFrame:SetScript("OnEvent", function(self)
                 SetCVarSafe(entry[1], entry[2])
             end
             -- Reset style/theme settings (accent color, custom theme, class-colored);
-            -- Appearance's reset, whose Colors tab mirrors the row, clears them too
+            -- Appearance's reset also clears these shared preferences.
             EllesmereUI.ResetTheme()
             -- (Custom colors, fonts, Number Format and Relaxed Animations reset
             -- with Appearance, EUI_Appearance_Options.lua.)

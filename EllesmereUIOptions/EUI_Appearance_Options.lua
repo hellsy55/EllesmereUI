@@ -509,12 +509,20 @@ local function BuildMotionPage(pageName, parent, yOffset)
     local L = EllesmereUI.L
     local y = yOffset
 
+    local W = EllesmereUI.Widgets
+    parent._showRowDivider = true
+    if _G._EUI_BuildHealthAnimationsSection then
+        y = _G._EUI_BuildHealthAnimationsSection(parent, y)
+    end
+    local _, h = W:SectionHeader(parent, "RELAXED ANIMATIONS", y)
+    y = y - h
+
     -- The cards are plain frames the search never indexes: the old row's name
     -- stays findable here.
     local label = "Relaxed Animations"
     local loc = L(label)
     EllesmereUI._RegisterSearchEntry(label, loc ~= label and loc or nil, RELAXED_TIP,
-        EllesmereUI._buildingModule, EllesmereUI._buildingPage, nil)
+        EllesmereUI._buildingModule, EllesmereUI._buildingPage, "RELAXED ANIMATIONS")
 
     -- Sized host + single TOPLEFT point per the search framework's geometry
     -- contract; the search prebuild only needs the y advance.
@@ -554,9 +562,7 @@ local function BuildMotionPage(pageName, parent, yOffset)
 
     -- Animation Speed (owner 2026-11-30, the dev's feedback): one pace for
     -- every relaxed motion (EllesmereUI.Motion.SetSpeed, live).
-    local W = EllesmereUI.Widgets
-    parent._showRowDivider = true
-    local _, h = W:DualRow(parent, y, {
+    _, h = W:DualRow(parent, y, {
         type = "dropdown", text = "Animation Speed",
         tooltip = "How long every relaxed fade, glide, unroll and count takes. Bar fills keep the game's own pace.",
         values = { slower = "Slower", normal = "Normal", faster = "Faster" },
@@ -627,6 +633,9 @@ initFrame:SetScript("OnEvent", function(self)
         -- page whose header was dropped rebuild with it.
         getHeaderBuilder = function(pageName)
             if pageName == PAGE_THEME then return _G._EUI_AppearanceThemeHeader end
+            if pageName == PAGE_MOTION and _G._EUI_HealthAnimationsHeaderBuilder then
+                return _G._EUI_HealthAnimationsHeaderBuilder()
+            end
             local tab = PREVIEW_TABS[pageName]
             if tab then return EllesmereUI._Looks.HeaderBuilder(tab) end
         end,
@@ -651,6 +660,9 @@ initFrame:SetScript("OnEvent", function(self)
             EllesmereUI._Themes.Invalidate()
         end,
         onPageCacheRestore = function(pageName)
+            if pageName == PAGE_MOTION and _G._EUI_HealthAnimationsRefreshHeader then
+                _G._EUI_HealthAnimationsRefreshHeader()
+            end
             EllesmereUI._Looks.PageShown(pageName)
             EllesmereUI._Themes.Invalidate()
             if pageName == PAGE_GLOWS then
