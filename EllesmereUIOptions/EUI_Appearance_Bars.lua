@@ -399,7 +399,6 @@ function _G._EUI_BuildAppearanceBarsPage(pageName, parent, yOffset)
     y = Looks.BuildNoteSlot(parent, y, TAB, { "texture" })
 
     y = Looks.BuildPerModule(parent, y, W, TAB, PerModuleExtra)
-    if _G._EUI_BuildHealthTicksSection then y = _G._EUI_BuildHealthTicksSection(parent, y) end
     -- The active theme (EUI_Appearance_Theme.lua).
     y = _G._EUI_BuildAppearanceThemeFooter(parent, y)
 

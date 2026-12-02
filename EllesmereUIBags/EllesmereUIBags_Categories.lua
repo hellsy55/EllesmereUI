@@ -616,8 +616,9 @@ local _asking = false
 
 -- Classify a single item. Returns category index (1-based) or nil for empty slots.
 -- bag/slot are needed for C_Container.GetContainerItemQuestInfo; quality is
--- optional (resolved from the link when nil)
-function CategoryManager:ClassifyItem(itemLink, itemID, bag, slot, quality, separateReagentBag)
+-- optional (resolved from the link when nil); owner: the roster key whose
+-- item assignments apply (nil: this character)
+function CategoryManager:ClassifyItem(itemLink, itemID, bag, slot, quality, separateReagentBag, owner)
     if not itemLink then return nil end
 
     local cats = self:GetCategories()
@@ -638,8 +639,7 @@ function CategoryManager:ClassifyItem(itemLink, itemID, bag, slot, quality, sepa
     -- User item assignments: itemID -> category _defaultName.
     -- Checked before type matching so users can override auto-classification.
     if itemID then
-        local assignments = EllesmereUIDB and EllesmereUIDB.bagItemAssignments
-        local assignedKey = assignments and assignments[itemID]
+        local assignedKey = self:GetAssignment(itemID, owner)
         if assignedKey then
             for i, cat in ipairs(cats) do
                 if cat._defaultName == assignedKey then return i end
@@ -651,7 +651,7 @@ function CategoryManager:ClassifyItem(itemLink, itemID, bag, slot, quality, sepa
     -- cats are the tail of the list). A provider error is reported, never stops
     -- the pass, and counts as "no". Junk is not offered: what Sell Junk sells
     -- stays in the Junk category.
-    if _virtual and not self:IsJunk(itemID, quality) then
+    if _virtual and not self:IsJunk(itemID, quality, owner) then
         local base = #cats - #_virtual
         local claimed
         _asking = true
@@ -1107,12 +1107,7 @@ function CategoryManager:RemoveCustomCategory(catIndex)
 
     -- Remove item assignments pointing to this category, and Junk marks'
     -- memory of it (its key comes back on the next new category)
-    local assignments = EllesmereUIDB and EllesmereUIDB.bagItemAssignments
-    if assignments then
-        for itemID, aKey in pairs(assignments) do
-            if aKey == key then assignments[itemID] = nil end
-        end
-    end
+    self:DropAssignments(key)
     local prev = EllesmereUIDB and EllesmereUIDB.bagJunkPrev
     if prev then
         for itemID, pKey in pairs(prev) do
@@ -1216,6 +1211,20 @@ end
 -------------------------------------------------------------------------------
 --  Item Assignment (user overrides auto-classification)
 -------------------------------------------------------------------------------
+-- Item assignments: EllesmereUIDB.bagItemAssignments[itemID] = category key.
+-- A category switched to Keep Items per Character
+-- (EllesmereUIDB.bagCategoriesPerCharacter[key]) keeps its gear per character,
+-- in the roster table "bagItemAssign"; this character's entry there wins over
+-- a shared one. Junk marks stay shared and win over both.
+local function IsCharacterGear(itemID)
+    local classID = select(6, GetItemInfoInstant(itemID))
+    return classID == IC_WEAPON or classID == IC_ARMOR
+end
+
+local function PerCharSet()
+    return EllesmereUIDB and EllesmereUIDB.bagCategoriesPerCharacter
+end
+
 -- A Junk mark remembers the category the item was filed in (nil: none), kept
 -- only while the item stays marked: EllesmereUIDB.bagJunkPrev[itemID].
 local function SetJunkPrev(itemID, key)
@@ -1225,6 +1234,140 @@ local function SetJunkPrev(itemID, key)
         prev[itemID] = key
     elseif prev then
         prev[itemID] = nil
+    end
+end
+
+-- This character's per-character assignments, or those of the roster key
+-- owner (nil: none yet, or the character's identity is not readable yet).
+-- The player's GUID does not change in a session, so it is read once.
+local _myGuid
+local function OwnAssignments(create, owner)
+    if create then return EUI.CharData("bagItemAssign", true) end
+    if not _myGuid then _myGuid = EUI.CharGUID() end
+    owner = owner or _myGuid
+    local chars = owner and EUI.Chars()
+    local c = chars and chars[owner]
+    local own = type(c) == "table" and c.bagItemAssign
+    return type(own) == "table" and own or nil
+end
+
+function CategoryManager:IsCategoryPerCharacter(categoryKey)
+    local set = PerCharSet()
+    return set ~= nil and categoryKey ~= nil and set[categoryKey] == true
+end
+
+-- The category key an item is assigned to on this character, or on the
+-- character with roster key owner (nil: none).
+function CategoryManager:GetAssignment(itemID, owner)
+    local db = EllesmereUIDB
+    if not db then return nil end
+    local shared = db.bagItemAssignments
+    local key = shared and shared[itemID]
+    local set = db.bagCategoriesPerCharacter
+    if not set or key == self.JUNK_KEY then return key end
+    local own = OwnAssignments(nil, owner)
+    local mine = own and own[itemID]
+    if mine and set[mine] then return mine end
+    return key
+end
+
+-- The itemIDs assigned to one category on this character, as a new list.
+function CategoryManager:AssignedItems(categoryKey)
+    local out = {}
+    local shared = EllesmereUIDB and EllesmereUIDB.bagItemAssignments
+    local own = self:IsCategoryPerCharacter(categoryKey) and OwnAssignments()
+    for itemID, key in pairs(own or _emptyP) do
+        if key == categoryKey and self:GetAssignment(itemID) == key then out[#out + 1] = itemID end
+    end
+    for itemID, key in pairs(shared or _emptyP) do
+        if key == categoryKey and (not own or own[itemID] ~= key) and self:GetAssignment(itemID) == key then
+            out[#out + 1] = itemID
+        end
+    end
+    return out
+end
+
+-- Drops every assignment to one category, every character's included, and
+-- its per-character switch.
+function CategoryManager:DropAssignments(categoryKey)
+    local shared = EllesmereUIDB and EllesmereUIDB.bagItemAssignments
+    if shared then
+        for itemID, key in pairs(shared) do
+            if key == categoryKey then shared[itemID] = nil end
+        end
+    end
+    for _, own in pairs(EUI.CharFieldMap("bagItemAssign")) do
+        for itemID, key in pairs(own) do
+            if key == categoryKey then own[itemID] = nil end
+        end
+    end
+    local set = PerCharSet()
+    if set then
+        set[categoryKey] = nil
+        if next(set) == nil then EllesmereUIDB.bagCategoriesPerCharacter = nil end
+    end
+end
+
+-- Split gear into roster entries. Other item classes stay shared.
+function CategoryManager:SetCategoryPerCharacter(categoryKey, on)
+    if not categoryKey or categoryKey == self.JUNK_KEY then return end
+    if not EllesmereUIDB then EllesmereUIDB = {} end
+    local db = EllesmereUIDB
+    local shared = db.bagItemAssignments
+    local set = db.bagCategoriesPerCharacter
+    if on then
+        if set and set[categoryKey] then return end
+        if not set then set = {}; db.bagCategoriesPerCharacter = set end
+        set[categoryKey] = true
+        -- an export never carries a switch without the assignments it governs
+        if not shared then shared = {}; db.bagItemAssignments = shared end
+        local items = {}
+        local prev = db.bagJunkPrev
+        for itemID, key in pairs(shared or _emptyP) do
+            local marked = key == self.JUNK_KEY and prev and prev[itemID] == categoryKey
+            if (key == categoryKey or marked) and IsCharacterGear(itemID) then
+                items[itemID] = true
+                if marked then prev[itemID] = nil end
+            end
+        end
+        if next(items) then
+            EUI.CharData("bagItemAssign", true)
+            for _, c in pairs(EUI.Chars() or _emptyP) do
+                if type(c) == "table" then
+                    local own = c.bagItemAssign
+                    if type(own) ~= "table" then own = {}; c.bagItemAssign = own end
+                    for itemID in pairs(items) do
+                        local mine = own[itemID]
+                        if not (mine and set[mine]) then own[itemID] = categoryKey end
+                    end
+                end
+            end
+            for itemID in pairs(items) do
+                if shared[itemID] == categoryKey then shared[itemID] = nil end
+            end
+        end
+    elseif set and set[categoryKey] then
+        set[categoryKey] = nil
+        if next(set) == nil then db.bagCategoriesPerCharacter = nil end
+        if not shared then shared = {}; db.bagItemAssignments = shared end
+        local own = OwnAssignments()
+        local function FoldAssignments(list, current)
+            for itemID, key in pairs(list or _emptyP) do
+                if key == categoryKey then
+                    if shared[itemID] == self.JUNK_KEY then
+                        local prev = db.bagJunkPrev
+                        if current or not (prev and prev[itemID]) then SetJunkPrev(itemID, key) end
+                    elseif current or shared[itemID] == nil then
+                        shared[itemID] = key
+                    end
+                    list[itemID] = nil
+                end
+            end
+        end
+        FoldAssignments(own, true)
+        for _, other in pairs(EUI.CharFieldMap("bagItemAssign")) do
+            if other ~= own then FoldAssignments(other, false) end
+        end
     end
 end
 
@@ -1239,6 +1382,27 @@ function CategoryManager:AssignItem(itemID, categoryKey)
     if not EllesmereUIDB.bagItemAssignments then EllesmereUIDB.bagItemAssignments = {} end
     local assignments = EllesmereUIDB.bagItemAssignments
     local current = assignments[itemID]
+    if self:IsCategoryPerCharacter(categoryKey) and IsCharacterGear(itemID) then
+        local own = OwnAssignments(true)
+        if not own then return end
+        own[itemID] = categoryKey
+        -- ends a Junk mark; the others get back the shared category it remembers
+        if current == self.JUNK_KEY then
+            local prev = EllesmereUIDB.bagJunkPrev
+            local back = prev and prev[itemID]
+            if self:IsCategoryPerCharacter(back) and IsCharacterGear(itemID) then back = nil end
+            assignments[itemID] = back
+            SetJunkPrev(itemID, nil)
+            self:OnJunkChanged()
+        end
+        return
+    end
+    -- A shared category ends this character's own entry, a dormant one too; a
+    -- Junk mark keeps it to come back to.
+    if categoryKey ~= self.JUNK_KEY then
+        local own = OwnAssignments()
+        if own then own[itemID] = nil end
+    end
     if categoryKey == self.JUNK_KEY then
         if current ~= self.JUNK_KEY then SetJunkPrev(itemID, current) end
     elseif current == self.JUNK_KEY then
@@ -1248,14 +1412,24 @@ function CategoryManager:AssignItem(itemID, categoryKey)
     if (current == self.JUNK_KEY) ~= (categoryKey == self.JUNK_KEY) then self:OnJunkChanged() end
 end
 
--- Unassign an itemID (returns to auto-classification). Unmarking a junk item
--- files it back in the category it was marked from, while that category
+-- Unassign an itemID (returns to auto-classification, or to its shared
+-- category when this character's per-character one goes). Unmarking a junk
+-- item files it back in the category it was marked from, while that category
 -- still exists (a Bags reset or a profile without it leaves the item unfiled).
 function CategoryManager:UnassignItem(itemID)
     if not itemID then return end
     local assignments = EllesmereUIDB and EllesmereUIDB.bagItemAssignments
+    local current = assignments and assignments[itemID]
+    if current ~= self.JUNK_KEY then
+        local own = OwnAssignments()
+        local mine = own and own[itemID]
+        if mine then
+            own[itemID] = nil
+            if self:IsCategoryPerCharacter(mine) then return end
+        end
+    end
     if not assignments then return end
-    local wasJunk = assignments[itemID] == self.JUNK_KEY
+    local wasJunk = current == self.JUNK_KEY
     local back
     if wasJunk then
         local prev = EllesmereUIDB.bagJunkPrev
@@ -1265,7 +1439,7 @@ function CategoryManager:UnassignItem(itemID)
             for _, cat in ipairs(self:GetCategories()) do
                 if cat._defaultName == back then found = true; break end
             end
-            if not found then back = nil end
+            if not found or (self:IsCategoryPerCharacter(back) and IsCharacterGear(itemID)) then back = nil end
         end
     end
     SetJunkPrev(itemID, nil)
@@ -1297,11 +1471,11 @@ function CategoryManager:IsJunkMarkerEnabled()
 end
 
 -- Marked, or grey and not filed in another category (a grey quest item files as
--- a quest item, so it is never junk unmarked). quality is optional.
-function CategoryManager:IsJunk(itemID, quality)
+-- a quest item, so it is never junk unmarked). quality and owner are optional
+-- (owner as in ClassifyItem).
+function CategoryManager:IsJunk(itemID, quality, owner)
     if not self:IsJunkMarkerEnabled() or not itemID then return false end
-    local assignments = EllesmereUIDB and EllesmereUIDB.bagItemAssignments
-    local assigned = assignments and assignments[itemID]
+    local assigned = self:GetAssignment(itemID, owner)
     if assigned == self.JUNK_KEY then return true end
     if assigned then return false end  -- filed into some other category
     if quality == nil then quality = select(3, C_Item.GetItemInfo(itemID)) end

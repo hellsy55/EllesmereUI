@@ -357,7 +357,7 @@ end
 -- Dropdown:    { type="dropdown", text, values, getValue, setValue, order }
 -- Toggle:      { type="toggle", text, getValue, setValue }
 -- ColorPicker: { type="colorpicker", text, getValue, setValue, hasAlpha }
-function WidgetFactory:DualRow(parent, yOffset, leftCfg, rightCfg)
+function WidgetFactory:DualRow(parent, yOffset, leftCfg, rightCfg, centerSingle)
     local ROW_H = 50
     local SIDE_PAD = 20  -- padding inside each half
     -- Blizzard Style: a row whose every control is gated for the active style is built (callers still hang cogs and sync icons on its regions) but hidden, takes no row background or search entry, and returns no height, so the page reads as if it were not there.
@@ -382,8 +382,13 @@ function WidgetFactory:DualRow(parent, yOffset, leftCfg, rightCfg)
     local fullWidth = not rightCfg
     local halfW = math.floor(totalW / 2)
     local leftRegion = CreateFrame("Frame", nil, frame)
-    leftRegion:SetSize(fullWidth and totalW or halfW, ROW_H)
-    leftRegion:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, 0)
+    if fullWidth and centerSingle then
+        leftRegion:SetSize(halfW, ROW_H)
+        leftRegion:SetPoint("TOP", frame, "TOP", 0, 0)
+    else
+        leftRegion:SetSize(fullWidth and totalW or halfW, ROW_H)
+        leftRegion:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, 0)
+    end
 
     local rightRegion = CreateFrame("Frame", nil, frame)
     rightRegion:SetSize(halfW, ROW_H)

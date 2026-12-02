@@ -2,38 +2,41 @@ if EUI_CLIENT_BLOCKED then return end -- pre-12.1 client failsafe (EllesmereUI_C
 -------------------------------------------------------------------------------
 --  EUI_Options_Shortcuts.lua
 --  Keyboard in the options window. Escape closes an open dropdown, cog popup
---  or module popup before the window (for everyone). Ctrl+F (search) and Ctrl+Z
---  (undo) each only when checked in Global Settings' Keyboard Shortcuts
---  (EllesmereUIDB.optionsShortcutSearch / optionsShortcutUndo); every other key
---  reaches the game.
+--  or module popup before the window. Search, undo and redo are opt-in
+--  shortcuts in Global Settings; all other keys reach the game.
 -------------------------------------------------------------------------------
 local EllesmereUI = _G.EllesmereUI
+local shortcutFields = {
+    search = "optionsShortcutSearch",
+    undo = "optionsShortcutUndo",
+    redo = "optionsShortcutRedo",
+    batch = "optionsShortcutBatch",
+}
 
--- which: "search" (Ctrl+F) or "undo" (Ctrl+Z). The old single switch
--- (optionsShortcuts, before the two were split) reads as both on until the
--- first pick (SetOptionsShortcut) takes over from it.
+-- The original single switch enabled only search and undo.
 local function ShortcutOn(which)
     local db = EllesmereUIDB
-    if type(db) ~= "table" then return false end
-    if db.optionsShortcuts == true then return true end
-    return db[which == "search" and "optionsShortcutSearch" or "optionsShortcutUndo"] == true
+    return type(db) == "table" and (db[shortcutFields[which]] == true
+        or ((which == "search" or which == "undo") and db.optionsShortcuts == true))
 end
 EllesmereUI.OptionsShortcutOn = ShortcutOn
 
--- Either shortcut on: the key frame listens.
 function EllesmereUI.OptionsShortcutsOn()
-    return ShortcutOn("search") or ShortcutOn("undo")
+    return ShortcutOn("search") or ShortcutOn("undo") or ShortcutOn("redo")
 end
 
 local ApplyShortcuts
 function EllesmereUI.SetOptionsShortcut(which, on)
+    local field = shortcutFields[which]
+    if not field then return end
     if type(EllesmereUIDB) ~= "table" then EllesmereUIDB = {} end
     local db = EllesmereUIDB
-    local search, undo = ShortcutOn("search"), ShortcutOn("undo")
-    if which == "search" then search = on else undo = on end
-    db.optionsShortcutSearch = search and true or nil
-    db.optionsShortcutUndo = undo and true or nil
+    if db.optionsShortcuts == true then
+        db.optionsShortcutSearch = true
+        db.optionsShortcutUndo = true
+    end
     db.optionsShortcuts = nil
+    db[field] = on and true or nil
     ApplyShortcuts()
 end
 
@@ -112,7 +115,7 @@ local function CloseMenus()
     end
 end
 
-local zHeld = false   -- a held Ctrl+Z undoes once, not through the history
+local held = {}  -- One undo or redo per key press.
 function ApplyShortcuts()
     if keys then keys:SetShown(EllesmereUI.OptionsShortcutsOn()) end
 end
@@ -133,25 +136,27 @@ local function Setup()
     EllesmereUI.PopupTakeKeys(keys, keys)
     keys:SetScript("OnKeyDown", function(self, key)
         if InCombatLockdown() then return end
-        if ((key == "F" and ShortcutOn("search")) or (key == "Z" and ShortcutOn("undo")))
+        if ((key == "F" and ShortcutOn("search")) or (key == "Z" and ShortcutOn("undo"))
+            or (key == "Y" and ShortcutOn("redo")))
            and IsControlKeyDown() and not IsAltKeyDown() and not IsShiftKeyDown() and not ModalOpen() then
             self:SetPropagateKeyboardInput(false)
             if key == "F" then
                 FocusSearch()
-            elseif not zHeld then
-                zHeld = true
+            elseif not held[key] then
+                held[key] = true
                 CloseMenus()
-                EllesmereUI.UndoLast()
+                if key == "Z" then EllesmereUI.UndoLast()
+                else EllesmereUI.RedoLast() end
             end
             return
         end
         self:SetPropagateKeyboardInput(true)
     end)
     keys:SetScript("OnKeyUp", function(self, key)
-        if key == "Z" then zHeld = false end
+        held[key] = nil
         if not InCombatLockdown() then self:SetPropagateKeyboardInput(true) end
     end)
-    keys:HookScript("OnHide", function() zHeld = false end)
+    keys:HookScript("OnHide", function() wipe(held) end)
     ApplyShortcuts()
 end
 EllesmereUI:RegisterOnShow(Setup)

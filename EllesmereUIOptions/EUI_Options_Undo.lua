@@ -1,7 +1,7 @@
 if EUI_CLIENT_BLOCKED then return end -- pre-12.1 client failsafe (EllesmereUI_ClientGate.lua)
 -------------------------------------------------------------------------------
 --  EUI_Options_Undo.lua  -- eui-style: allow comment-budget (file header below the client gate)
---  Step-by-step undo for the options panel. The widget factory brackets each
+--  Step-by-step undo and redo for the options panel. The widget factory brackets each
 --  write with _UndoBegin/_UndoEnd; a step keeps the widget's own getter and
 --  setter and its value before and after, and undo replays that setter with
 --  the old value. Memory only (last 20 steps), nothing is saved.
@@ -26,8 +26,9 @@ local gen = 0                   -- bumped by every wipe; a write spanning one is
 local applying = false
 local cur = nil                 -- the step whose setter is running
 local scratch = { n = 0 }
-local btn, UpdateButton
-local card, redoStep            -- the result card and the step its click redoes
+local btn, redoBtn, UpdateButton
+local card, redoHistory, redoTimer
+local redoList = {}
 local pendingCancel             -- an undone step whose reload prompt may still be cancelled
 local identNext = false         -- the next _UndoBegin is a module action's (see _UndoDoBegin)
 
@@ -366,10 +367,19 @@ local function DropNavHighlight()
     end
 end
 
--- Hides the result card; its redo would no longer fit what the page shows.
+local function HideRedoHistory()
+    if redoTimer then redoTimer:Cancel(); redoTimer = nil end
+    if redoHistory then redoHistory:Hide() end
+end
+
+local function ClearRedo()
+    wipe(redoList)
+    HideRedoHistory()
+end
+
+-- Hides the result card and its highlight.
 local function HideCard()
     DropNavHighlight()
-    redoStep = nil
     if card then
         card._fade:Stop()
         card._glow:Stop()
@@ -381,7 +391,8 @@ local function Wipe()
     wipe(list)
     gen = gen + 1
     cur, pendingCancel = nil, nil
-    if redoStep then HideCard() end
+    ClearRedo()
+    HideCard()
     if UpdateButton then UpdateButton() end
 end
 EllesmereUI._UndoWipe = Wipe
@@ -661,7 +672,10 @@ function EllesmereUI._UndoEnd(e)
     if drop then
         if not e.fresh and list[#list] == e then list[#list] = nil end
         if e.blocked and e.gen == gen then PushBarrier() end
-    elseif e.fresh then
+    else
+        ClearRedo()
+    end
+    if not drop and e.fresh then
         e.fresh = nil
         list[#list + 1] = e
         Trim()
@@ -1074,6 +1088,10 @@ local TIP_OPTS = { footer = HintText }
 -- search, on the open dropdown menu's background. It fades out and, after an
 -- undo, a click on it redoes that step.
 local Redo
+
+function EllesmereUI.RedoLast()
+    if redoList[#redoList] then return Redo(#redoList) end
+end
 local CARD_PAD, CARD_STRIPE = 10, 2
 local function MakeCard()
     card = CreateFrame("Button", nil, btn:GetParent())
@@ -1127,21 +1145,15 @@ local function MakeCard()
     -- A result stays while the mouse is on it, so it can be clicked.
     card:SetScript("OnEnter", function(self) self._fade:Stop(); self:SetAlpha(1) end)
     card:SetScript("OnLeave", function(self) self._fade:Play() end)
-    card:SetScript("OnClick", function(self)
-        local s = redoStep
-        HideCard()
-        if s then Redo(s) end
-    end)
 end
 
 -- text: one line; hint: the small grey line under it (or nil).
 -- result: true colors the stripe green, false grey. glow: one short flash,
 -- also given whenever the card already shows (a new text is easy to miss).
-local function ShowCard(text, hint, result, step, glow)
+local function ShowCard(text, hint, result, glow)
     if not (btn and btn:IsVisible()) then return end
     if not card then MakeCard() end
     if card:IsShown() then glow = true end
-    redoStep = step
     if result then
         card._stripe:SetColorTexture(0.35, 0.75, 0.64, 1)
     else
@@ -1151,9 +1163,8 @@ local function ShowCard(text, hint, result, step, glow)
     card._hint:SetText(hint or "")
     card._hint:SetShown(hint ~= nil)
     card:ClearAllPoints()
-    local sf = btn:GetParent()._searchFrame
-    PP.Point(card, "TOPRIGHT", sf or btn, "BOTTOMRIGHT", 0, -8)
-    card:EnableMouse(step ~= nil)
+    PP.Point(card, "TOPRIGHT", btn:GetParent(), "BOTTOMRIGHT", -10, -8)
+    card:EnableMouse(false)
     card._fade:Stop()
     card:SetAlpha(1)
     card:Show()
@@ -1168,8 +1179,7 @@ local function ShowCard(text, hint, result, step, glow)
     card._brd:Fit()
     card._glow:Stop()
     if glow then card._glow:Play() end
-    -- A clickable card under the cursor stays until the mouse leaves it.
-    if not (step and card:IsMouseOver()) then card._fade:Play() end
+    card._fade:Play()
     -- The hover tooltip names the next step now.
     if btn:IsMouseOver() then EllesmereUI.ShowWidgetTooltip(btn, TipText, TIP_OPTS) end
 end
@@ -1319,10 +1329,97 @@ local function Apply(e, side)
     end
 end
 
--- The result card's click: writes the undone step's value again and puts the
--- step back on the history, unless something changed that value since.
-Redo = function(e)
+local function StartRedoTimer()
+    if redoTimer then redoTimer:Cancel() end
+    local seconds = EllesmereUIDB and EllesmereUIDB.redoHistorySeconds or 3
+    redoTimer = C_Timer.NewTimer(seconds, function()
+        redoTimer = nil
+        if redoHistory:IsMouseOver() then StartRedoTimer()
+        else HideRedoHistory() end
+    end)
+end
+
+local REDO_ROW_HEIGHT = 24
+local function DismissRedoOnRightClick(_, button)
+    if button == "RightButton" then HideRedoHistory() end
+end
+
+local function ShowRedoHistory()
+    if #redoList == 0 or not redoBtn or not redoBtn:IsVisible() then
+        HideRedoHistory()
+        return
+    end
+    HideCard()
+    if not redoHistory then
+        local panel = CreateFrame("Frame", nil, redoBtn:GetParent())
+        redoHistory = panel
+        panel:SetFrameStrata("TOOLTIP")
+        panel:EnableMouse(true)
+        panel:SetScript("OnMouseUp", DismissRedoOnRightClick)
+        panel._border = EllesmereUI.MakeRoundedCard(panel, 0.2, EllesmereUI.DD_BG_HA, nil,
+            EllesmereUI.DD_BG_R, EllesmereUI.DD_BG_G, EllesmereUI.DD_BG_B)
+        panel._heading = EllesmereUI.MakeFont(panel, 12, nil, 1, 1, 1, 0.9)
+        panel._heading:SetPoint("TOPLEFT", panel, "TOPLEFT", 10, -8)
+        local scroll = CreateFrame("ScrollFrame", nil, panel)
+        scroll:SetPoint("TOPLEFT", panel, "TOPLEFT", 6, -28)
+        scroll:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -6, 6)
+        local content = CreateFrame("Frame", nil, scroll)
+        content:SetWidth(308)
+        scroll:SetScrollChild(content)
+        scroll:EnableMouseWheel(true)
+        scroll:EnableMouse(true)
+        scroll:SetScript("OnMouseUp", DismissRedoOnRightClick)
+        scroll:SetScript("OnMouseWheel", function(self, delta)
+            local offset = self:GetVerticalScroll() - delta * REDO_ROW_HEIGHT
+            self:SetVerticalScroll(math.max(0, math.min(offset, self:GetVerticalScrollRange())))
+        end)
+        panel._scroll, panel._content, panel._rows = scroll, content, {}
+    end
+    redoHistory._heading:SetText(EllesmereUI.OptionsShortcutOn("redo")
+        and EllesmereUI.L("Redo History (Ctrl+Y)") or EllesmereUI.L("Redo History"))
+    local count = #redoList
+    for i = 1, count do
+        local row = redoHistory._rows[i]
+        if not row then
+            row = CreateFrame("Button", nil, redoHistory._content)
+            redoHistory._rows[i] = row
+            row:SetSize(308, REDO_ROW_HEIGHT)
+            row:SetPoint("TOPLEFT", redoHistory._content, "TOPLEFT", 0, -(i - 1) * REDO_ROW_HEIGHT)
+            row:SetHighlightTexture("Interface\\Buttons\\UI-Listbox-Highlight2", "ADD")
+            local label = EllesmereUI.MakeFont(row, 12, nil, 1, 1, 1, 0.9)
+            label:SetPoint("LEFT", row, "LEFT", 4, 0)
+            label:SetPoint("RIGHT", row, "RIGHT", -4, 0)
+            label:SetJustifyH("LEFT")
+            label:SetWordWrap(false)
+            label:SetMaxLines(1)
+            row._label = label
+            row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+            row:SetScript("OnClick", function(self, button)
+                if button == "RightButton" then HideRedoHistory()
+                else Redo(self._redoIndex) end
+            end)
+        end
+        row._redoIndex = count - i + 1
+        local entry = redoList[row._redoIndex]
+        row._label:SetText(BackTo(entry, entry.new))
+        row:Show()
+    end
+    for i = count + 1, #redoHistory._rows do redoHistory._rows[i]:Hide() end
+    redoHistory._content:SetHeight(count * REDO_ROW_HEIGHT)
+    redoHistory._scroll:SetVerticalScroll(0)
+    redoHistory:ClearAllPoints()
+    PP.Point(redoHistory, "TOPRIGHT", btn:GetParent(), "BOTTOMRIGHT", -10, -8)
+    PP.Size(redoHistory, 320, 34 + math.min(count, 8) * REDO_ROW_HEIGHT)
+    redoHistory:Show()
+    redoHistory._border:Fit()
+    StartRedoTimer()
+end
+
+-- Replay a selected step only if its original value still matches.
+Redo = function(index)
     if InCombatLockdown() or applying or SessionActive() then return end
+    local e = redoList[index]
+    if not e or not btn or not btn:IsVisible() then return end
     -- A wipe since the undo (deep link, spec or profile switch): the getter may
     -- read another element now.
     if e.gen ~= gen then return end
@@ -1333,16 +1430,27 @@ Redo = function(e)
     if e.gen ~= gen then return end
     -- Its element is gone: a getter would read another one.
     if e.get and not viewOk then return end
-    if not Holds(e, "old") then return end
+    if not Holds(e, "old") then
+        EllesmereUI.ShowWidgetTooltip(redoBtn, EllesmereUI.L("Redo an earlier change to this setting first."))
+        return
+    end
     if Apply(e, "new") == false then
         UpdateButton()
         return
     end
+    if e.gen ~= gen then return end
+    table.remove(redoList, index)
     e.t = nil   -- never merged with the next slider write
     list[#list + 1] = e
     Trim()
     UpdateButton()
-    ShowCard(BackTo(e, e.new), nil, true, nil, true)
+    if #redoList > 0 then
+        ShowRedoHistory()
+    else
+        HideRedoHistory()
+        HideCard()
+    end
+    return not popupWhileApplying
 end
 
 -------------------------------------------------------------------------------
@@ -1416,12 +1524,15 @@ function EllesmereUI.UndoLast()
             -- A prompt whose cancel writes the value back (Show As List) hands
             -- the step back to the history then (UpdateButton).
             if popupWhileApplying then
-                ShowCard(BackTo(e, e.old), nil, true, nil)
+                HideRedoHistory()
+                ShowCard(BackTo(e, e.old), nil, true)
                 pendingCancel = e
                 UpdateButton()
             else
+                redoList[#redoList + 1] = e
                 UpdateButton()
-                ShowCard(BackTo(e, e.old), EllesmereUI.L("Click to redo"), true, e)
+                ShowRedoHistory()
+                return true
             end
             return
         end
@@ -1456,6 +1567,20 @@ UpdateButton = function()
     local on = list[1] and not SessionActive() and NextShown() ~= nil
     btn._baseAlpha = on and 0.9 or 0.3
     if not btn:IsMouseOver() then btn:SetAlpha(btn._baseAlpha) end
+    if redoBtn then
+        redoBtn._baseAlpha = #redoList > 0 and not SessionActive() and 0.9 or 0.3
+        if not redoBtn:IsMouseOver() then redoBtn:SetAlpha(redoBtn._baseAlpha) end
+    end
+end
+
+local function ApplyFromButton(action)
+    if not (IsShiftKeyDown() and EllesmereUI.OptionsShortcutOn("batch")) then
+        action()
+        return
+    end
+    for _ = 1, MAX_STEPS do
+        if EllesmereUI.PopupShowing() or not action() then break end
+    end
 end
 
 local function PlaceButton()
@@ -1478,20 +1603,45 @@ local function PlaceButton()
             self:SetAlpha(self._baseAlpha or 0.3)
             EllesmereUI.HideWidgetTooltip()
         end)
-        btn:SetScript("OnClick", function() EllesmereUI.UndoLast() end)
+        btn:SetScript("OnClick", function() ApplyFromButton(EllesmereUI.UndoLast) end)
+        redoBtn = CreateFrame("Button", nil, tb)
+        PP.Size(redoBtn, 26, 26)
+        local arrow = redoBtn:CreateTexture(nil, "ARTWORK")
+        PP.Size(arrow, 18, 18)
+        PP.Point(arrow, "CENTER", redoBtn, "CENTER", 0, 0)
+        arrow:SetTexture(EllesmereUI.UNDO_ICON)
+        arrow:SetTexCoord(1, 0, 0, 1)
+        redoBtn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+        redoBtn:SetScript("OnClick", function(_, button)
+            if button == "RightButton" then ShowRedoHistory()
+            else ApplyFromButton(EllesmereUI.RedoLast) end
+        end)
+        redoBtn:SetScript("OnEnter", function(self)
+            if not SessionActive() then self:SetAlpha(1) end
+            local hint = EllesmereUI.OptionsShortcutOn("redo")
+                and EllesmereUI.L("Click or Ctrl+Y to redo") or EllesmereUI.L("Click to redo")
+            EllesmereUI.ShowWidgetTooltip(self, hint .. "\n" .. EllesmereUI.L("Right-click to show redo history."))
+        end)
+        redoBtn:SetScript("OnLeave", btn:GetScript("OnLeave"))
     end
     btn:SetParent(tb)
     btn:SetFrameLevel(tb:GetFrameLevel() + 2)
     btn:ClearAllPoints()
-    local so = tb._specOvBtn
-    if so and so:IsShown() then
-        PP.Point(btn, "RIGHT", so, "LEFT", -8, 0)
+    redoBtn:ClearAllPoints()
+    redoBtn:SetFrameLevel(tb:GetFrameLevel() + 2)
+    local so, pn = tb._specOvBtn, tb._patchNotesSearchFrame
+    if pn and pn:IsShown() then
+        PP.Point(redoBtn, "RIGHT", pn, "LEFT", -8, 0)
+    elseif so and so:IsShown() then
+        PP.Point(redoBtn, "RIGHT", so, "LEFT", -8, 0)
     elseif sf:IsShown() then
-        PP.Point(btn, "RIGHT", sf, "LEFT", -8, 0)
+        PP.Point(redoBtn, "RIGHT", sf, "LEFT", -8, 0)
     else
-        PP.Point(btn, "RIGHT", sf, "RIGHT", 2, 0)
+        PP.Point(redoBtn, "RIGHT", sf, "RIGHT", 2, 0)
     end
+    PP.Point(btn, "RIGHT", redoBtn, "LEFT", -4, 0)
     btn:Show()
+    redoBtn:Show()
     UpdateButton()
 end
 
@@ -1502,4 +1652,7 @@ hooksecurefunc(EllesmereUI, "SelectModule", PlaceButton)
 hooksecurefunc(EllesmereUI, "RefreshPage", function() if UpdateButton then UpdateButton() end end)
 hooksecurefunc(EllesmereUI, "SelectPage", function() if UpdateButton then UpdateButton() end end)
 -- The card belongs to the open window.
-EllesmereUI:RegisterOnHide(HideCard)
+EllesmereUI:RegisterOnHide(function()
+    HideCard()
+    HideRedoHistory()
+end)
