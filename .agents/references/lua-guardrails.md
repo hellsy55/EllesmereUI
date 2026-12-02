@@ -2,13 +2,15 @@
 
 Read this file in full at the mandatory technical-validation gate in the repository instructions, before the affected operation. These requirements apply equally to Local and Cloud. Use the already frozen maintenance runtimes; this reference grants no permission to modify, commit, publish, or install.
 
-(On Windows: `python` or `py -3`.) It checks the Lua files (`.lua` in any case, outside `Libs/` and `.tools/`) that changed since your branch left `origin/main`, uncommitted and untracked ones included. On a fork with an `upstream` remote it compares with whichever of `upstream/main` and `origin/main` the branch left more recently, and warns when that is `origin/main` while `upstream/main` lacks some of its commits: a PR to upstream is judged against `upstream/main`, so fetch `upstream` or pass `--base upstream/main`. `--base <ref>` picks another base. CI runs the same checks on relevant PRs and on every push to main, new-features and 12.1.7-PTR-features. It needs a validated Lua 5.1 compiler: a native `luac` (`LUAC=/path/to/luac`) or an existing Windows Lua 5.1 DLL through `.tools/lua_runtime.py` (`LUA51_DLL=/path/to/lua51.dll`). Resolve and freeze it through the shared maintenance preflight before commit-producing work. The compile and line-1 checks read every changed file; the others judge only new and changed lines, so older code is reported only once you edit it. An expired exception fails wherever it is (see Exceptions). File names must be valid UTF-8.
+(On Windows: `python` or `py -3`.) It checks the Lua files (`.lua` in any case, outside `Libs/` and `.tools/`) that changed since your branch left `origin/main`, uncommitted and untracked ones included. On a fork with an `upstream` remote it compares with whichever of `upstream/main` and `origin/main` the branch left more recently, and warns when that is `origin/main` while `upstream/main` lacks some of its commits: a PR to upstream is judged against `upstream/main`, so fetch `upstream` or pass `--base upstream/main`. `--base <ref>` picks another base. CI runs the same checks on relevant PRs and on every push to main, new-features and 12.2-PTR-features. It needs a validated Lua 5.1 compiler: a native `luac` (`LUAC=/path/to/luac`) or an existing Windows Lua 5.1 DLL through `.tools/lua_runtime.py` (`LUA51_DLL=/path/to/lua51.dll`). Resolve and freeze it through the shared maintenance preflight before commit-producing work. The compile and line-1 checks read every changed file; the others judge only new and changed lines, so older code is reported only once you edit it. An expired exception fails wherever it is (see Exceptions). File names must be valid UTF-8.
 
-CI checks pushes to `main`, `new-features` and `12.1.7-PTR-features` without path
+CI checks pushes to `main`, `new-features` and `12.2-PTR-features` without path
 filters. PR triggers include Lua in any extension case, TOCs and validation tooling.
 TOC-only triggers do not re-audit unchanged Lua lines. CI uses immutable event
-revisions and reports the effective merge-base; initial pushes, unavailable bases,
-unrelated histories and Git failures stop without a fallback. PR checks retain
+revisions and reports the effective merge-base. The creation push for
+`12.2-PTR-features` uses its pinned migration commit only if it is a strict
+ancestor of the checked-out event revision. Other initial pushes, unavailable
+bases, unrelated histories and Git failures stop without a fallback. PR checks retain
 the merge-revision context, distinct from a branch's push commit.
 
 For manual ZIP application and read-only locale/TOC validation, follow

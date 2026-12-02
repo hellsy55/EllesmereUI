@@ -30,7 +30,7 @@ try {
             $directory = if ($client -eq 'Retail') { $RetailDirectory } else { $PtrDirectory }
             $snapshot = if ($client -eq 'Retail') { $RetailSnapshot } else { $PtrSnapshot }
             $prepared = if ($client -eq 'Retail') { $RetailPrepared } else { $PtrPrepared }
-            $target = if ($client -eq 'Retail') { 'new-features' } else { '12.1.7-PTR-features' }
+            $target = if ($client -eq 'Retail') { 'new-features' } else { '12.2-PTR-features' }
             $script = Join-Path $directory $(if ($client -eq 'Retail') { 'Install-EUI-Retail.ps1' } else { 'Install-EUI-PTR.ps1' })
             foreach ($path in @($script, (Join-Path $directory 'Export-InstallableZIP.ps1'), (Join-Path $directory 'eui-package.ps1'), (Join-Path $directory 'eui-install-safety.ps1'))) {
                 $tokens = $null; $errors = $null

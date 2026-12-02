@@ -152,7 +152,7 @@ class GitPreview(unittest.TestCase):
         self.write('EllesmereUI.toc', 'main.lua\n')
         self.write('Held/Held.toc', 'main.lua\n')
         self.write('Existing/Existing.toc', 'main.lua\n')
-        self.policy = {'schema': 1, 'targets': {'new-features': '120105', '12.1.7-PTR-features': '120107'},
+        self.policy = {'schema': 1, 'targets': {'new-features': '120105', '12.2-PTR-features': '120107'},
                        'camelot_interface': '16001', 'classes': {
                            kind: {'reason': 'Fixture', 'paths': []} for kind in ('retail', 'camelot', 'shared', 'embedded')}}
         self.policy['classes']['shared']['paths'] = ['EllesmereUI.toc', 'Held/Held.toc', 'Existing/Existing.toc']

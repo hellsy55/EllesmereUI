@@ -2,7 +2,7 @@
 . (Join-Path $PSScriptRoot 'eui-install-safety.ps1')
 
 function Assert-EuiPortableArchive([string]$Archive, [string]$Target) {
-    if ($Target -cnotin @('new-features','12.1.7-PTR-features')) { throw 'Unknown portable target.' }
+    if ($Target -cnotin @('new-features','12.2-PTR-features')) { throw 'Unknown portable target.' }
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $zip = [IO.Compression.ZipFile]::OpenRead($Archive)
     try {
@@ -11,7 +11,7 @@ function Assert-EuiPortableArchive([string]$Archive, [string]$Target) {
         $valid = $root -ceq ('EllesmereUI-' + $Target) -or
             $root -cmatch '^EllesmereUI-[0-9a-f]{40}$' -or
             $root -cmatch '^hellsy55-EllesmereUI-[0-9a-f]{7,40}$'
-        if (-not $valid) { throw "Unapproved GitHub snapshot root: $root" }
+        if (-not $valid) { throw "Unapproved GitHub snapshot root: '$root' is incompatible with declared target '$Target'." }
     } finally { $zip.Dispose() }
     Assert-EuiArchive -ZipPath $Archive -ExpectedRoot $root
     return $root
@@ -124,10 +124,51 @@ function Get-EuiPackageDestination([string]$Path, $Meta) {
     return $mapped
 }
 
-function Assert-EuiSnapshotTocs([string]$Source, [string]$Target) {
+function Convert-EuiPortableText([string]$Stage) {
+    $lf = [string][char]10
+    $crlf = [string][char]13 + $lf
+    foreach ($file in Get-ChildItem -LiteralPath $Stage -File -Recurse | Where-Object {
+        $_.Extension -in '.lua','.xml','.toc','.txt','.md','.cfg','.ini'
+    }) {
+        $bytes = [IO.File]::ReadAllBytes($file.FullName)
+        $bom = $bytes.Length -ge 3 -and $bytes[0] -eq 239 -and $bytes[1] -eq 187 -and $bytes[2] -eq 191
+        $content = [IO.File]::ReadAllText($file.FullName)
+        $normalized = $content.Replace($crlf, $lf).Replace($lf, $crlf)
+        if ($normalized -cne $content) {
+            $file.IsReadOnly = $false
+            [IO.File]::WriteAllText($file.FullName, $normalized, [Text.UTF8Encoding]::new($bom))
+        }
+    }
+}
+
+function Assert-EuiTocLines([string[]]$Lines, [string]$Name, [string]$Kind, $Policy, [string]$Target) {
+    $headers = @{}
+    foreach ($line in $Lines) {
+        if ($line -match '^(<<<<<<<|=======|>>>>>>>|\|\|\|\|\|\|\|)') { throw "Conflict marker in $name" }
+        if ($line -match '^##\s*([^:]+):\s*(.*?)\s*$') {
+            $key = $Matches[1].Trim(); $value = $Matches[2]
+            if ($headers.ContainsKey($key) -or $key -like 'Interface-*') { throw "Ambiguous header in $name" }
+            $headers[$key] = $value
+        }
+    }
+    if ($kind -eq 'embedded') { return }
+    $retail = [string]$policy.targets.$Target; $camelot = [string]$policy.camelot_interface
+    if ($retail -notmatch '^[1-9][0-9]*$' -or $camelot -notmatch '^[1-9][0-9]*$') { throw 'Invalid policy Interface.' }
+    $expected = switch ($kind) { retail { $retail }; camelot { $camelot }; shared { "$retail, $camelot" } }
+    if ($headers['Interface'] -cne $expected) { throw "Incompatible Interface in $name for $Target" }
+    $allowed = switch ($kind) { retail { 'standard' }; camelot { 'camelot' }; shared { $null } }
+    if (($allowed -and $headers['AllowLoadGameType'] -cne $allowed) -or (-not $allowed -and $headers.ContainsKey('AllowLoadGameType'))) { throw "Incompatible client restriction in $name" }
+    $clients = if ($allowed) { @($allowed) } else { @('standard','camelot') }
+    foreach ($client in ($headers['ExcludeLoadGameType'] -split '[,\s]+')) { if ($client -and $clients -contains $client) { throw "Excluded classified client in $name" } }
+}
+
+function Assert-EuiSnapshotTocs([string]$Source, [string]$Target, [switch]$ForInstall) {
     $policyPath = Join-Path $Source '.tools/toc_policy.json'
     $policy = [IO.File]::ReadAllText($policyPath) | ConvertFrom-Json
     if ($policy.schema -ne 1 -or $policy.targets.PSObject.Properties.Name -notcontains $Target) { throw 'Unknown TOC policy or target.' }
+    if ($ForInstall -and $Target -cin @($policy.pending_interface_targets)) {
+        throw "${Target}: installation is blocked until the client Interface ID is confirmed."
+    }
     $classes = @{}
     if (@($policy.classes.PSObject.Properties.Name | Sort-Object) -join ',' -cne 'camelot,embedded,retail,shared') { throw 'Unknown TOC classes.' }
     foreach ($group in $policy.classes.PSObject.Properties) {
@@ -144,38 +185,20 @@ function Assert-EuiSnapshotTocs([string]$Source, [string]$Target) {
         if ($name -match '^(\.git|\.release|\.pkgmeta-cache)/') { continue }
         if (-not $classes.ContainsKey($name)) { throw "Unknown manifest: $name. Classify it in toc_policy.json." }
         $found[$name] = $true
-        $headers = @{}
-        foreach ($line in [IO.File]::ReadAllLines($toc.FullName)) {
-            if ($line -match '^(<<<<<<<|=======|>>>>>>>|\|\|\|\|\|\|\|)') { throw "Conflict marker in $name" }
-            if ($line -match '^##\s*([^:]+):\s*(.*?)\s*$') {
-                $key = $Matches[1].Trim(); $value = $Matches[2]
-                if ($headers.ContainsKey($key) -or $key -like 'Interface-*') { throw "Ambiguous header in $name" }
-                $headers[$key] = $value
-            }
-        }
-        $kind = $classes[$name]
-        if ($kind -eq 'embedded') { continue }
-        $retail = [string]$policy.targets.$Target; $camelot = [string]$policy.camelot_interface
-        if ($retail -notmatch '^[1-9][0-9]*$' -or $camelot -notmatch '^[1-9][0-9]*$') { throw 'Invalid policy Interface.' }
-        $expected = switch ($kind) { retail { $retail }; camelot { $camelot }; shared { "$retail, $camelot" } }
-        if ($headers.Interface -cne $expected) { throw "Incompatible Interface in $name for $Target" }
-        $allowed = switch ($kind) { retail { 'standard' }; camelot { 'camelot' }; shared { $null } }
-        if (($allowed -and $headers.AllowLoadGameType -cne $allowed) -or (-not $allowed -and $headers.ContainsKey('AllowLoadGameType'))) { throw "Incompatible client restriction in $name" }
-        $clients = if ($allowed) { @($allowed) } else { @('standard','camelot') }
-        foreach ($client in ($headers.ExcludeLoadGameType -split '[,\s]+')) { if ($client -and $clients -contains $client) { throw "Excluded classified client in $name" } }
+        Assert-EuiTocLines ([IO.File]::ReadAllLines($toc.FullName)) $name $classes[$name] $policy $Target
     }
     foreach ($name in $classes.Keys) { if (-not $found.ContainsKey($name)) { throw "Missing classified manifest: $name" } }
     return $classes
 }
 
-function New-EuiPackage([string]$Source, [string]$Staging, [string]$Target) {
+function New-EuiPackage([string]$Source, [string]$Staging, [string]$Target, [switch]$ForInstall) {
     $Source = Assert-EuiPath $Source; $Staging = Assert-EuiPath $Staging
     Assert-EuiTree $Source
     if ($Staging.StartsWith($Source + '\', [StringComparison]::OrdinalIgnoreCase) -or $Source.StartsWith($Staging + '\', [StringComparison]::OrdinalIgnoreCase) -or $Source -ieq $Staging) { throw 'Source and staging must be disjoint.' }
     if (-not (Test-Path -LiteralPath $Staging -PathType Container) -or @(Get-ChildItem -LiteralPath $Staging -Force).Count) { throw 'Staging must be an existing empty directory.' }
     $meta = ConvertFrom-EuiPkgmeta ([IO.File]::ReadAllText((Join-Path $Source '.pkgmeta')))
     if ($meta['package-as'] -cne 'EllesmereUI') { throw 'The installer requires the EllesmereUI core package name.' }
-    $classes = Assert-EuiSnapshotTocs $Source $Target
+    $classes = Assert-EuiSnapshotTocs $Source $Target -ForInstall:$ForInstall
     foreach ($folder in Get-ChildItem -LiteralPath $Source -Directory -Force | Where-Object { $_.Name -like 'EllesmereUI*' -and $_.Name -cne 'EllesmereUI' }) {
         $prefix = $folder.Name + '/'
         if (-not @($classes.Keys | Where-Object { $_.StartsWith($prefix) -and $_.Substring($prefix.Length).IndexOf('/') -lt 0 -and $classes[$_] -ne 'embedded' }).Count) { throw "Incomplete addon directory: $($folder.Name)" }

@@ -15,7 +15,7 @@ on:
       - '.github/workflows/locale-check.yml'
   # Direct pushes also need verification on the maintained fork branches.
   push:
-    branches: [main, new-features, 12.1.7-PTR-features]
+    branches: [main, new-features, 12.2-PTR-features]
     paths:
       - '**/*.lua'
       - 'EllesmereUILocales/_keys.txt'

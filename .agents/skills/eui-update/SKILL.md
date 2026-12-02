@@ -57,7 +57,7 @@ fast-forward. A Retail no-op does not query the site or backfill history.
 
 ## Sync B: PTR from Retail
 
-Compare `12.1.7-PTR-features` with fetched `origin/12.1.7-PTR-features`; fast-forward a behind local ref and stop on divergence. If Retail is already an ancestor of PTR, skip the merge but still run the manifest checkpoint. Otherwise check out PTR, fast-forward if possible, or merge Retail with `--no-commit`. Run the manifest checkpoint for PTR on the integrated tree before staged review and the approved commit; Retail Interface values must not survive this checkpoint. On conflict, stop and read [merge conflicts](../../references/merge-conflicts.md), using Retail as incoming. Push PTR only after the checkpoint, and only if its ref changed or its remote is behind. PTR mode does not install Retail or perform a Retail library check.
+Compare `12.2-PTR-features` with fetched `origin/12.2-PTR-features`; fast-forward a behind local ref and stop on divergence. If Retail is already an ancestor of PTR, skip the merge but still run the manifest checkpoint. Otherwise check out PTR, fast-forward if possible, or merge Retail with `--no-commit`. Run the manifest checkpoint for PTR on the integrated tree before staged review and the approved commit. The PTR tree must satisfy the explicit PTR policy, including when both targets use the same Interface ID. On conflict, stop and read [merge conflicts](../../references/merge-conflicts.md), using Retail as incoming. Push PTR only after the checkpoint, and only if its ref changed or its remote is behind. PTR mode does not install Retail or perform a Retail library check.
 
 Always compare and merge the full `new-features` ref into PTR, never the upstream release SHA. In PTR and Both modes, continue to Sync B even when Sync A has no new release or is a Retail no-op: Retail-only features/fixes still propagate normally. The release limit applies only to upstream entering Retail.
 
@@ -92,7 +92,7 @@ the user's approved conflict resolution leaves no unmerged paths, run:
 git diff --check
 ```
 
-Use `new-features` for Sync A and `12.1.7-PTR-features` for Sync B. Do not infer
+Use `new-features` for Sync A and `12.2-PTR-features` for Sync B. Do not infer
 the target from Interface values. Classify unknown manifests explicitly after
 examining their loading behavior; duplicated headers, conflicting client metadata,
 or unknown manifests stop the checkpoint without automatic repair.

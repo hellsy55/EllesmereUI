@@ -31,7 +31,7 @@ ignore:
   - EllesmereUISimpleLootCouncil
 '@
     Put (Join-Path $source '.pkgmeta') $meta
-    $script:policy = @{ schema = 1; targets = @{ 'new-features' = '120105'; '12.1.7-PTR-features' = '120107' }; camelot_interface = '16001'; classes = @{
+    $script:policy = @{ schema = 1; targets = @{ 'new-features' = '120105'; '12.2-PTR-features' = '120107' }; camelot_interface = '16001'; classes = @{
         shared = @{ reason = 'Fixture'; paths = @('EllesmereUI.toc','EllesmereUINew/EllesmereUINew.toc','EllesmereUILoadoutManager/EllesmereUILoadoutManager.toc','EllesmereUISimpleLootCouncil/EllesmereUISimpleLootCouncil.toc') }
         retail = @{ reason = 'Fixture'; paths = @() }; camelot = @{ reason = 'Fixture'; paths = @() }
         embedded = @{ reason = 'Fixture'; paths = @('Libs/Runtime/vendor.toc') }
@@ -153,7 +153,18 @@ try {
     }
     Check 'PTR target comes exclusively from snapshot policy' {
         foreach ($name in $policy.classes.shared.paths) { Put (Join-Path $source $name) "## Interface: 120107, 16001`nmain.lua`n" }
-        $null = New-EuiPackage $source $stage '12.1.7-PTR-features'
+        $null = New-EuiPackage $source $stage '12.2-PTR-features'
+        Assert (Test-Path (Join-Path $stage 'EllesmereUINew'))
+    }
+    Check 'Pending PTR permits staging for tests and refuses installation' {
+        $target = '12.2-PTR-features'
+        $policy['pending_interface_targets'] = @($target)
+        Save-Policy
+        foreach ($name in $policy.classes.shared.paths) { Put (Join-Path $source $name) "## Interface: 120107, 16001`nmain.lua`n" }
+        Reject { New-EuiPackage $source $stage $target -ForInstall }
+        Assert (@(Get-ChildItem $stage -Force).Count -eq 0)
+        Reject { New-EuiPackage $source $stage '12.1.7-PTR-features' }
+        $null = New-EuiPackage $source $stage $target
         Assert (Test-Path (Join-Path $stage 'EllesmereUINew'))
     }
     Check 'BOM CRLF and binary bytes preserved by shared preparation' {

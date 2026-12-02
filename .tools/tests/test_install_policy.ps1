@@ -1,6 +1,7 @@
 # Integration tests run exclusively inside a new temporary fixture directory.
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot '../install/eui-package.ps1')
+. (Join-Path $PSScriptRoot '../install/eui-snapshot.ps1')
 $testRoot = Join-Path ([IO.Path]::GetTempPath()) ('eui-policy-' + [guid]::NewGuid().ToString('N'))
 $null = New-Item -ItemType Directory -Path $testRoot
 $script:passed = 0
@@ -252,41 +253,41 @@ try {
                 . ([scriptblock]::Create($statement.Extent.Text))
             }
         }
-        function New-Object {
-            param([Parameter(Position=0)][string]$TypeName, [Parameter(Position=1)][object[]]$ArgumentList)
-            if ($TypeName -eq 'System.Net.WebClient') {
-                $client = [pscustomobject]@{}
-                $client | Add-Member ScriptMethod DownloadFile {
-                    param($Url, $Path)
-                    $script:urls += $Url
-                    [IO.File]::Copy($script:fixtureZip, $Path, $true)
-                }
-                $client | Add-Member ScriptMethod Dispose {}
-                return $client
-            }
-            Microsoft.PowerShell.Utility\New-Object @PSBoundParameters
+        function Get-EuiSnapshotRevision([string]$Branch) {
+            $script:branches += $Branch
+            return ('a' * 40)
+        }
+        function Get-EuiPublishedPolicy([string]$Branch, [string]$Revision) {
+            return [IO.File]::ReadAllText((Join-Path $fixtureSource '.tools/toc_policy.json'))
+        }
+        function Invoke-WebRequest {
+            param($Uri, $OutFile, [switch]$UseBasicParsing, $UserAgent, $TimeoutSec, $ErrorAction)
+            $script:urls += $Uri
+            [IO.File]::Copy($script:fixtureZip, $OutFile)
         }
         Add-Type -AssemblyName System.IO.Compression.FileSystem
         $archiveRoot = Join-Path $testRoot ('archive-' + [guid]::NewGuid().ToString('N'))
-        Put (Join-Path $archiveRoot 'EllesmereUI-test/EllesmereUI.toc') "## Interface: 120105, 16001`nmain.lua`n"
-        Put (Join-Path $archiveRoot 'EllesmereUI-test/.pkgmeta') "package-as: EllesmereUI`n"
-        Put (Join-Path $archiveRoot 'EllesmereUI-test/.tools/toc_policy.json') @'
-{"schema":1,"targets":{"new-features":"120105","12.1.7-PTR-features":"120105"},"camelot_interface":"16001","classes":{"retail":{"reason":"Fixture","paths":[]},"camelot":{"reason":"Fixture","paths":[]},"shared":{"reason":"Fixture","paths":["EllesmereUI.toc"]},"embedded":{"reason":"Fixture","paths":[]}}}
+        $fixtureSource = Join-Path $archiveRoot ('EllesmereUI-' + ('a' * 40))
+        Put (Join-Path $fixtureSource 'EllesmereUI.toc') "## Interface: 120105, 16001`nmain.lua`n"
+        Put (Join-Path $fixtureSource '.pkgmeta') "package-as: EllesmereUI`n"
+        Put (Join-Path $fixtureSource '.tools/toc_policy.json') @'
+{"schema":1,"targets":{"new-features":"120105","12.2-PTR-features":"120105"},"pending_interface_targets":[],"camelot_interface":"16001","classes":{"retail":{"reason":"Fixture","paths":[]},"camelot":{"reason":"Fixture","paths":[]},"shared":{"reason":"Fixture","paths":["EllesmereUI.toc"]},"embedded":{"reason":"Fixture","paths":[]}}}
 '@
-        Put (Join-Path $archiveRoot 'EllesmereUI-test/main.lua') "new`n"
-        Put (Join-Path $archiveRoot 'EllesmereUI-test/AGENTS.md') 'excluded'
-        Put (Join-Path $archiveRoot 'EllesmereUI-test/.agents/secret') 'excluded'
+        Put (Join-Path $fixtureSource 'main.lua') "new`n"
+        Put (Join-Path $fixtureSource 'AGENTS.md') 'excluded'
+        Put (Join-Path $fixtureSource '.agents/secret') 'excluded'
         $script:fixtureZip = "$archiveRoot.zip"
         [IO.Compression.ZipFile]::CreateFromDirectory($archiveRoot, $script:fixtureZip)
         $WorkFolder = $work
         $RecordFolder = $work
         $script:urls = @()
+        $script:branches = @()
         foreach ($client in @('Retail', 'PTR', 'Experimental')) {
             $target = Join-Path ([IO.Path]::GetDirectoryName($dest)) $client
             $null = New-Item -ItemType Directory -Path $target
             Put (Join-Path $target 'EllesmereUI_AddonSkins/plugin.lua') 'plugin'
             $branch = 'new-features'
-            if ($client -ne 'Retail') { $branch = '12.1.7-PTR-features' }
+            if ($client -ne 'Retail') { $branch = '12.2-PTR-features' }
             $output = Install-EUI $client $branch @($target) *>&1 | Out-String
             Assert ($output -match 'completed successfully')
             Assert ($output -notmatch 'preserved')
@@ -295,8 +296,8 @@ try {
             Assert (-not (Test-Path (Join-Path $target 'EllesmereUI/.agents')))
             Assert (@(Get-EuiRepairFolders $work $target).Count -eq 1)
         }
-        Assert ($urls[0].EndsWith('/new-features.zip'))
-        Assert ($urls[1].EndsWith('/12.1.7-PTR-features.zip'))
+        Assert (($branches -join ',') -ceq 'new-features,new-features,12.2-PTR-features,12.2-PTR-features,12.2-PTR-features,12.2-PTR-features')
+        Assert (@($urls | Where-Object { -not $_.EndsWith('/' + ('a' * 40)) }).Count -eq 0)
     }
     Check 'Manifest recovery failure retains pending marker and recovery backup' {
         Record
@@ -459,7 +460,10 @@ function Install-EUI {
 }
 '@).Replace($admin.Extent.Text, '$isAdmin = $true')
 $source = $source.Replace('C:\Program Files (x86)\World of Warcraft', $fixtureWow)
-$source = $source.Replace('$PSScriptRoot "eui-package.ps1"', "'$($installDir.Replace("'", "''"))' `"eui-package.ps1`"")
+foreach ($helper in 'eui-package.ps1', 'eui-snapshot.ps1') {
+    $source = $source.Replace(('$PSScriptRoot "{0}"' -f $helper),
+        ("'{0}' `"{1}`"" -f $installDir.Replace("'", "''"), $helper))
+}
 [IO.File]::WriteAllText($fixtureInstaller, $source)
 
 function Read-Host {
@@ -506,7 +510,7 @@ function Check-Choice {
     $expected = @(
         foreach ($client in $ExpectedClients) {
             if ($client -eq '_retail_') { "Retail|new-features|$($paths[$client])" }
-            else { "PTR|12.1.7-PTR-features|$($paths[$client])" }
+            else { "PTR|12.2-PTR-features|$($paths[$client])" }
         }
     )
     if (-not $expected -and (Test-Path -LiteralPath $work)) {

@@ -22,7 +22,7 @@ In Local and Cloud, read instructions from the verified checkout. Read each rout
 
 - `main` mirrors `upstream/main` on the fork and receives no direct feature commits.
 - `new-features` is Retail and syncs only through the most recent commit in `upstream/main` whose SUBJECT starts with `release`, case-insensitive. Exclude all later upstream commits. If that release commit cannot be identified, stop the workflow; never fall back to `upstream/main` HEAD or a tag.
-- `12.1.7-PTR-features` is PTR and receives Retail changes by merging `new-features`, after Retail is synced.
+- `12.2-PTR-features` is PTR and receives Retail changes by merging `new-features`, after Retail is synced.
 - Retail sync merge subjects must begin with `EUI (chore): merge upstream release vX.Y.Z`. PTR sync merge subjects must begin with `EUI (chore): merge Retail release vX.Y.Z into PTR` when the merge brings a release that the PTR branch does not already contain. Otherwise, use `EUI (chore): merge Retail changes into PTR`. Append `; preserve fork customizations` only when preservation has been verified. Add sections such as `Module (fix): description` for relevant functional fixes made during integration, following the subject rules above. Use the applicable module for regular feature, fix, library, and documentation commits.
 - For `update`, `atualizar`, `update retail`, `atualizar retail`, `atualizar o retail`, and close case-insensitive variants, use [eui-update](.agents/skills/eui-update/SKILL.md) in Retail mode.
 - For `update PTR`, `atualizar PTR`, and close case-insensitive variants, use [eui-update](.agents/skills/eui-update/SKILL.md) in PTR mode.

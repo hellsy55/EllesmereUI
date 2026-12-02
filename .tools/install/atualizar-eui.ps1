@@ -5,7 +5,7 @@
 #
 # Retail and PTR now use DIFFERENT branches and DIFFERENT folders:
 #   Retail -> branch new-features   -> _retail_\Interface\AddOns
-#   PTR    -> branch 12.1.7-PTR-features -> selected _ptr_ or _xptr_ AddOns folder
+#   PTR    -> branch 12.2-PTR-features -> selected _ptr_ or _xptr_ AddOns folder
 #
 # Because of that, in "Both" mode the script downloads and installs the two
 # branches in sequence (it is no longer a single shared download, as before).
@@ -28,8 +28,10 @@ param(
 
     [string]$RecordFolder = $WorkFolder,
 
+    [ValidateSet("new-features")]
     [string]$RetailBranch = "new-features",
-    [string]$PtrBranch    = "12.1.7-PTR-features",
+    [ValidateSet("12.2-PTR-features")]
+    [string]$PtrBranch    = "12.2-PTR-features",
 
     [string]$RetailAddOnsPath = "C:\Program Files (x86)\World of Warcraft\_retail_\Interface\AddOns"
 )
@@ -93,9 +95,7 @@ $targets = @(
 )
 
 . (Join-Path $PSScriptRoot "eui-package.ps1")
-
-$RepoOwner = "hellsy55"
-$RepoName  = "EllesmereUI"
+. (Join-Path $PSScriptRoot "eui-snapshot.ps1")
 
 # Check whether we are running as Administrator
 $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
@@ -205,56 +205,25 @@ function Install-EUI {
 
     Assert-EuiName $Branch
     $null = Assert-EuiPath $WorkFolder
-    $ZipUrl = "https://github.com/$RepoOwner/$RepoName/archive/refs/heads/$Branch.zip"
     $runId = [guid]::NewGuid().ToString("N")
-    $zipPath = Join-Path $WorkFolder "EllesmereUI-$Branch-$runId.zip"
-    $extractRoot = Join-Path $WorkFolder "_extracted_$Branch-$runId"
+    $snapshotWork = Join-Path $WorkFolder "_snapshot_$runId"
+    $extractRoot = Join-Path $snapshotWork 'extracted'
     $staging = $null
-    $zipOwned = $false
-    $extractOwned = $false
+    $snapshotOwned = $false
     $stagingOwned = $false
     try {
-
-    $null = Assert-EuiPath $zipPath
-    $zipReservation = [IO.File]::Open($zipPath, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::None)
-    $zipReservation.Dispose()
-    $zipOwned = $true
-    Write-Host "Downloading ZIP..."
-    $sw = [System.Diagnostics.Stopwatch]::StartNew()
-    try {
-        # WebClient usually downloads faster than Invoke-WebRequest
-        $webClient = New-Object System.Net.WebClient
-        $webClient.DownloadFile($ZipUrl, $zipPath)
-        $webClient.Dispose()
-    } catch {
-        Write-Warning "Failed to download $ZipUrl -- skipping $Name. Error: $_"
-        throw
-    }
-    Write-Host ("  Downloaded in {0:N1}s" -f $sw.Elapsed.TotalSeconds)
-
-    Assert-EuiArchive $zipPath
-    $null = Assert-EuiPath $extractRoot
-    New-Item -ItemType Directory -Path $extractRoot -ErrorAction Stop | Out-Null
-    $extractOwned = $true
-    Assert-EuiTree $extractRoot
-
-    Write-Host "Extracting ZIP..."
-    Expand-Archive -LiteralPath $zipPath -DestinationPath $extractRoot -Force
-
-    Assert-EuiTree $extractRoot
-    $candidates = @(Get-ChildItem -LiteralPath $extractRoot -Directory | Where-Object { $_.Name -like "EllesmereUI-*" })
-    if ($candidates.Count -ne 1) {
-        Write-Warning "Did not find exactly one 'EllesmereUI-*' folder in $extractRoot -- skipping $Name."
-        Write-Host ("  ($Name aborted after {0:N1}s)" -f $swTotalName.Elapsed.TotalSeconds)
-        throw "Invalid extracted repository structure for $Name."
-    }
-    $ExtractedFolder = $candidates[0].FullName
+    $null = Assert-EuiPath $snapshotWork
+    New-Item -ItemType Directory -Path $snapshotWork -ErrorAction Stop | Out-Null
+    $snapshotOwned = $true
+    $snapshot = Expand-EuiTrustedSnapshot -Branch $Branch -Work $snapshotWork -Extracted $extractRoot
+    $ExtractedFolder = $snapshot.Source
+    Write-Host "Verified $($snapshot.Repository) / $($snapshot.Branch) at $($snapshot.Revision) (SHA-256 $($snapshot.Digest))."
 
     $staging = Join-Path $env:TEMP ("eui-staging-" + [guid]::NewGuid().ToString("N"))
     $null = Assert-EuiPath $staging
     New-Item -ItemType Directory -Path $staging -ErrorAction Stop | Out-Null
     $stagingOwned = $true
-    $null = New-EuiPackage -Source $ExtractedFolder -Staging $staging -Target $Branch
+    $null = New-EuiPackage -Source $ExtractedFolder -Staging $staging -Target $Branch -ForInstall
 
     $preparedFolders = @(Get-EuiPreparedFolders $staging)
     $preparedNames = @($preparedFolders | ForEach-Object { $_.Name })
@@ -278,7 +247,7 @@ function Install-EUI {
     } finally {
         $ownedDirectories = @()
         if ($stagingOwned) { $ownedDirectories += $staging }
-        if ($extractOwned) { $ownedDirectories += $extractRoot }
+        if ($snapshotOwned) { $ownedDirectories += $snapshotWork }
         foreach ($temporaryDirectory in $ownedDirectories) {
             if ($temporaryDirectory -and (Test-Path -LiteralPath $temporaryDirectory)) {
                 try {
@@ -287,10 +256,7 @@ function Install-EUI {
                 } catch { Write-Warning "New distribution cleanup failed: '$temporaryDirectory'. $_" }
             }
         }
-        if ($zipOwned -and (Test-Path -LiteralPath $zipPath)) {
-            try { $null = Assert-EuiPath $zipPath; Remove-Item -LiteralPath $zipPath -Force -ErrorAction Stop }
-            catch { Write-Warning "Downloaded ZIP cleanup failed: '$zipPath'. $_" }
-        }
+
     }
 
     Write-Host ("=== $Name finished in {0:N1}s ===" -f $swTotalName.Elapsed.TotalSeconds) -ForegroundColor Cyan

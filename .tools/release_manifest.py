@@ -37,8 +37,10 @@ def git(root, *args):
     return result.stdout.decode('utf-8').strip()
 
 
-def check_source(root, target):
+def check_source(root, target, *, for_release=False):
     policy, classification = tocs.load_policy()
+    if for_release:
+        tocs.require_confirmed_interface(policy, target)
     errors, changes = tocs.plan(root, policy, classification, target)
     if errors or changes:
         raise ValueError('\n'.join(errors + ['TOC drift: ' + p.relative_to(root).as_posix() for p, _, _ in changes]))
@@ -69,7 +71,7 @@ def tag_target(root, name, remote=False):
     tip = git(root, 'rev-parse', '--verify', branch + '^{commit}')
     git(root, 'merge-base', '--is-ancestor', commit, tip)
     clean_checkout(root)
-    check_source(root, target)
+    check_source(root, target, for_release=True)
     return target
 
 
@@ -79,7 +81,7 @@ def prepare_tag(root, target, name, create=False):
     if git(root, 'symbolic-ref', '--short', 'HEAD') != target:
         raise ValueError('Create the release tag on the declared destination branch')
     clean_checkout(root)
-    check_source(root, target)
+    check_source(root, target, for_release=True)
     commit = git(root, 'rev-parse', 'HEAD')
     if git(root, 'tag', '--list', name):
         raise ValueError('Tag already exists; never replace a release tag')
@@ -196,7 +198,7 @@ def main():
             print(target)
         else:
             target = args.target or git(root, 'symbolic-ref', '--short', 'HEAD')
-            check_source(root, target)
+            check_source(root, target, for_release=True)
             print(target)
     except (ValueError, OSError, KeyError, TypeError, AttributeError, RuntimeError, zipfile.BadZipFile) as exc:
         print('ERROR ' + str(exc), file=sys.stderr)
