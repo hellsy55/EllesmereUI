@@ -2407,14 +2407,16 @@ EllesmereUI.DD_STYLE = {
 
 -- Section header  (e.g. "APPEARANCE", "KEY BINDING TEXT"). tooltip (optional):
 -- shown while the title is hovered.
-function WidgetFactory:SectionHeader(parent, text, yOffset, tooltip)
+function WidgetFactory:SectionHeader(parent, text, yOffset, tooltip, accentTitle)
     local splitParent = parent._splitParent
     local fullW = (splitParent or parent):GetWidth() - CONTENT_PAD * 2
     local frame = CreateFrame("Frame", nil, parent)
     PP.Size(frame, parent:GetWidth() - CONTENT_PAD * 2, 40)
     PP.Point(frame, "TOPLEFT", parent, "TOPLEFT", CONTENT_PAD, yOffset)
 
-    local label = MakeFont(frame, 12, nil, TEXT_SECTION.r, TEXT_SECTION.g, TEXT_SECTION.b, TEXT_SECTION.a)
+    local color = accentTitle and EllesmereUI.PANEL_ACCENT or TEXT_SECTION
+    local label = MakeFont(frame, accentTitle and 18 or 12, nil, color.r, color.g, color.b,
+        accentTitle and 1 or TEXT_SECTION.a)
     PP.Point(label, "BOTTOMLEFT", frame, "BOTTOMLEFT", 0, 8)
     label:SetText(EllesmereUI.L(text))
     frame._label = label

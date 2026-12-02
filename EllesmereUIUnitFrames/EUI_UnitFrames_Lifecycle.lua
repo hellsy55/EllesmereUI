@@ -347,6 +347,17 @@ do
         end
     end
 
+    local function BossPortraitModel(frame)
+        local backdrop = frame.Portrait and frame.Portrait.backdrop
+        return backdrop and backdrop._3d
+    end
+
+    local function ResetBossAlpha(frame)
+        frame:SetAlpha(1)
+        local model = BossPortraitModel(frame)
+        if model then ns.UF_SetModelAlpha(model, 1) end
+    end
+
     local function TickBoss(f, unit)
         if not db then return end
         local s = db.profile.boss
@@ -355,7 +366,7 @@ do
         local cbg = f.Castbar and f.Castbar:GetParent()
 
         if not UnitExists(unit) then
-            f:SetAlpha(1)
+            ResetBossAlpha(f)
             -- Castbar is reparented off "f" (see CreateCastBar) so it no
             -- longer hides/dims with it automatically via alpha; when there
             -- is nothing to range-check, reset both to full same as the
@@ -372,11 +383,13 @@ do
 
         -- Whole-frame Out of Range Alpha (unchanged behavior).
         if oor >= 1 then
-            f:SetAlpha(1)
+            ResetBossAlpha(f)
         elseif inRange ~= nil then
             f:SetAlphaFromBoolean(inRange, 1, oor)
+            local model = BossPortraitModel(f)
+            if model then ns.UF_SetModelAlphaSecret(model, inRange, 1, oor) end
         else
-            f:SetAlpha(1)
+            ResetBossAlpha(f)
         end
 
         -- Castbar's parent is reparented off "f" specifically so the fade
@@ -466,7 +479,7 @@ do
 
     local function InstallHooks()
         for i = 1, 5 do
-            HookFrame(frames["boss" .. i], function(self) self:SetAlpha(1) end)
+            HookFrame(frames["boss" .. i], ResetBossAlpha)
         end
         for _, unitKey in ipairs(PIPELINE_UNITS) do
             HookFrame(frames[unitKey], function()

@@ -1,7 +1,7 @@
 # TOC compatibility maintenance
 
 `.tools/toc_policy.json` is the only classification and Interface configuration.
-It currently maps `new-features` to `120105`, `12.1.7-PTR-features` to `120107`,
+It currently maps `new-features` to `120107`, `12.1.7-PTR-features` to `120107`,
 and Camelot to `16001`. Update these explicit values when a patch is approved;
 the tool never guesses future versions. New branches require explicit entries.
 

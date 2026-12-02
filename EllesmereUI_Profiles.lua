@@ -2255,6 +2255,8 @@ do
         "timerBarsCornerRadius", "timerBarsCornerMask",
         "popupMenuButtonBackgroundColor", "popupMenuButtonTextColorMode",
         "popupMenuButtonTextColor",
+        -- Rounded Buttons (unset = on): the window skins' and Blizzard popups' buttons
+        "roundedButtons",
         "accentReskinElements",
         -- The popup, menu, button and Timer Bars borders' Gradients (and End modes)
         "popupMenuBorderGradientEnabled", "popupMenuBorderGradientDir", "popupMenuBorderGradientColor",
@@ -2297,7 +2299,7 @@ do
         "reskinMerchant", "reskinAuctionHouse", "reskinMacros",
         "reskinSettings", "reskinAddonList", "reskinCraftOrders",
         "reskinTrainer", "reskinStable", "reskinKeyring", "reskinShardTransfer", "reskinGossip", "reskinQuest", "reskinInspectRecipe",
-        "gossipQuestTextScale",
+        "gossipQuestTextScale", "questBlizzardStyling",
         "reskinDelves", "reskinSocialUI",
         "reskinQueueStatus", "reskinDelvePicker", "reskinPlayerChoice",
         "reskinTrade", "reskinFlagCarriers", "reskinItemText",
@@ -2958,6 +2960,12 @@ function EllesmereUI.ImportFullAccountData(payload)
     EllesmereUIDB.setupWizardPending = nil
     EllesmereUI._firstInstallPending = nil
     if EllesmereUI._SetupWizard then EllesmereUI._SetupWizard.Settle() end
+    -- Bags: the string's assignments come with its per-character switches; the
+    -- recipient's per-character items belong to the categories they replace
+    if data.bagItemAssignments ~= nil then
+        if data.bagCategoriesPerCharacter == nil then EllesmereUIDB.bagCategoriesPerCharacter = nil end
+        EllesmereUI.ClearCharField("bagItemAssign")
+    end
     -- Match extras ride with their links: a string that carries links but no
     -- extras installs none, never the recipient's leftovers on its links.
     if data.unlockWidthMatch ~= nil and data.unlockWidthMatchExtra == nil then

@@ -523,7 +523,8 @@ function ns.ApplyPetCVars(kind)
     -- client's own, as they were before this option existed.
     if kind ~= "friendly" and db.showEnemyPets ~= nil then
         appliedEnemyPets = db.showEnemyPets == true
-        EllesmereUI.SetCVar("nameplateShowEnemyPets", appliedEnemyPets and 1 or 0, "EllesmereUINameplates")
+        local raidOverride = ns.NP_AutoRaidPetOverride and ns.NP_AutoRaidPetOverride()
+        EllesmereUI.SetCVar("nameplateShowEnemyPets", appliedEnemyPets and not raidOverride and 1 or 0, "EllesmereUINameplates")
     end
 end
 

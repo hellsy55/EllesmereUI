@@ -684,6 +684,27 @@ local function BuildGeneralPage(pageName, parent, yOffset)
         TypeScaleCfg("Non-Elite Enemy Scale (Percent)", "nonEliteEnemyScale",
             "Applies to non-elite enemies in dungeons only."));  y = y - h
 
+    local function HidePetsCfg(kind, label, key, cvar)
+        return { type = "toggle", text = label,
+            tooltip = "Hide these pet nameplates in and out of combat.",
+            getValue = function()
+                local show = DBVal(key)
+                if show == nil then show = C_CVar.GetCVarBool(cvar) end
+                return show ~= true
+            end,
+            setValue = function(hide)
+                DB()[key] = not hide
+                if ns.ApplyPetCVars then ns.ApplyPetCVars(kind) end
+                if kind == "friendly" then
+                    if ns.UpdateFriendlyNameplateSystem then ns.UpdateFriendlyNameplateSystem() end
+                    if ns.NPO_FriendlyPreviewUpdate then ns.NPO_FriendlyPreviewUpdate() end
+                end
+            end }
+    end
+    _, h = W:DualRow(parent, y,
+        HidePetsCfg("friendly", "Hide Friendly Pet Nameplates", "showFriendlyPets", "nameplateShowFriendlyPets"),
+        HidePetsCfg("enemy", "Hide Enemy Pet Nameplates", "showEnemyPets", "nameplateShowEnemyPets"));  y = y - h
+
     -- Row 7: Show Enemy Pet Nameplates | the class option, if any. Hide Copies
     -- of Blood Plague (Blood Death Knight only) and Show Sunder Armor (WoW Forever
     -- warriors only) are not built at all for anyone else -- each only affects
@@ -711,16 +732,10 @@ local function BuildGeneralPage(pageName, parent, yOffset)
                   end }
         end
     end
-    local petsCfg =
-        { type="toggle", text="Show Enemy Pet Nameplates",
-          getValue=function() return DBVal("showEnemyPets") == true end,
-          setValue=function(v)
-            DB().showEnemyPets = v
-            if ns.ApplyPetCVars then ns.ApplyPetCVars("enemy") end
-          end }
-    -- (also found by the section name it is known under)
-    SearchWords(petsCfg.text, SECTION_MISC, "OTHER NAMEPLATES")
-    _, h = W:DualRow(parent, y, petsCfg, classCfg or EllesmereUI.BlankRowCfg());  y = y - h
+    SearchWords("Hide Enemy Pet Nameplates", SECTION_MISC, "Show Enemy Pet Nameplates", "OTHER NAMEPLATES")
+    if classCfg then
+        _, h = W:DualRow(parent, y, classCfg, EllesmereUI.BlankRowCfg());  y = y - h
+    end
 
     -----------------------------------------------------------------------
     -- AUTO-ENABLE: every toggle is opt-in; the cog owns its environment rules.

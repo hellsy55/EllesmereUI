@@ -2,8 +2,8 @@ if EUI_CLIENT_BLOCKED then return end -- pre-12.1 client failsafe (EllesmereUI_C
 -------------------------------------------------------------------------------
 --  EUI_Colors_Options.lua -- Appearance > Colors. It registers nothing: the
 --  Appearance module (EUI_Appearance_Options.lua) dispatches its builder.
---  The accent row (UI Accent Color | EUI Options Theme), then one row per
---  palette (Class, Power, Class Resource Colors): its swatches, each named
+--  The accent and theme controls, then one row per palette (Class, Power,
+--  Class Resource Colors): its swatches, each named
 --  on hover (a color changed from its default offers Reset to Default above
 --  its color picker), and its cog with the palette's Apply to All Profiles
 --  and Pull Colors From. On WoW Forever only its classes, powers and class
@@ -349,6 +349,8 @@ function _G._EUI_BuildColorsPage(pageName, parent, yOffset)
     -------------------------------------------------------------------
     _, h = W:SectionHeader(parent, "ACCENT", y);  y = y - h
     h = BuildAccentThemeRow(parent, y);  y = y - h
+
+    _, h = W:SectionHeader(parent, "OPTIONS PANEL ACCENT", y);  y = y - h
     -- Independent options-panel accent (account-wide). OFF retains the
     -- existing panel colors, which follow the active UI accent.
     _, h = W:DualRow(parent, y,
@@ -377,7 +379,6 @@ function _G._EUI_BuildColorsPage(pageName, parent, yOffset)
               EllesmereUI.SetOptionsPanelAccentColor(r, g, b)
           end }
     ); y = y - h
-
     _, h = W:Spacer(parent, y, 20);  y = y - h
 
     -------------------------------------------------------------------

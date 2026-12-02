@@ -218,9 +218,9 @@ end
 -------------------------------------------------------------------------------
 -- BEGIN GENERATED DONORS
 EllesmereUI._LEGENDS = {
-    season      = "fall",
+    season      = "winter",
     seasonYear  = "2026",
-    topSeasonal = { "Khardi", "Drekonus", "Ani" },
+    topSeasonal = {},
     donors = {
         "Thias", "StickyMittens", "Xeno", "Delasteve",
         "Toxik", "Lily", "Pelleas", "Kulia",
@@ -340,6 +340,61 @@ end
 --  deep-links via NavigateToElementSettings(module, page, section, preSelect, highlight).
 -------------------------------------------------------------------------------
 EllesmereUI._WHATSNEW_PATCHES = {
+    {
+        -- A mini patch: no hero cards and no thank-you line.
+        version = "10.0.4",
+        releaseDate = "01/12/2026",
+        features = {
+            {
+                -- The Blizzard Quest Styling row of the Quest card on the Window Skins page (both clients).
+                module = "Blizzard Skins+",
+                title  = "Blizzard Quest Styling",
+                desc   = "The quest window's look from before 10.0 is back as an option on the Quest card. Off by default",
+                nav    = { module = "EllesmereUIBlizzardSkin", page = "Blizzard Window Skins" },
+            },
+            {
+                -- The Rounded Buttons row of BLIZZARD POPUPS & MENUS on the Tooltips, Menus & Popups page (both clients).
+                module = "Blizzard Skins+",
+                title  = "Rounded Buttons",
+                desc   = "Turn off the rounded corners of the buttons in skinned windows and Blizzard popups",
+                nav    = { module = "EllesmereUIBlizzardSkin", page = "Tooltips, Menus & Popups", section = "BLIZZARD POPUPS & MENUS", highlight = "Rounded Buttons" },
+            },
+            {
+                -- The Frigid Power Glow and Frigid Power Audio rows of the Ice Barrier icon's menu (WoW Forever Mages).
+                module  = "Cooldown Manager",
+                forever = true,
+                title   = "Frigid Power Glow",
+                desc    = "Mages: the Ice Barrier icon can glow while Frigid Power is down, always, in dungeons and raids or in combat, with a sound as it runs out. Set it in the icon's menu, off by default",
+                nav     = EllesmereUI.IS_FOREVER and { module = "EllesmereUICooldownManager", page = "CDM Bars" } or nil,
+            },
+            {
+                -- No setting: the roll buttons' tooltips on the Loot Roll Frame (both clients).
+                module = "Quality of Life",
+                title  = "Rolls on the Roll Buttons",
+                desc   = "The Need, Greed and Transmog tooltips on the Loot Roll Frame show each player's roll beside their name",
+                nav    = { module = "EllesmereUIQoL", page = "Loot", section = "ROLL RESULTS" },
+            },
+        },
+        fixes = {
+            { module = "Bags", text = "Opening the bags with Relaxed Animations on no longer stutters." },
+            { module = "Blizzard Skins+", text = "Items you cannot use are tinted red again in the merchant window, with their quality border, as before 10.0." },
+            { module = "Blizzard Skins+", text = "The quest and gossip windows' buttons are the standard skinned window buttons again, a little larger and in your font." },
+            { module = "Blizzard Skins+", text = "Popup buttons now take the Element & Text Color every time a popup shows." },
+            { module = "Blizzard Skins+", text = "Fixed quest windows from objects on the ground sometimes showing dark, overlapping text." },
+            { module = "Blizzard Skins+", text = "Button borders in skinned windows and popups no longer look slightly blurry at some UI scales." },
+            { module = "Blizzard Skins+", text = "The popup preview on the Tooltips & Menus page no longer draws its borders slightly blurry." },
+            { module = "Blizzard Skins+", forever = true, text = "Fixed a Lua error from the quest window skin with the Gamepad interface style." },
+            { module = "Blizzard Skins+", forever = true, text = "Fixed a Lua error when opening the character window in combat." },
+            { module = "Blizzard Skins+", forever = true, text = "The Collections window's tabs stay in their side strip, and the accent underline shows on the open tab." },
+            { module = "Chat", text = "Tabs of chat windows you create now sit level with the General and Combat Log tabs." },
+            { module = "Quality of Life", text = "Loot Roll Frame: holding Shift over an item's icon now compares it with your equipped gear." },
+            { module = "Quality of Life", forever = true, text = "Loot Roll Frame: two items rolling at once no longer show each other's picks." },
+            { module = "Quest Tracker", forever = true, text = "Collapsing and expanding zones and quests no longer stutters with Relaxed Animations." },
+            { module = "Raid & Party Frames", text = "Square buff indicators now follow Corner Radius, and buff, debuff and dispel colors stay inside a rounded frame's corners." },
+            { module = "Raid & Party Frames", text = "The threat border now follows a rounded frame's corners." },
+            { module = "Raid & Party Frames", text = "A debuffed pet's frame now shows its health instead of a full bar in the debuff's color." },
+        },
+    },
     {
         -- A milestone release: its banner (patch.milestone, EUI_WhatsNew_Options.lua) holds the four
         -- heroes as the usual hero cards; the site lists them as usual. A hero's `tile` line is no
@@ -540,7 +595,7 @@ EllesmereUI._WHATSNEW_PATCHES = {
                 -- The Keyboard Shortcuts row of SEARCH on the Global Settings General page (both clients; PR #3751).
                 module = "General",
                 title  = "Undo in the Options",
-                desc   = "An Undo button in the options window steps back through your last changes, and Escape closes the open menu or popup before the window; optional Ctrl+Z and Ctrl+F shortcuts",
+                desc   = "An Undo button in the options window steps back through your last changes, and Escape closes the open menu or popup before the window; optional Ctrl+Z, Ctrl+Y and Ctrl+F shortcuts",
                 nav    = { module = "_EUIGlobal", page = "General", section = "SEARCH", highlight = "Keyboard Shortcuts" },
             },
             {
@@ -563,14 +618,14 @@ EllesmereUI._WHATSNEW_PATCHES = {
                 module = "Nameplates",
                 title  = "Interrupt on CD Color Toggle",
                 desc   = "A toggle in the Cast Color cog turns off the cast bar tint shown while your interrupt is on cooldown",
-                nav    = { module = "EllesmereUINameplates", page = "Display", section = "CAST COLORS AND EFFECTS" },
+                nav    = { module = "EllesmereUINameplates", page = "Display", section = "CAST COLORS AND EFFECTS", highlight = "Cast Color" },
             },
             {
                 -- The toggle sits in the first row's cog of FRIENDLY PLAYERS on the Friendly Plates page (both clients).
                 module = "Nameplates",
                 title  = "Markers In Front of Nameplates",
                 desc   = "Friendly players' raid markers can draw above every nameplate",
-                nav    = { module = "EllesmereUINameplates", page = "Friendly Plates", section = "FRIENDLY PLAYERS" },
+                nav    = { module = "EllesmereUINameplates", page = "Friendly Plates", section = "FRIENDLY PLAYERS", highlight = "Friendly Nameplate Style" },
             },
             {
                 -- The Icon Style and Icon Side rows in the Quest Objective Text part of a Core Positions slot's cog (both clients).
@@ -710,7 +765,7 @@ EllesmereUI._WHATSNEW_PATCHES = {
                 module = "Unit Frames",
                 title  = "Health Missing Text",
                 desc   = "Health texts and the Bottom Text Bar can show how much health is missing, also as [hp:missing] in Custom text",
-                nav    = { module = "EllesmereUIUnitFrames", page = "Main Frames" },
+                nav    = { module = "EllesmereUIUnitFrames", page = "Main Frames", section = "HEALTH BAR", highlight = "Left Text" },
             },
             {
                 -- Smooth Power Bars sits in the Power Bar Fill cog on Power Bar Height, POWER BAR on the Main Frames page; the Mini Frames pages have it too (both clients).
@@ -1447,7 +1502,7 @@ EllesmereUI._WHATSNEW_PATCHES = {
                 module = "Cooldown Manager",
                 title  = "Bar Glows: Default Glow Type",
                 desc   = "Pick the glow type every new Bar Glow starts with; glows you already made keep their own",
-                nav    = { module = "EllesmereUICooldownManager", page = "Bar Glows" },
+                nav    = { module = "EllesmereUICooldownManager", page = "Bar Glows", highlight = "Default Glow Type" },
             },
             {
                 -- The CDM Bars page: Swing Timer is a row of the per-icon menu of the on-next-swing attacks
@@ -3087,20 +3142,28 @@ initFrame:SetScript("OnEvent", function(self)
               values={ ["_placeholder"]="..." }, order={ "_placeholder" },
               getValue=function() return "_placeholder" end,
               setValue=function() end },
-            EllesmereUI.BlankRowCfg());  y = y - h
+            { type="slider", text="Redo History Duration (Seconds)", noUndo=true,
+              min=1, max=30, step=1,
+              tooltip="How long the redo history stays visible after undoing a change or reopening the history.",
+              getValue=function() return EllesmereUIDB and EllesmereUIDB.redoHistorySeconds or 3 end,
+              setValue=function(v)
+                  if EllesmereUIDB then EllesmereUIDB.redoHistorySeconds = v end
+              end });  y = y - h
         if not EllesmereUI._prebuilding then
             local rgn = shortcutRow._leftRegion
             if rgn._control then rgn._control:Hide() end
             local SHORTCUTS = {
                 { key = "search", label = "Ctrl F (Search)" },
                 { key = "undo",   label = "Ctrl Z (Undo)" },
+                { key = "redo",   label = "Ctrl Y (Redo)" },
+                { key = "batch",  label = "Shift+Click (Apply All)" },
             }
             local cbDD, cbDDRefresh = EllesmereUI.BuildVisOptsCBDropdown(
                 rgn, 210, rgn:GetFrameLevel() + 2, SHORTCUTS,
                 function(k) return EllesmereUI.OptionsShortcutOn(k) end,
                 function(k, v) EllesmereUI.SetOptionsShortcut(k, v and true or false) end,
                 nil, nil, nil, nil, nil, { undo = false })
-            cbDD._ttText = "While the options window is open (not while typing in a box). A checked shortcut then does not reach the game."
+            cbDD._ttText = "While the options window is open (not while typing in a box). Checked key shortcuts do not reach the game. Shift+click applies all available steps from the Undo or Redo button."
             PP.Point(cbDD, "RIGHT", rgn, "RIGHT", -20, 0)
             rgn._control = cbDD
             rgn._lastInline = nil
@@ -3363,6 +3426,9 @@ initFrame:SetScript("OnEvent", function(self)
                 EllesmereUIDB.optionsShortcuts = nil
                 EllesmereUIDB.optionsShortcutSearch = nil
                 EllesmereUIDB.optionsShortcutUndo = nil
+                EllesmereUIDB.optionsShortcutRedo = nil
+                EllesmereUIDB.optionsShortcutBatch = nil
+                EllesmereUIDB.redoHistorySeconds = nil
             end
             EllesmereUI._ApplyOptionsShortcuts()
             -- Backups section to defaults (off); the backup list stays

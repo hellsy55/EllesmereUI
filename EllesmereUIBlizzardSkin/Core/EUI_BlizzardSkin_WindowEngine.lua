@@ -399,9 +399,9 @@ end
 
 -------------------------------------------------------------------------------
 --  Rounded controls (owner 2026-11-30): the engine's buttons (WSkin.Button)
---  always round, their fill and hover alone (owner: "they should just always
---  have rounded corners"), under their Pixels border, whose own art turns the
---  corner (ButtonBorder below). While the Window Skins Corner Radius is above
+--  round, their fill and hover alone, under their Pixels border, whose own
+--  art turns the corner (ButtonBorder below), unless Rounded Buttons is off
+--  (owner 2026-12-01: an option to turn it off; ButtonsRound). While the Window Skins Corner Radius is above
 --  0, its checkboxes (WSkin.Checkbox) and page arrows (WSkin.PageButton)
 --  round too. All at a radius of their own (CONTROL_RADIUS) whatever the
 --  windows' radius, through EllesmereUI.RoundCorners on the control; a
@@ -417,12 +417,20 @@ end
 local CONTROL_RADIUS, CHECK_FILL_RADIUS = 4, 2
 local _controls = setmetatable({}, { __mode = "k" })   -- control -> true
 local controlsRound                                      -- nil until first read
+local buttonsRound                                       -- nil until first read
 local _ctlTex = {}
 local _ctlOpts = { roots = {}, textures = _ctlTex }
 
 local function ControlsRound()
     local v = EllesmereUIDB and tonumber(EllesmereUIDB.blizzWinCornerRadius)
     return v ~= nil and v > 0
+end
+
+-- Rounded Buttons (Tooltips & Menus > BLIZZARD POPUPS & MENUS; owner
+-- 2026-12-01): the buttons round unless it is off (roundedButtons = false),
+-- whatever the windows' radius. The popups' buttons read the same key.
+local function ButtonsRound()
+    return not (EllesmereUIDB and EllesmereUIDB.roundedButtons == false)
 end
 
 -- A checkbox fill inset from its box: one mask of its own over the fill and
@@ -446,9 +454,11 @@ end
 
 local function RoundControl(ctl, d)
     if controlsRound == nil then controlsRound = ControlsRound() end
-    -- A button: always, and no ring (its border is the Pixels art).
+    if buttonsRound == nil then buttonsRound = ButtonsRound() end
+    -- A button: by Rounded Buttons, and no ring (its border is the Pixels art).
     local button = d.btnBorder ~= nil
-    local on = button or controlsRound
+    local on
+    if button then on = buttonsRound else on = controlsRound end
     if not (on or d.ctlRounded) or ctl:IsForbidden() then return end
     local box = d.ctlBox or ctl
     local inset = d.ctlFillInset
@@ -488,10 +498,7 @@ function WSkin.ControlBox(ctl, box, fillInset)
     d.ctlBox = box
     if d.ctlCheck then d.ctlFillInset = (fillInset and fillInset > 0) and fillInset or nil end
     local border = d.btnBorder
-    if border then
-        border:ClearAllPoints()
-        border:SetAllPoints(box or ctl)
-    end
+    if border then WSkin.PixelSnap(border, box or ctl) end
     RoundControl(ctl, d)
 end
 
@@ -502,6 +509,130 @@ local function HandControlRing(host, d, border, style)
     if d.ctlRing == border and d.ctlRingStyle == style then return end
     d.ctlRing, d.ctlRingStyle = border, style
     RoundControl(host, d)
+end
+
+-------------------------------------------------------------------------------
+--  Whole-pixel button borders (owner 2026-12-01: the popup and window buttons'
+--  borders drew soft, a pixel larger on two sides). Blizzard places and sizes
+--  its buttons in UI units, which fall between physical pixels at most UI
+--  scales, so a border frame spanning its button drew its 1 px line across
+--  two pixels. WSkin.PixelSnap(frame, host) anchors a frame of ours to its
+--  host with each edge moved to the nearest physical pixel (half a pixel at
+--  most), and does it again a frame after the frame shows or changes size (a
+--  window's show, Blizzard's layout of a popup) or the pixel grid moves. Only
+--  our frame is anchored: the host is read, never moved. A host moved while
+--  shown, without a size change (a window dragged), is snapped at its next
+--  show.
+-------------------------------------------------------------------------------
+local QueueSnap
+do
+    local _snapHost = setmetatable({}, { __mode = "k" })   -- frame of ours -> host
+    local _snapLast = setmetatable({}, { __mode = "k" })   -- frame -> { l, b, r, t } offsets written
+    local _snapDue = {}
+    local _snapDriver
+
+    local function NearestPx(v) return math.floor(v + 0.5) end
+
+    local function SnapNow(frame, host)
+        if frame:IsForbidden() or host:IsForbidden() then return end
+        if InCombatLockdown() and frame:IsProtected() then return end
+        local perfect = EUI.PP and EUI.PP.perfect
+        local ok, l, b, w, h = pcall(host.GetRect, host)
+        local hs, fs = host:GetEffectiveScale(), frame:GetEffectiveScale()
+        local last = _snapLast[frame]
+        if not (ok and l and b and w and h and perfect and perfect > 0 and hs and fs)
+           or issecretvalue(l) or issecretvalue(b) or issecretvalue(w) or issecretvalue(h)
+           or issecretvalue(hs) or issecretvalue(fs) or hs <= 0 or fs <= 0 then
+            -- Unreadable: span the host as before.
+            if last then
+                _snapLast[frame] = nil
+                frame:ClearAllPoints()
+                frame:SetAllPoints(host)
+            end
+            return
+        end
+        local k, u = hs / perfect, hs / fs   -- pixels per host unit; one host unit in frame units
+        local r, t = l + w, b + h
+        local dl = (NearestPx(l * k) / k - l) * u
+        local db = (NearestPx(b * k) / k - b) * u
+        local dr = (NearestPx(r * k) / k - r) * u
+        local dt = (NearestPx(t * k) / k - t) * u
+        if last and last[1] == dl and last[2] == db and last[3] == dr and last[4] == dt then return end
+        if not last then last = {}; _snapLast[frame] = last end
+        last[1], last[2], last[3], last[4] = dl, db, dr, dt
+        frame:ClearAllPoints()
+        frame:SetPoint("BOTTOMLEFT", host, "BOTTOMLEFT", dl, db)
+        frame:SetPoint("TOPRIGHT", host, "TOPRIGHT", dr, dt)
+    end
+
+    local function SnapDue()
+        _snapDriver:Hide()
+        for frame in pairs(_snapDue) do
+            _snapDue[frame] = nil
+            local host = _snapHost[frame]
+            if host and frame:IsVisible() then SnapNow(frame, host) end
+        end
+    end
+
+    QueueSnap = function(frame)
+        if not _snapHost[frame] then return end
+        _snapDue[frame] = true
+        if not _snapDriver then
+            _snapDriver = CreateFrame("Frame")
+            _snapDriver:Hide()
+            _snapDriver:SetScript("OnUpdate", SnapDue)
+        end
+        _snapDriver:Show()
+    end
+
+    function WSkin.PixelSnap(frame, host)
+        if not (frame and host) then return end
+        local was = _snapHost[frame]
+        if was ~= host then
+            if was == nil then
+                frame:HookScript("OnShow", QueueSnap)
+                frame:HookScript("OnSizeChanged", QueueSnap)
+            end
+            _snapHost[frame], _snapLast[frame] = host, nil
+            frame:ClearAllPoints()
+            frame:SetAllPoints(host)
+        end
+        QueueSnap(frame)
+    end
+end
+
+-- Tabs whose bottoms fall between physical pixels (WoW Forever's stacked
+-- Collections side tabs, PR #3760): each tab's accent underline (WSkin.Tab's)
+-- one physical pixel tall, its bottom lifted under a pixel onto the grid, where
+-- an unsnapped 1 px line between two pixels blends away. The caller runs it
+-- where it places or switches its tabs; only a changed height or lift is
+-- written, and a tab whose position cannot be read is left as it is.
+local _ulSnapped = setmetatable({}, { __mode = "k" })   -- underline -> { height, lift }
+function WSkin.SnapTabUnderlines(tabs)
+    local perfect = EUI.PP and EUI.PP.perfect
+    if not (perfect and perfect > 0) then return end
+    for _, t in ipairs(tabs) do
+        local d = FFD[t]
+        local u = d and d.underline
+        if u and not t:IsForbidden() then
+            local es, bottom = t:GetEffectiveScale(), t:GetBottom()
+            if es and bottom and not issecretvalue(es) and not issecretvalue(bottom) and es > 0.1 and es < 10 then
+                local px = perfect / es
+                local phys = bottom / px
+                local lift = (math.ceil(phys - 0.001) - phys) * px
+                if lift < 0 then lift = 0 end
+                local last = _ulSnapped[u]
+                if not (last and last[1] == px and last[2] == lift) then
+                    if not last then last = {}; _ulSnapped[u] = last end
+                    last[1], last[2] = px, lift
+                    u:SetHeight(px)
+                    u:ClearAllPoints()
+                    u:SetPoint("BOTTOMLEFT", t, "BOTTOMLEFT", 0, lift)
+                    u:SetPoint("BOTTOMRIGHT", t, "BOTTOMRIGHT", 0, lift)
+                end
+            end
+        end
+    end
 end
 
 -------------------------------------------------------------------------------
@@ -521,17 +652,26 @@ end
 local BUTTON_BORDER = { style = "pixels", step = 1, key = "thin", gray = 0.57, alpha = 0.25, level = 2 }
 local _btnBorderColor = setmetatable({}, { __mode = "k" })   -- border frame -> { r, g, b, a } of a pack
 
+-- Rounded Buttons off: the Pixels art with square corners (its own art turns
+-- the corner, so a square fill under it changed nothing to see). The apply
+-- shows the frame, so a border a pack hid stays hidden.
 local function PaintButtonBorder(border)
     local B, c = BUTTON_BORDER, _btnBorderColor[border]
     local r, g, b, a = B.gray, B.gray, B.gray, B.alpha
     if c then r, g, b, a = c[1], c[2], c[3], c[4] end
-    EUI.ApplyBorderStyle(border, B.step, r, g, b, a, B.style, nil, nil, nil, nil, "blizzardSkin", B.key)
+    if buttonsRound == nil then buttonsRound = ButtonsRound() end
+    local style = buttonsRound and B.style or EUI.SquareBorderStyle(B.style)
+    local hidden = not border:IsShown()
+    EUI.ApplyBorderStyle(border, B.step, r, g, b, a, style, nil, nil, nil, nil, "blizzardSkin", B.key)
+    if hidden then border:Hide() end
+    -- a pixel grid change (this runs again then) moves every pixel edge
+    QueueSnap(border)
 end
 
 local function ButtonBorder(btn, d)
     if d.btnBorder then return end
     local border = CreateFrame("Frame", nil, btn)
-    border:SetAllPoints(btn)
+    WSkin.PixelSnap(border, btn)
     border:SetFrameLevel(btn:GetFrameLevel() + BUTTON_BORDER.level)
     d.btnBorder = border
     -- a later WSkin.AddBorder on the button draws no second edge
@@ -570,6 +710,23 @@ function WSkin.ButtonBorderShown(btn, shown)
     local border = WSkin.ButtonBorder(btn)
     if border then border:SetShown(shown and true or false) end
 end
+
+-- Rounded Buttons changed: every button made so far rounds again or goes
+-- square at once, its fill and hover and its border's corners (nothing when
+-- the answer did not change).
+function WSkin.RefreshButtonRounding()
+    local on = ButtonsRound()
+    if on == buttonsRound then return end
+    buttonsRound = on
+    for ctl in pairs(_controls) do
+        local d = FFD[ctl]
+        if d and d.btnBorder then
+            RoundControl(ctl, d)
+            PaintButtonBorder(d.btnBorder)
+        end
+    end
+end
+EUI._RefreshButtonRounding = WSkin.RefreshButtonRounding
 
 local function ApplyShellStyle(winKey)
     local entry = _shells[winKey]
@@ -1045,14 +1202,248 @@ function WSkin.White(fs, r, g, b)
     if fs and fs.SetTextColor then fs:SetTextColor(r or 1, g or 1, b or 1) end
 end
 
-function WSkin.CenteredWindowHeader(frame, topBar, title)
+local STRATA_ORDER = {
+    BACKGROUND = 1, LOW = 2, MEDIUM = 3, HIGH = 4, DIALOG = 5,
+    FULLSCREEN = 6, FULLSCREEN_DIALOG = 7, TOOLTIP = 8,
+}
+
+local function TopLayer(strata, level, owner)
+    local layer = owner:GetFrameStrata()
+    if (STRATA_ORDER[layer] or 0) > (STRATA_ORDER[strata] or 0) then strata = layer end
+    return strata, math.max(level, owner:GetFrameLevel())
+end
+
+local function BorderLayer(border)
+    local strata, level = border:GetFrameStrata(), border:GetFrameLevel()
+    local strips = EUI.PP.GetBorders(border)
+    if strips and strips:IsShown() then strata, level = TopLayer(strata, level, strips) end
+    local backdrop = EUI._bdBorderData[border]
+    if backdrop and backdrop:IsShown() then strata, level = TopLayer(strata, level, backdrop) end
+    return strata, level
+end
+WSkin.WindowBorderLayer = BorderLayer
+
+local function PaintHorizontalCompanion(line, style, thickness, pixel)
+    local pixels = EUI._pixelArtBorders[style]
+    local wrap = pixels and "CLAMPTOBLACKADDITIVE" or nil
+    line:SetTexture(EUI.GetBorderCompanion(style, "sepH"), wrap, wrap, pixels and "NEAREST" or nil)
+    local phase = 0
+    if pixels then
+        -- Seat the bright texel on a pixel center rather than its shaded neighbor.
+        local height = math.max(1, math.floor(thickness / pixel + 0.5))
+        local stroke = 26.5 / 32
+        phase = (math.floor(stroke * height) + 0.5) / height - stroke
+        line:SetSnapToPixelGrid(true)
+        line:SetTexelSnappingBias(0)
+    end
+    line:SetTexCoord(0, 1, 1 + phase, phase)
+end
+
+WSkin.PaintHorizontalBorderDivider = PaintHorizontalCompanion
+
+local accentBorderHooked
+function WSkin.BuildWindowDividers(frame, topBar, right, backgrounds, positionTabs)
+    if not topBar then return end
+    if not accentBorderHooked then
+        accentBorderHooked = true
+        EUI.RegAccent({ type = "callback", fn = function()
+            if EllesmereUIDB and EllesmereUIDB.blizzWinBorderColorMode == "accent" then
+                WSkin.RefreshBorders()
+            end
+        end })
+    end
+    local PP = EUI.PP
+    local header = CreateFrame("Frame", nil, frame)
+    header:SetAllPoints(frame)
+    local horizontal = header:CreateTexture(nil, "OVERLAY")
+    local seam = right and CreateFrame("Frame", nil, right)
+    local vertical = seam and seam:CreateTexture(nil, "OVERLAY")
+
+    local border, style, size, key, color, px, dock
+    local dockSeam, dockLine
+    local function Paint()
+        if not border then return end
+        if InCombatLockdown() then
+            ns.CombatQueue.Defer(header, Paint)
+            return
+        end
+        local es = frame:GetEffectiveScale()
+        local db = EllesmereUIDB
+        local pixelArt = EUI._pixelArtBorders[style]
+        local geometryStyle = pixelArt and "pixels" or style
+        local filter = pixelArt and "NEAREST" or nil
+        local borderStrata, borderLevel = BorderLayer(border)
+        if positionTabs then positionTabs(style, size, key, px, dock, borderStrata, borderLevel) end
+        local strata, level = borderStrata, borderLevel
+        if backgrounds then
+            for _, bg in pairs(backgrounds) do
+                strata, level = TopLayer(strata, level, bg:GetParent())
+            end
+        end
+        if dock then strata, level = TopLayer(strata, level, dock) end
+        if not style then
+            header:SetFrameStrata(borderStrata)
+            -- Leave one level for the vertical seam below the atlas shadow.
+            header:SetFrameLevel(borderLevel - (seam and 2 or 1))
+        else
+            header:SetFrameStrata(strata)
+            header:SetFrameLevel(level + (dock and 4 or 2))
+        end
+        if size == 0 then
+            horizontal:Hide()
+            if vertical then vertical:Hide() end
+            if dockSeam then dockSeam:Hide() end
+            return
+        end
+
+        local thick = EUI.BorderCompanionThickness(geometryStyle, size, px, es)
+        local art = thick and thick > 0
+        local solid = style == "solid" and PP.GetBorders(border)
+        local pixel = (PP.perfect or 1) / (es and es > 0 and es or 1)
+        local left, rightInset, top, bottom, dockBottom = 0, 0, 0, 0, 0
+        local lead, join
+        if art then
+            local edge, ox, oy, sx, sy = EUI.BorderPlacement(size, geometryStyle,
+                db.blizzWinBorderOffsetX, db.blizzWinBorderOffsetY,
+                db.blizzWinBorderShiftX, db.blizzWinBorderShiftY, "blizzardSkin", key, px, nil, es)
+            -- Inner edge of the opaque stroke in the 28 sampled texels.
+            local ink = edge * 16 / 28
+            -- Round towards the border at the left and bottom joins so the
+            -- antialiased inner texel meets the separator on the pixel grid.
+            left = math.floor((ink - ox + sx) / pixel) * pixel
+            rightInset = PP.SnapForES(ink - ox - sx, es)
+            top = math.ceil((ink - oy - sy) / pixel) * pixel
+            bottom = math.floor((ink - oy + sy) / pixel) * pixel
+            dockBottom = math.ceil((ink - oy + sy) / pixel) * pixel
+            lead = PP.SnapForES(thick * 6 / 32, es)
+            join = PP.SnapForES(thick * 4 / 32, es)
+            PaintHorizontalCompanion(horizontal, style, thick, pixel)
+        else
+            thick = pixel * (style == "solid" and (px or size) or 1)
+            if not style then left, rightInset, top, bottom, dockBottom = pixel, pixel, pixel, pixel, pixel end
+            lead, join = PP.SnapForES(thick / 2, es), 0
+            horizontal:SetColorTexture(1, 1, 1, 1)
+            horizontal:SetTexCoord(0, 1, 0, 1)
+        end
+        horizontal:SetSnapToPixelGrid(not solid)
+        horizontal:ClearAllPoints()
+        if solid then
+            horizontal:SetPoint("LEFT", solid._left, "RIGHT", -pixel, 0)
+            if dock then
+                horizontal:SetPoint("RIGHT", topBar, "RIGHT")
+            else
+                horizontal:SetPoint("RIGHT", solid._right, "LEFT", pixel, 0)
+            end
+            horizontal:SetPoint("BOTTOM", topBar, "BOTTOM", 0, -lead)
+        else
+            horizontal:SetPoint("BOTTOMLEFT", topBar, "BOTTOMLEFT", left - pixel, -lead)
+            horizontal:SetPoint("BOTTOMRIGHT", topBar, "BOTTOMRIGHT", dock and 0 or pixel - rightInset, -lead)
+        end
+        horizontal:SetHeight(thick)
+        horizontal:Show()
+
+        local r, g, b = 0.25, 0.25, 0.25
+        if color then r, g, b = color.r, color.g, color.b end
+        horizontal:SetVertexColor(r, g, b, 1)
+        if not seam then return end
+        seam:SetFrameStrata(header:GetFrameStrata())
+        seam:SetFrameLevel(header:GetFrameLevel() + 1)
+        vertical:SetSnapToPixelGrid(not solid)
+        if pixelArt then vertical:SetTexelSnappingBias(0) end
+        seam:ClearAllPoints()
+        seam:SetPoint("TOP", horizontal, "BOTTOM", 0, join)
+        seam:SetPoint("LEFT", right, "LEFT", 0, 0)
+        if solid then
+            seam:SetPoint("BOTTOM", solid._bottom, "TOP", 0, -pixel)
+        else
+            seam:SetPoint("BOTTOM", frame, "BOTTOM", 0, bottom - pixel)
+        end
+        seam:SetWidth(thick)
+        if art then
+            EUI.PlaceBorderDividerV(vertical, seam, true, true, style, size, px, es, filter)
+        else
+            vertical:SetColorTexture(1, 1, 1, 1)
+            vertical:SetTexCoord(0, 1, 0, 1)
+            vertical:ClearAllPoints()
+            vertical:SetPoint("TOP", seam, "TOPLEFT", 0, 0)
+            vertical:SetPoint("BOTTOM", seam, "BOTTOMLEFT", 0, 0)
+            vertical:SetWidth(thick)
+            vertical:Show()
+        end
+        vertical:SetVertexColor(r, g, b, 1)
+        if dock then
+            if not dockSeam then
+                dockSeam = CreateFrame("Frame", nil, frame)
+                dockLine = dockSeam:CreateTexture(nil, "OVERLAY")
+            end
+            dockSeam:SetFrameStrata(style and strata or borderStrata)
+            dockSeam:SetFrameLevel(style and level + 3 or borderLevel - 1)
+            dockSeam:SetWidth(thick)
+            dockSeam:ClearAllPoints()
+            local offset = 0
+            if pixelArt then
+                -- The mirrored companion's inner stroke begins six texels from its lead.
+                local stroke = PP.SnapForES(thick * 6 / 32, es)
+                local overhang = PP.SnapForES(thick * 2 / EUI.GetBorderCompanion(style, "sepSize"), es)
+                offset = stroke - overhang
+            end
+            dockSeam:SetPoint("LEFT", frame, "RIGHT", offset, 0)
+            if solid then
+                dockSeam:SetPoint("TOP", solid._top, "BOTTOM")
+                dockSeam:SetPoint("BOTTOM", solid._bottom, "TOP")
+            else
+                local extension = pixelArt and 2 * pixel or 0
+                dockSeam:SetPoint("TOP", frame, "TOP", 0, -top + extension)
+                dockSeam:SetPoint("BOTTOM", frame, "BOTTOM", 0, dockBottom - extension)
+            end
+            dockLine:SetSnapToPixelGrid(not solid)
+            if pixelArt then dockLine:SetTexelSnappingBias(0) end
+            if art then
+                EUI.PlaceBorderDividerV(dockLine, dockSeam, true, true, style, size, px, es, filter)
+            else
+                dockLine:ClearAllPoints()
+                dockLine:SetAllPoints(dockSeam)
+                dockLine:SetColorTexture(1, 1, 1, 1)
+                dockLine:SetTexCoord(0, 1, 0, 1)
+                dockLine:Show()
+            end
+            dockLine:SetVertexColor(r, g, b, 1)
+        end
+        if dockSeam then dockSeam:SetShown(dock ~= nil) end
+    end
+    EUI.RegisterPxReapply(header, Paint)
+    return function(outer, texture, step, thickness, tint, exact, attachment)
+        border, style, size, key, color, px, dock = outer, texture, step, thickness, tint, exact, attachment
+        Paint()
+    end, header
+end
+
+function WSkin.CenteredWindowHeader(frame, topBar, title, opts)
     title:ClearAllPoints()
-    title:SetPoint("CENTER", topBar, "CENTER")
+    local inset = opts and opts.titleInset
+    if inset then
+        title:SetPoint("LEFT", topBar, "LEFT", inset, 0)
+        title:SetPoint("RIGHT", topBar, "RIGHT", -inset, 0)
+    else
+        title:SetPoint("CENTER", topBar, "CENTER")
+    end
     title:SetJustifyH("CENTER")
-    if ns.ForeverBuildDividers then
-        local paint, divider = ns.ForeverBuildDividers(frame, topBar, nil, nil, nil, true)
+    if EUI.IS_FOREVER or (opts and opts.styledDivider) then
+        local paint, divider = WSkin.BuildWindowDividers(frame, topBar)
         WSkin.SetWindowBorderDetails(frame, nil, paint, true)
         return divider
+    end
+    if opts and opts.fallbackDivider then
+        local line = SolidTex(GetFFD(frame).atlasBorderFrame, "OVERLAY", 1, 1, 1, 1)
+        line:SetPoint("LEFT", topBar, "BOTTOMLEFT")
+        line:SetPoint("RIGHT", topBar, "BOTTOMRIGHT")
+        WSkin.SetWindowBorderDetails(frame, nil, function(_, _, size, _, color, px)
+            line:SetShown(size ~= 0)
+            line:SetHeight((px or 1) * EUI.PP.perfect / frame:GetEffectiveScale())
+            if color then line:SetVertexColor(color.r, color.g, color.b)
+            else line:SetVertexColor(0.25, 0.25, 0.25) end
+        end, true)
+        return line
     end
 end
 

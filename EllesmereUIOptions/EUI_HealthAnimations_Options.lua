@@ -3,7 +3,7 @@ if EUI_CLIENT_BLOCKED then return end -- pre-12.1 client failsafe (EllesmereUI_C
 --  EUI_HealthAnimations_Options.lua -- Appearance > Motion > Health Animations.
 --  The look of the damage and heal animations (EllesmereUI_HealthAnimations.lua):
 --  one look for nameplates and one for raid and party frames, picked in the
---  page header above a preview bar, plus the places each animation shows on.
+--  section's preview, plus the places each animation shows on.
 --  Every value lives in the active profile's healthAnimations table; this page
 --  only writes it through EllesmereUI.HealthAnimations.
 -------------------------------------------------------------------------------
@@ -217,7 +217,8 @@ local PV_GAP = 1      -- seconds between the steps of a replay
 local PV_TOP_PAD = 16 -- above the segmented control
 local PV_SEG_GAP = 14 -- under the segmented control
 local PV_BOTTOM_PAD = 14
-local PV_ROOM_MAX = 120 -- most room above or below the bar; more is clipped
+-- Preview room above and below either sample bar.
+local PV_ABOVE, PV_BELOW_PAD = 28, 42
 
 -- Made once, on the first header build (a plain frame: the options pool does
 -- not take it, so the page keeps one preview and puts it in each new header).
@@ -274,10 +275,7 @@ local function PvRoom()
     elseif s == "crumble" then
         below = fall * 1.4 * px + 24
     end
-    local function Round(v)
-        return math.min(PV_ROOM_MAX, math.ceil(v / 10) * 10)
-    end
-    return Round(above), Round(below)
+    return math.min(PV_ABOVE, above), math.min(PV_BELOW_PAD, below)
 end
 
 -- Places the bar in the header and returns the header height.
@@ -350,7 +348,7 @@ end
 -------------------------------------------------------------------------------
 --  Header: the look switch, the preview bar and Replay
 -------------------------------------------------------------------------------
-local function HeaderBuilder(hdr)
+local function BuildPreview(hdr)
     local PP = EllesmereUI.PanelPP
     if not pv then PvBuild() end
 
@@ -381,32 +379,25 @@ local function HeaderBuilder(hdr)
     local f = pv.frame
     f:SetParent(hdr)
     f:ClearAllPoints()
-    f:SetAllPoints(hdr)
+    pv.top = 0
+    local top = PV_TOP_PAD + segH + PV_SEG_GAP
+    f:SetPoint("TOPLEFT", hdr, "TOPLEFT", 0, -top)
+    f:SetPoint("BOTTOMRIGHT", hdr, "BOTTOMRIGHT", 0, 0)
+    f:SetClipsChildren(true)
     f:SetFrameLevel(hdr:GetFrameLevel() + 2)
     f:Show()
-    pv.top = PV_TOP_PAD + segH + PV_SEG_GAP
     pv.style = nil
-    local height = PvLayout()
-    pv.height = height
-
+    PvLayout()
     syncHeader = function()
-        if not (pv and pv.frame:GetParent()) then return end
-        local h = PvLayout()
-        if h ~= pv.height then
-            pv.height = h
-            EllesmereUI:UpdateContentHeaderHeight(h)
-        end
+        if pv.frame:GetParent() == hdr and hdr:IsVisible() then PvLayout() end
     end
     C_Timer.After(0.1, PvReplay)
-    return height
-end
 
-function _G._EUI_HealthAnimationsHeaderBuilder()
-    return HeaderBuilder
+    return top + PV_ABOVE + PV_BAR[selectedSet][2] + PV_BELOW_PAD + PV_BOTTOM_PAD
 end
 
 -- A cached page came back: the preview plays again.
-function _G._EUI_HealthAnimationsRefreshHeader()
+function _G._EUI_HealthAnimationsRefreshPreview()
     if not pv then return end
     if syncHeader then syncHeader() end
     C_Timer.After(0.1, PvReplay)
@@ -428,7 +419,7 @@ end
 
 -- Opens this page on the look that place uses.
 local function EditLook(place)
-    EllesmereUI:NavigateToElementSettings(EllesmereUI.APPEARANCE_KEY, "Motion", "HEALTH ANIMATIONS", function()
+    EllesmereUI:NavigateToElementSettings(EllesmereUI.APPEARANCE_KEY, "Motion", "Health Animations", function()
         selectedSet = HTr.SetOf(place)
     end)
 end
@@ -511,8 +502,18 @@ function _G._EUI_BuildHealthAnimationsSection(parent, y)
     local row
     local plates = selectedSet == "plates"
 
-    if not EllesmereUI._prebuilding then EllesmereUI:SetContentHeader(HeaderBuilder) end
-    _, h = W:SectionHeader(parent, "HEALTH ANIMATIONS", y);  y = y - h
+    _, h = W:SectionHeader(parent, "Health Animations", y, nil, true);  y = y - h
+
+    if not EllesmereUI._prebuilding then
+        local preview = CreateFrame("Frame", nil, parent)
+        preview._searchIgnore = true
+        preview:SetPoint("TOPLEFT", parent, "TOPLEFT", EllesmereUI.CONTENT_PAD, y)
+        preview:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -EllesmereUI.CONTENT_PAD, y)
+        local height = BuildPreview(preview)
+        preview:SetHeight(height)
+        EllesmereUI._Pool.Attach(preview, pv.frame)
+        y = y - height
+    end
 
     ---------------------------------------------------------------------------
     --  SHOW ANIMATIONS ON: both animations, every place
@@ -647,7 +648,7 @@ function _G._EUI_BuildHealthAnimationsSection(parent, y)
     _, h = W:DualRow(parent, y,
         { type = "button", text = "Reset " .. SET_LABELS[selectedSet] .. " Look", width = 240,
           onClick = ConfirmReset },
-        BLANK());  y = y - h
+        nil, true);  y = y - h
 
     return y
 end

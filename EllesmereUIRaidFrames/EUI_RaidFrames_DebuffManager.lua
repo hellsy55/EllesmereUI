@@ -1,4 +1,4 @@
-﻿if EUI_CLIENT_BLOCKED then return end -- pre-12.1 client failsafe (EllesmereUI_ClientGate.lua)
+if EUI_CLIENT_BLOCKED then return end -- pre-12.1 client failsafe (EllesmereUI_ClientGate.lua)
 -- EUI_RaidFrames_DebuffManager.lua
 -- 12.1 Debuff Manager runtime: base-grid record union plus user-added tiles.
 --
@@ -2307,6 +2307,9 @@ local function FxCreateVisuals(button, dd, kind, hostBtn, health, owner)
         dd.dmFxHcFrame = f
         dd.dmFxHc = tex
         ns.RF_RegisterBarTint(health, tex, f, owner)
+        -- The frame's Corner Radius cuts the tint as it cuts the bar: it joins
+        -- the unit button's rounded body.
+        EllesmereUI.RoundedAttach(hostBtn, tex)
     elseif kind == "square" then
         local f = CreateFrame("Frame", nil, button)
         f:SetPoint("CENTER", health, "CENTER")

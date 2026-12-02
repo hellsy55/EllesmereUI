@@ -1,6 +1,6 @@
 if EUI_CLIENT_BLOCKED then return end -- pre-12.1 client failsafe (EllesmereUI_ClientGate.lua)
 -------------------------------------------------------------------------------
---  EUI_HealthTicks_Options.lua -- Appearance > Bars > Health Ticks. The places
+--  EUI_HealthTicks_Options.lua -- Appearance > Motion > Health Ticks. The places
 --  that draw ticks and the shared look (EllesmereUI_HealthTicks.lua): marks,
 --  steps, tick edge and tick bar style, with presets and a live preview bar in
 --  the page header. The preview's health and bar color are session state, never
@@ -782,10 +782,10 @@ local function HeaderBuilder(hdr)
     return math.abs(y)
 end
 
--- Adds the Health Ticks controls and preview to Appearance > Bars.
+-- Adds the Health Ticks controls and preview to Appearance > Motion.
 function _G._EUI_BuildHealthTicksSection(parent, y)
     local W = EllesmereUI.Widgets
-    local _, h = W:SectionHeader(parent, "HEALTH TICKS", y)
+    local _, h = W:SectionHeader(parent, "Health Ticks", y, nil, true)
     y = y - h
 
     if not EllesmereUI._prebuilding then
@@ -846,7 +846,7 @@ function EllesmereUI.HealthTicksPlaceCfg(place)
     function cfg.attach(region)
         if not region then return end
         EllesmereUI.BuildInlineButton(region, "Edit Look", function()
-            EllesmereUI:NavigateToElementSettings(EllesmereUI.APPEARANCE_KEY, "Bars", "HEALTH TICKS")
+            EllesmereUI:NavigateToElementSettings(EllesmereUI.APPEARANCE_KEY, "Motion", "Health Ticks")
         end, { width = 84, tip = "Open the Health Ticks page" })
     end
     return cfg

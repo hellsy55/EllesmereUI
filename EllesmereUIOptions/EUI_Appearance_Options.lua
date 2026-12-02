@@ -511,9 +511,6 @@ local function BuildMotionPage(pageName, parent, yOffset)
 
     local W = EllesmereUI.Widgets
     parent._showRowDivider = true
-    if _G._EUI_BuildHealthAnimationsSection then
-        y = _G._EUI_BuildHealthAnimationsSection(parent, y)
-    end
     local _, h = W:SectionHeader(parent, "RELAXED ANIMATIONS", y)
     y = y - h
 
@@ -569,8 +566,14 @@ local function BuildMotionPage(pageName, parent, yOffset)
         order = { "slower", "normal", "faster" },
         getValue = function() return EllesmereUI.Motion.Speed() end,
         setValue = function(v) EllesmereUI.Motion.SetSpeed(v) end,
-    }, EllesmereUI.BlankRowCfg())
+    }, nil, true)
     y = y - h
+    if _G._EUI_BuildHealthTicksSection then
+        y = _G._EUI_BuildHealthTicksSection(parent, y)
+    end
+    if _G._EUI_BuildHealthAnimationsSection then
+        y = _G._EUI_BuildHealthAnimationsSection(parent, y)
+    end
 
     -- Framework contract: return the positive total content height.
     return math.abs(y)
@@ -633,9 +636,6 @@ initFrame:SetScript("OnEvent", function(self)
         -- page whose header was dropped rebuild with it.
         getHeaderBuilder = function(pageName)
             if pageName == PAGE_THEME then return _G._EUI_AppearanceThemeHeader end
-            if pageName == PAGE_MOTION and _G._EUI_HealthAnimationsHeaderBuilder then
-                return _G._EUI_HealthAnimationsHeaderBuilder()
-            end
             local tab = PREVIEW_TABS[pageName]
             if tab then return EllesmereUI._Looks.HeaderBuilder(tab) end
         end,
@@ -660,8 +660,8 @@ initFrame:SetScript("OnEvent", function(self)
             EllesmereUI._Themes.Invalidate()
         end,
         onPageCacheRestore = function(pageName)
-            if pageName == PAGE_MOTION and _G._EUI_HealthAnimationsRefreshHeader then
-                _G._EUI_HealthAnimationsRefreshHeader()
+            if pageName == PAGE_MOTION and _G._EUI_HealthAnimationsRefreshPreview then
+                _G._EUI_HealthAnimationsRefreshPreview()
             end
             EllesmereUI._Looks.PageShown(pageName)
             EllesmereUI._Themes.Invalidate()

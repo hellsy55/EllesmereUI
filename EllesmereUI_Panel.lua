@@ -3516,7 +3516,7 @@ local function LayoutTabOverflow()
     local searchVisible = (tabBar._searchFrame and tabBar._searchFrame:IsShown())
         or (tabBar._patchNotesSearchFrame and tabBar._patchNotesSearchFrame:IsShown())
     local specVisible = tabBar._specOvBtn and tabBar._specOvBtn:IsShown()
-    local reserved = searchVisible and (228 + (specVisible and 36 or 0)) or 12
+    local reserved = searchVisible and (288 + (specVisible and 36 or 0)) or 72
     local space = math.max(100, tabBar:GetWidth() - reserved)
     -- The only reason to enable arrows/wheel scrolling is actual tab overflow.
     local overflow = #buttons > 0 and contentWidth > space + TAB_SCROLL_EPSILON
@@ -4250,7 +4250,7 @@ function EllesmereUI:NavigateToElementSettings(moduleName, pageName, sectionName
         local cached = _pageCache[cacheKey]
         if not cached or not cached.wrapper then return end
 
-        local sections = CollectAllChildren(cached.wrapper)
+        local sections, orphans = CollectAllChildren(cached.wrapper)
         -- Split-column pages keep their section headers inside the two columns,
         -- not directly under the page wrapper. Collect them only for this jump;
         -- changing CollectAllChildren itself would also change inline search.
@@ -4258,7 +4258,8 @@ function EllesmereUI:NavigateToElementSettings(moduleName, pageName, sectionName
             if child._leftCol and child._rightCol
                and not (EUI_NS.PoolIsIdle and EUI_NS.PoolIsIdle(child)) then
                 for _, col in ipairs({ child._leftCol, child._rightCol }) do
-                    local colSections = CollectAllChildren(col)
+                    local colSections, colOrphans = CollectAllChildren(col)
+                    for _, row in ipairs(colOrphans) do orphans[#orphans + 1] = row end
                     for _, sec in ipairs(colSections) do
                         sections[#sections + 1] = sec
                     end
@@ -4266,52 +4267,47 @@ function EllesmereUI:NavigateToElementSettings(moduleName, pageName, sectionName
             end
         end
 
-        -- Prefer a matching section AND control. A few older notes may name
-        -- a section that has since changed; when the control name is unique on
-        -- the page, navigate to that row rather than silently doing nothing.
-        local function FindRow(sec)
+        -- First look for an exact row, including controls above the first header.
+        local function FindRow(rows, exactOnly)
             if not highlightText then return nil end
-            for pass = 1, 2 do
-                for _, row in ipairs(sec.members) do
-                    local slot = ResolveHighlightSlot(row, highlightText, pass == 1)
+            local match, matchSlot
+            local localized = EllesmereUI.L(highlightText)
+            for _, row in ipairs(rows) do
+                if row:IsShown() then
+                    local slot = ResolveHighlightSlot(row, highlightText, exactOnly)
                     local label, loc = row._labelText, row._labelTextLoc
-                    if (pass == 1 and (slot or label == highlightText or loc == highlightText))
-                       or (pass == 2 and ((label and label:find(highlightText, 1, true))
-                           or (loc and loc:find(highlightText, 1, true)))) then
-                        return row, slot or ResolveHighlightSlot(row, highlightText) or row
+                    if slot or label == highlightText or (loc and localized and loc == localized)
+                        or (not exactOnly and ((label and label:find(highlightText, 1, true))
+                            or (loc and localized and loc:find(localized, 1, true)))) then
+                        if match then return nil, nil, true end
+                        match, matchSlot = row, slot or row
                     end
                 end
             end
+            return match, matchSlot
         end
 
         local chosen, target, hlTarget
         for _, sec in ipairs(sections) do
-            if sec.header._sectionName == sectionName
-               or sec.header._sectionNameLoc == sectionName then
+            if sectionName and (sec.header._sectionName == sectionName or sec.header._sectionNameLoc == sectionName) then
                 if not chosen then chosen = sec end
-                local row, slot = FindRow(sec)
-                if row then
-                    chosen, target, hlTarget = sec, row, slot
-                    break
-                end
+                target, hlTarget = FindRow(sec.members, true)
+                if target then break end
             end
         end
         if not target and highlightText then
-            local fallback, fallbackRow, fallbackSlot, matches
-            matches = 0
+            local candidates = {}
+            for _, row in ipairs(orphans) do candidates[#candidates + 1] = row end
             for _, sec in ipairs(sections) do
-                local row, slot = FindRow(sec)
-                if row then
-                    matches = matches + 1
-                    fallback, fallbackRow, fallbackSlot = sec, row, slot
-                    if matches > 1 then break end
-                end
+                for _, row in ipairs(sec.members) do candidates[#candidates + 1] = row end
             end
-            if matches == 1 then
-                chosen, target, hlTarget = fallback, fallbackRow, fallbackSlot
+            local ambiguous
+            target, hlTarget, ambiguous = FindRow(candidates, true)
+            if not target and not ambiguous then
+                target, hlTarget = FindRow(chosen and chosen.members or candidates, false)
             end
         end
-        if chosen then
+        if target or chosen then
             target = target or chosen.header
             hlTarget = hlTarget or target
             -- GetTop includes the enclosing split frame's offset. A row's
@@ -5717,7 +5713,6 @@ function EllesmereUI:SelectPage(pageName, smoothTab)
     end
 
     activePage = pageName
-    _lastPagePerModule[activeModule] = pageName
     UpdateTabHighlight(pageName, smoothTab)
     -- A module with a line per tab (config.pageDescriptions[page]: an English
     -- key, or a function returning the text already translated) shows the open
@@ -6032,8 +6027,8 @@ EUI_NS.MOVED_PAGES = {
         Fonts    = { EllesmereUI.APPEARANCE_KEY, "Text" },
         Numbers  = { EllesmereUI.APPEARANCE_KEY, "Text" },
         Colors   = { EllesmereUI.APPEARANCE_KEY, "Colors" },
-        ["Health Ticks"] = { EllesmereUI.APPEARANCE_KEY, "Bars", defaultSection = "HEALTH TICKS" },
-        ["Health Animations"] = { EllesmereUI.APPEARANCE_KEY, "Motion", defaultSection = "HEALTH ANIMATIONS" },
+        ["Health Ticks"] = { EllesmereUI.APPEARANCE_KEY, "Motion", defaultSection = "Health Ticks" },
+        ["Health Animations"] = { EllesmereUI.APPEARANCE_KEY, "Motion", defaultSection = "Health Animations" },
         Textures = { EllesmereUI.APPEARANCE_KEY, "Bars", sections = { Chat = "Windows", Minimap = "Windows" } },
     },
 }
@@ -6463,9 +6458,8 @@ function EllesmereUI:IsShown() return mainFrame and mainFrame:IsShown() end
 function EllesmereUI:GetMainFrame() return mainFrame end
 function EllesmereUI:GetActivePage() return activePage end
 
--- Opens a module on one of its pages: the page becomes the module's remembered
--- one first, so SelectModule builds only that page (as a link tab does). A page
--- the module does not list opens the module as SelectModule would.
+-- Open a listed page directly, including within the already active module.
+-- An unlisted page falls back to the module's default selection.
 function EllesmereUI:_SelectModulePage(folder, page)
     folder, page = EllesmereUI._ResolveMovedPage(folder, page)
     local config = modules[folder]
@@ -6476,8 +6470,7 @@ function EllesmereUI:_SelectModulePage(folder, page)
             if p == page then listed = true; break end
         end
     end
-    if listed then _lastPagePerModule[folder] = page end
-    self:SelectModule(folder)
+    self:SelectModule(folder, listed and page or nil)
     if listed and activeModule == folder and activePage ~= page then self:SelectPage(page) end
 end
 
