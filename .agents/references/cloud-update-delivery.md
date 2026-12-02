@@ -1,5 +1,7 @@
 # Cloud update delivery
 
+While a PTR target is listed in `pending_interface_targets` in `.tools/toc_policy.json`, withhold its installer and commit ZIPs. Use disposable staging only for validation.
+
 Load this reference for a normal EUI update in confirmed Codex Cloud. Read it
 and [incremental ZIP delivery](incremental-zip-delivery.md) before the first
 modification of any installable target to capture its initial state. For normal
@@ -27,7 +29,7 @@ and addon version when safely determinable. Preserve this state as the immutable
 delivery base. Auxiliary or mirror states may be recorded as needed by the
 workflow, but never replace the installable base.
 
-For EUI, Retail is `new-features`; PTR is `12.1.7-PTR-features`. Compare each
+For EUI, Retail is `new-features`; PTR is `12.2-PTR-features`. Compare each
 selected branch's initial state with its final state. In Both mode, capture both
 bases before any modification and validate each branch independently. Never mix
 Retail and PTR in one ZIP.

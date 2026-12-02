@@ -1,5 +1,7 @@
 # Local incremental EUI ZIP delivery
 
+While a PTR target is listed in `pending_interface_targets` in `.tools/toc_policy.json`, withhold its installer and commit ZIPs. Use disposable staging only for validation.
+
 ## Select purpose and freeze the batch
 
 For EUI changes intended for in-game testing and manual commit, deliver separate
@@ -21,7 +23,7 @@ Compare the original base with the complete final state, discarding intermediate
 operations that were reverted. Both-mode packages use independent bases, Git
 objects and validation. Name them `EllesmereUI_<description>_installer.zip` and
 `EllesmereUI_<description>_commit.zip` for Retail (`new-features`), inserting
-`_PTR` immediately before the purpose for `12.1.7-PTR-features`. Use `/` as the archive path separator. Deliver the current round's
+`_PTR` immediately before the purpose for `12.2-PTR-features`. Use `/` as the archive path separator. Deliver the current round's
 artifacts and keep installer and commit ZIPs separate even with matching paths.
 
 ## Build two independent deltas

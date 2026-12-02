@@ -17,7 +17,7 @@ on:
       - '.tools/tests/test_validation_workflows.py'
       - '.github/workflows/guardrails.yml'
   push:
-    branches: [main, new-features, 12.1.7-PTR-features]
+    branches: [main, new-features, 12.2-PTR-features]
 
 permissions:
   contents: read
@@ -49,6 +49,9 @@ jobs:
           EXPECTED_HEAD: ${{ github.sha }}
           EVENT_NAME: ${{ github.event_name }}
           FORCED: ${{ github.event.forced }}
+          CREATED: ${{ github.event.created }}
+          DELETED: ${{ github.event.deleted }}
+          EVENT_REF: ${{ github.ref }}
         run: |
           set -euo pipefail
           actual_head=$(git rev-parse --verify HEAD)
@@ -58,8 +61,25 @@ jobs:
             echo '::error::Checkout differs from the event revision; validation is inconclusive.'
             exit 2
           fi
-          if [ -z "$BASE" ] || [[ "$BASE" =~ ^0+$ ]]; then
-            echo '::error::No previous/base revision (initial push); no baseline can be proved. No fallback is allowed.'
+          if [ "$EVENT_NAME" = push ] && [ "$DELETED" = true ]; then
+            echo '::error::A branch deletion has no revision to validate.'
+            exit 2
+          fi
+          if [ "$EVENT_NAME" = push ] && [ "$CREATED" = true ]; then
+            if [ "$EVENT_REF" != refs/heads/12.2-PTR-features ] ||
+               [ "$FORCED" != false ] || [ "$DELETED" != false ] ||
+               [ "$BASE" != 0000000000000000000000000000000000000000 ]; then
+              echo '::error::Unexpected branch creation event; no baseline can be proved.'
+              exit 2
+            fi
+            BASE=64721d7001928b34dcc5b846aa6b664d9b8a5535
+            if [ "$BASE" = "$actual_head" ] || ! git merge-base --is-ancestor "$BASE" "$actual_head"; then
+              echo '::error::The first PTR publication must descend from the known migration base.'
+              exit 2
+            fi
+            printf 'First PTR publication base: %s\n' "$BASE"
+          elif [[ ! "$BASE" =~ ^[0-9a-f]{40}$ || "$BASE" =~ ^0+$ ]]; then
+            echo '::error::No valid previous/base revision; no baseline can be proved.'
             exit 2
           fi
           if ! git rev-parse --verify "$BASE^{commit}"; then

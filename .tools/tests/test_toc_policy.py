@@ -20,7 +20,7 @@ import normalize_tocs as tocs
 import release_manifest as release
 
 LIVE = 'new-features'
-PTR = '12.1.7-PTR-features'
+PTR = '12.2-PTR-features'
 BODY = (b'## SavedVariables: KeepDB\n## Dependencies: EllesmereUI\n'
         b'## LoadOnDemand: 1\n## DefaultState: disabled\n'
         b'# Preserve this comment\nFirst.lua [AllowLoadGameType standard]\nSecond.lua\n')
@@ -112,12 +112,13 @@ class TreeTests(unittest.TestCase):
         self.policy, self.classes = load_policy()
         # Keep migration fixtures independent of the production patch numbers.
         self.policy['targets'].update({LIVE: '120105', PTR: '120107'})
+        self.policy.pop('pending_interface_targets', None)
         policy_temp = tempfile.TemporaryDirectory()
         self.addCleanup(policy_temp.cleanup)
-        fixture_policy = Path(policy_temp.name) / 'toc_policy.json'
-        fixture_policy.write_text(json.dumps(self.policy), encoding='utf-8')
+        self.fixture_policy = Path(policy_temp.name) / 'toc_policy.json'
+        self.fixture_policy.write_text(json.dumps(self.policy), encoding='utf-8')
         policy_patch = patch.object(tocs, 'load_policy', side_effect=lambda path=tocs.POLICY:
-                                    load_policy(fixture_policy if path == tocs.POLICY else path))
+                                    load_policy(self.fixture_policy if path == tocs.POLICY else path))
         policy_patch.start()
         self.addCleanup(policy_patch.stop)
         for name, kind in self.classes.items():
@@ -297,6 +298,24 @@ class GitTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'already exists'):
             release.prepare_tag(self.root, LIVE, 'v-test', True)
 
+    def test_pending_ptr_allows_source_check_but_blocks_release(self):
+        release.git(self.root, 'switch', '-q', PTR)
+        self.assertEqual(self.run_tool('fix', PTR), 0)
+        release.git(self.root, 'commit', '-qam', 'Fixture: normalize PTR manifests')
+        self.policy['pending_interface_targets'] = [PTR]
+        self.fixture_policy.write_text(json.dumps(self.policy), encoding='utf-8')
+        self.assertEqual(tocs.run(self.root, PTR, 'check'), 0)
+        with self.assertRaisesRegex(ValueError, 'production delivery is blocked'):
+            release.prepare_tag(self.root, PTR, 'v-pending', True)
+        self.assertEqual(release.git(self.root, 'tag', '--list'), '')
+        self.annotate(message='EUI-Target: ' + PTR)
+        with self.assertRaisesRegex(ValueError, 'production delivery is blocked'):
+            release.tag_target(self.root, 'v-test')
+
+    def test_recovery_branch_is_not_a_policy_target(self):
+        with self.assertRaisesRegex(ValueError, 'Unknown target'):
+            tocs.require_target(self.policy, '12.1.7-PTR-features')
+
     def test_valid_annotated_tag_detached_remote_ancestry(self):
         self.annotate()
         release.git(self.root, 'update-ref', 'refs/remotes/origin/' + LIVE, 'HEAD')
@@ -373,7 +392,7 @@ class WorkflowTests(unittest.TestCase):
 
     def test_workflow_contracts(self):
         ci = (ROOT / '.github/workflows/toc-policy.yml').read_text(encoding='utf-8')
-        self.assertEqual(ci.count('branches: [new-features, 12.1.7-PTR-features]'), 2)
+        self.assertEqual(ci.count('branches: [new-features, 12.2-PTR-features]'), 2)
         self.assertIn('check --github-event "$GITHUB_EVENT_PATH"', ci)
         self.assertNotIn('normalize_tocs.py fix', ci)
         workflow = (ROOT / '.github/workflows/release.yml').read_text(encoding='utf-8')

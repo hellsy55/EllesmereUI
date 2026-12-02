@@ -27,6 +27,10 @@ def load_policy(path=POLICY):
     policy = json.loads(Path(path).read_text(encoding='utf-8'), object_pairs_hook=unique)
     if policy.get('schema') != 1 or set(policy['classes']) != KINDS:
         raise ValueError('Unsupported policy schema or manifest classes')
+    pending = policy.get('pending_interface_targets', [])
+    if not isinstance(pending, list) or any(not isinstance(target, str) or target not in policy['targets']
+                                           for target in pending):
+        raise ValueError('Pending Interface targets must be configured policy targets')
     for value in [*policy['targets'].values(), policy['camelot_interface']]:
         if not isinstance(value, str) or not re.fullmatch(r'[1-9][0-9]*', value):
             raise ValueError('Interfaces must be explicit positive decimal strings')
@@ -49,6 +53,12 @@ def require_target(policy, target):
     if target not in policy['targets']:
         raise ValueError('Unknown target; explicitly configure it in toc_policy.json: ' + str(target))
     return policy['targets'][target]
+
+
+def require_confirmed_interface(policy, target):
+    require_target(policy, target)
+    if target in policy.get('pending_interface_targets', []):
+        raise ValueError(f'{target}: production delivery is blocked until the client Interface ID is confirmed')
 
 
 def ci_target(event, policy):

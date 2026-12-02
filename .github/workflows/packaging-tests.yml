@@ -2,7 +2,7 @@ name: Packaging and Installer Tests
 
 on:
   push:
-    branches: [new-features, 12.1.7-PTR-features]
+    branches: [new-features, 12.2-PTR-features]
     paths: &packaging_paths
       - '.github/workflows/packaging-tests.yml'
       - '.github/workflows/release.yml'
@@ -22,9 +22,11 @@ on:
       - '.tools/tests/test_pkgmeta_audit.py'
       - '.tools/tests/test_portable_edges.ps1'
       - '.tools/tests/test_portable_packages.ps1'
+      - '.tools/tests/test_portable_provenance.py'
+      - '.tools/tests/test_snapshot_provenance.ps1'
       - '.tools/tests/test_toc_policy.py'
   pull_request:
-    branches: [new-features, 12.1.7-PTR-features]
+    branches: [new-features, 12.2-PTR-features]
     paths: *packaging_paths
   workflow_dispatch:
 
@@ -80,6 +82,12 @@ jobs:
           ./.tools/tests/test_package_policy.ps1
           # Invoke-Robocopy already rejects codes >= 8 inside the suite.
           $global:LASTEXITCODE = 0
+
+      - name: Test pinned snapshots, archive handoff and pending delivery policy
+        run: |
+          ./.tools/tests/test_snapshot_provenance.ps1
+          python -B .tools/tests/test_portable_provenance.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Test semantic pkgmeta audit and native Git previews
         run: python -B .tools/tests/test_pkgmeta_audit.py

@@ -14,7 +14,7 @@ unrelated local edits and review ZIP deletions as well as replacements and new
 files. A ZIP does not carry Git ancestry; a filename is not proof of its base.
 
 After application, confirm the same branch and HEAD. For this procedure the
-destination is exactly `new-features` (Retail) or `12.1.7-PTR-features` (PTR).
+destination is exactly `new-features` (Retail) or `12.2-PTR-features` (PTR).
 Do not infer the target from TOC Interface values or normalize another client's
 files. A base mismatch, unresolved index or unavailable history is inconclusive:
 stop and review the inputs instead of guessing a reference.

@@ -2,8 +2,9 @@
   "schema": 1,
   "targets": {
     "new-features": "120107",
-    "12.1.7-PTR-features": "120107"
+    "12.2-PTR-features": "120107"
   },
+  "pending_interface_targets": ["12.2-PTR-features"],
   "camelot_interface": "16001",
   "classes": {
     "retail": {

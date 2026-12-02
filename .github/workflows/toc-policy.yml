@@ -2,7 +2,7 @@ name: TOC compatibility
 
 on:
   push:
-    branches: [new-features, 12.1.7-PTR-features]
+    branches: [new-features, 12.2-PTR-features]
     paths: &toc_paths
       - '**.[tT][oO][cC]'
       - '.tools/normalize_tocs.py'
@@ -17,7 +17,7 @@ on:
       - '.github/workflows/toc-policy.yml'
       - '.github/workflows/release.yml'
   pull_request:
-    branches: [new-features, 12.1.7-PTR-features]
+    branches: [new-features, 12.2-PTR-features]
     paths: *toc_paths
 
 permissions:

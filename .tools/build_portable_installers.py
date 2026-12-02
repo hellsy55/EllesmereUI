@@ -1,9 +1,13 @@
 """Adapt the supplied portable installers without changing their transaction records."""
 import argparse
 from pathlib import Path, PurePosixPath
+import re
 import zipfile
 
+from normalize_tocs import load_policy, require_confirmed_interface
+
 ROOT = Path(__file__).resolve().parents[1]
+PTR_TARGET = '12.2-PTR-features'
 
 
 def adapt(text, target):
@@ -13,7 +17,7 @@ def adapt(text, target):
     if message in text[start:end]:
         end = text.index(message, start)
     text = text[:start] + ("    New-Item -ItemType Directory -Path $stage -ErrorAction Stop | Out-Null\n"
-                           f"    $null = New-EuiPackage -Source $source -Staging $stage -Target '{target}'\n") + text[end:]
+                           f"    $null = New-EuiPackage -Source $source -Staging $stage -Target '{target}' -ForInstall\n") + text[end:]
     for old, new in [('Copy-Tree $Stage $staging', 'Copy-Tree $Stage $staging -Exact'),
                      ('Copy-Tree $stage $OutputPath', 'Copy-Tree $stage $OutputPath -Exact')]:
         if text.count(old) != 1:
@@ -60,9 +64,11 @@ def correct_portable(text, target):
     # This migration accepts both original adapters and our earlier generated bundle.
     approved_call = f"    $archiveRoot = Assert-EuiPortableArchive $ArchivePath '{target}'"
     if approved_call in text:
+        forwarded_archive = ("-ArchivePath '$quotedArchive'" in text
+                             or """'-ArchivePath', ('"' + $ArchivePath + '"')""" in text)
         if (text.count(approved_call) != 1 or text.count('Invoke-EuiWriteProbe $addons') != 1
                 or text.index('Invoke-EuiWriteProbe $addons') < text.index('[void](Get-PreparedFolders $stage)')
-                or '-ArchivePath \'$quotedArchive\'' not in text):
+                or not forwarded_archive):
             raise ValueError('Unexpected corrected portable boundaries')
         return text
     archive_call = '    Assert-EuiArchive $ArchivePath'
@@ -105,13 +111,69 @@ def correct_portable(text, target):
     return text
 
 
+def bind_portable_snapshot(text, target):
+    # Refuse unknown templates rather than leave a mutable or unverified path.
+    begin = text.index('    if (-not $PrepareOnly -and -not $ArchivePath) {')
+    end_marker = '    $source = Get-EuiPortableSource $extracted $archiveRoot'
+    end = text.index(end_marker, begin) + len(end_marker)
+    text = text[:begin] + (
+        "    $extracted = Join-Path $work 'extracted'\n"
+        f"    $snapshot = Expand-EuiTrustedSnapshot -Branch '{target}' -Work $work -Extracted $extracted `\n"
+        "        -ArchivePath $ArchivePath -ExpectedRevision $ExpectedRevision -ExpectedDigest $ExpectedDigest\n"
+        "    $ArchivePath = $snapshot.Archive\n"
+        "    $archiveRoot = $snapshot.Root\n"
+        "    $source = $snapshot.Source"
+    ) + text[end:]
+    parameter = '[string]$ReportPath)'
+    if text.count(parameter) != 1:
+        raise ValueError('Unexpected portable parameter declaration')
+    text = text.replace(parameter, '[string]$ReportPath, [string]$ExpectedRevision, [string]$ExpectedDigest)')
+    helper = ". (Join-Path $PSScriptRoot 'eui-package.ps1')"
+    if text.count(helper) != 1:
+        raise ValueError('Unexpected portable helper import')
+    text = text.replace(helper, helper + "\n. (Join-Path $PSScriptRoot 'eui-snapshot.ps1')")
+    record = '-SnapshotRoot $archiveRoot'
+    if text.count(record) == 1:
+        text = text.replace(record, record + ' -VerifiedRevision $snapshot.Revision -VerifiedDigest $snapshot.Digest')
+    elif 'Write-AddonSourceRecord' in text:
+        raise ValueError('Unexpected snapshot record boundary')
+    explicit = """'-ArchivePath', ('"' + $ArchivePath + '"')"""
+    quoted = "-ArchivePath '$quotedArchive'"
+    if text.count(explicit) == 1:
+        return text.replace(explicit, explicit + """,
+                '-ExpectedRevision', $snapshot.Revision, '-ExpectedDigest', $snapshot.Digest""")
+    if text.count(quoted) == 1:
+        return text.replace(quoted, quoted + ' -ExpectedRevision $($snapshot.Revision) -ExpectedDigest $($snapshot.Digest)')
+    raise ValueError('Unexpected archive elevation arguments')
+
+
+def bind_export_snapshot(text):
+    original = """    $commitSha = Resolve-AddonGitHubSnapshot -Repository $repository -Branch $branch
+    if ($commitSha) { Write-Host "Commit selected: $commitSha" -ForegroundColor Cyan }
+    Download-AddonGitHubArchive -Repository $repository -Branch $branch -CommitSha $commitSha -Destination $archive"""
+    replacement = """    if ($repository -ceq 'EllesmereUI') {
+        . (Join-Path $PSScriptRoot 'eui-package.ps1')
+        . (Join-Path $PSScriptRoot 'eui-snapshot.ps1')
+        $commitSha = Get-EuiSnapshotRevision $branch
+        $null = Get-EuiPublishedPolicy $branch $commitSha
+        Receive-EuiPinnedArchive $commitSha $archive
+    } else {
+        $commitSha = Resolve-AddonGitHubSnapshot -Repository $repository -Branch $branch
+        Download-AddonGitHubArchive -Repository $repository -Branch $branch -CommitSha $commitSha -Destination $archive
+    }"""
+    if text.count(original) != 1:
+        raise ValueError('Unexpected exporter snapshot boundaries')
+    return text.replace(original, replacement)
+
+
 def build(source, output, ptr, refresh=False):
     if output.resolve().is_relative_to(ROOT):
         raise ValueError('Portable ZIPs must be outside the checkout')
     if output.exists():
         raise ValueError('Output already exists')
     script = 'Install-EUI-PTR.ps1' if ptr else 'Install-EUI-Retail.ps1'
-    target = '12.1.7-PTR-features' if ptr else 'new-features'
+    target = PTR_TARGET if ptr else 'new-features'
+    require_confirmed_interface(load_policy()[0], target)
     with zipfile.ZipFile(source) as archive:
         roots = {n.split('/')[0] for n in archive.namelist()}
         if len(roots) != 1:
@@ -135,6 +197,9 @@ def build(source, output, ptr, refresh=False):
         for name in (script, 'Export-InstallableZIP.ps1'):
             key = prefix + name
             text = entries[key].decode('utf-8-sig').replace('\r\n', '\n')
+            text = re.sub(r'12\.\d+(?:\.\d+)?-PTR-features', PTR_TARGET, text)
+            if name == script and ptr:
+                text = re.sub(r'\(12\.\d+(?:\.\d+)? PTR\)', '(12.2 PTR)', text)
             if refresh:
                 if prefix + 'PACKAGING.txt' not in entries:
                     raise ValueError('Refresh requires a previously generated shared-helper bundle')
@@ -142,12 +207,62 @@ def build(source, output, ptr, refresh=False):
                     raise ValueError('Refresh bundle has an unexpected target/preparation adapter')
                 if name != script and 'Export hash differs: $relative' not in text:
                     raise ValueError('Refresh bundle lacks validated exporter boundaries')
+                if name == script:
+                    preparation = f"New-EuiPackage -Source $source -Staging $stage -Target '{target}'"
+                    if text.count(preparation) != 1:
+                        raise ValueError('Refresh requires exactly one preparation call')
+                    if f'{preparation} -ForInstall' not in text:
+                        text = text.replace(preparation, f'{preparation} -ForInstall', 1)
             else:
                 text = adapt(text, target) if name == script else exporter(text)
             if name == script:
-                text = correct_portable(text, target)
+                if 'Expand-EuiTrustedSnapshot -Branch ' not in text:
+                    text = bind_portable_snapshot(correct_portable(text, target), target)
+                elif (text.count(f"Expand-EuiTrustedSnapshot -Branch '{target}'") != 1
+                      or 'Download-AddonGitHubArchive' in text
+                      or '-ExpectedDigest' not in text):
+                    raise ValueError('Unexpected existing snapshot binding')
+            elif 'Receive-EuiPinnedArchive $commitSha $archive' not in text:
+                text = bind_export_snapshot(text)
+            if name == script and 'Convert-EuiPortableText $stage' not in text:
+                normalization = re.compile(
+                    r"(?m)^    foreach \([^\n]*\$stage[^\n]*\.lua[^\n]*\n"
+                    r"(?:^        [^\n]*\n)+^    }"
+                )
+                text, count = normalization.subn('    Convert-EuiPortableText $stage', text)
+                if count != 1:
+                    raise ValueError('Unexpected portable text normalization boundary')
+            if name == 'Export-InstallableZIP.ps1':
+                marker = '    New-PortableAddonZip -Source $prepared -Destination $tempZip'
+                if text.count(marker) != 1:
+                    raise ValueError('Unexpected exporter ZIP creation boundary')
+                if 'Set-EuiExportSnapshotComment $tempZip' not in text:
+                    text = text.replace(marker, marker + "\n    if ($installer) { Set-EuiExportSnapshotComment $tempZip $branch $commitSha }")
             entries[key] = b'\xef\xbb\xbf' + text.replace('\n', '\r\n').encode('utf-8')
-        for helper in ('eui-package.ps1', 'eui-install-safety.ps1'):
+        snapshot_helper = prefix + 'github-snapshot.ps1'
+        if snapshot_helper in entries:
+            helper = re.sub(rb'12\.\d+(?:\.\d+)?-PTR-features',
+                            PTR_TARGET.encode('ascii'), entries[snapshot_helper])
+            if b'$VerifiedRevision' not in helper:
+                parameter = b'[string]$AddOnsPath, [string]$SnapshotRoot)'
+                record = b'Commit = $commit'
+                if helper.count(parameter) != 1 or helper.count(record) != 1:
+                    raise ValueError('Unexpected snapshot record template')
+                helper = helper.replace(parameter, parameter[:-1] + b', [string]$VerifiedRevision, [string]$VerifiedDigest)')
+                separator = b'\r\n' if b'\r\n' in helper else b'\n'
+                helper = helper.replace(record, b'Commit = $(if ($VerifiedRevision) { $VerifiedRevision } else { $commit })'
+                                        + separator + b'            ArchiveSha256 = $VerifiedDigest')
+            entries[snapshot_helper] = helper
+        ptr_readme = prefix + 'README-PTR.txt'
+        if ptr and ptr_readme in entries:
+            readme = re.sub(rb'12\.\d+(?:\.\d+)?-PTR-features', PTR_TARGET.encode('ascii'), entries[ptr_readme])
+            entries[ptr_readme] = re.sub(rb'12\.\d+(?:\.\d+)? PTR / XPTR', b'12.2 PTR / XPTR', readme)
+        retail_readme = prefix + 'README.txt'
+        if not ptr and retail_readme in entries:
+            entries[retail_readme] = re.sub(
+                rb'12\.\d+(?:\.\d+)?-PTR-features', PTR_TARGET.encode('ascii'), entries[retail_readme]
+            )
+        for helper in ('eui-package.ps1', 'eui-install-safety.ps1', 'eui-snapshot.ps1'):
             entries[prefix + helper] = (ROOT / '.tools/install' / helper).read_bytes()
         entries[prefix + 'PACKAGING.txt'] = (
             'Packaging uses the downloaded snapshot .pkgmeta and .tools/toc_policy.json.\r\n'

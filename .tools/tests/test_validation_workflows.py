@@ -11,6 +11,8 @@ ROOT = Path(__file__).resolve().parents[2]
 BASH = 'C:/Program Files/Git/bin/bash.exe' if os.name == 'nt' else shutil.which('bash')
 GUARD = (ROOT / '.github/workflows/guardrails.yml').read_text(encoding='utf-8')
 LOCALE = (ROOT / '.github/workflows/locale-check.yml').read_text(encoding='utf-8')
+PTR_BASE = '64721d7001928b34dcc5b846aa6b664d9b8a5535'
+PTR_REF = 'refs/heads/12.2-PTR-features'
 
 
 def event_script():
@@ -21,7 +23,7 @@ def event_script():
 class Contracts(unittest.TestCase):
     def test_branch_and_security_contracts(self):
         for source in (GUARD, LOCALE):
-            self.assertIn('branches: [main, new-features, 12.1.7-PTR-features]', source)
+            self.assertIn('branches: [main, new-features, 12.2-PTR-features]', source)
             self.assertIn('permissions:\n  contents: read', source)
             self.assertIn('persist-credentials: false', source)
             self.assertNotIn('pull_request_target:', source)
@@ -68,7 +70,6 @@ class EventExecution(unittest.TestCase):
         tools.mkdir()
         for name in ('guardrails.py', 'lua_runtime.py'):
             shutil.copyfile(ROOT / '.tools' / name, tools / name)
-        (self.root / 'event.sh').write_text(event_script(), encoding='utf-8', newline='\n')
         # Use the exact frozen test interpreter on Windows as well as Linux.
         (self.root / 'python3').write_text('#!/usr/bin/env bash\nexec "' +
                                          Path(sys.executable).as_posix() + '" "$@"\n',
@@ -85,13 +86,21 @@ class EventExecution(unittest.TestCase):
         self.command('commit', '-qm', 'Validation (test): create fixture', '--allow-empty')
         return self.command('rev-parse', 'HEAD')
 
-    def run_event(self, base, head=None, forced='false', event='push'):
+    def run_event(self, base, head=None, forced='false', event='push',
+                  created='false', deleted='false', ref=PTR_REF, anchor=None):
+        script = event_script()
+        if anchor is not None:
+            self.assertEqual(script.count('BASE=' + PTR_BASE), 1)
+            script = script.replace('BASE=' + PTR_BASE, 'BASE=' + anchor)
+        (self.root / 'event.sh').write_text(script, encoding='utf-8', newline='\n')
         env = dict(os.environ, BASE=base, EXPECTED_HEAD=head or self.command('rev-parse', 'HEAD'),
-                   EVENT_NAME=event, FORCED=forced, PYTHONDONTWRITEBYTECODE='1')
+                   EVENT_NAME=event, FORCED=forced, CREATED=created, DELETED=deleted,
+                   EVENT_REF=ref, PYTHONDONTWRITEBYTECODE='1')
         return subprocess.run([BASH, '-c', 'export PATH="$PWD:$PATH"; bash event.sh'],
                               cwd=self.root, env=env, capture_output=True, text=True)
 
     def test_script_syntax(self):
+        (self.root / 'event.sh').write_text(event_script(), encoding='utf-8', newline='\n')
         result = subprocess.run([BASH, '-n', 'event.sh'], cwd=self.root, capture_output=True)
         self.assertEqual(result.returncode, 0, result.stderr)
 
@@ -137,6 +146,37 @@ class EventExecution(unittest.TestCase):
         result = self.run_event(self.base, head, event='pull_request', forced='')
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn('Expected revision: ' + head, result.stdout)
+
+    def test_first_ptr_push_requires_a_descendant_and_exact_event(self):
+        head = self.commit()
+        zero = '0' * 40
+        result = self.run_event(zero, head, created='true', anchor=self.base)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn('First PTR publication base: ' + self.base, result.stdout)
+        for before, options in [
+            (zero, {'ref': 'refs/heads/new-features'}),
+            (zero, {'forced': 'true'}),
+            (zero, {'deleted': 'true'}),
+            (zero, {'anchor': head}),
+            (zero, {'anchor': 'f' * 40}),
+            (zero, {'head': self.base}),
+            ('', {}),
+            (self.base, {}),
+        ]:
+            with self.subTest(before=before, options=options):
+                settings = dict(created='true', anchor=self.base)
+                settings.update(options)
+                result = self.run_event(before, **settings)
+                self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+                self.assertIn('::error::', result.stdout)
+
+    def test_first_ptr_push_runs_real_validator(self):
+        (self.root / 'EllesmereUI_Test.lua').write_text('invalid syntax !!!\n', encoding='ascii')
+        head = self.commit()
+        result = self.run_event('0' * 40, head, created='true', anchor=self.base)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('First PTR publication base: ' + self.base, result.stdout)
+        self.assertIn('EllesmereUI_Test.lua', result.stdout + result.stderr)
 
 
 if __name__ == '__main__':
