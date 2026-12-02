@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "targets": {
-    "new-features": "120105",
+    "new-features": "120107",
     "12.1.7-PTR-features": "120107"
   },
   "camelot_interface": "16001",

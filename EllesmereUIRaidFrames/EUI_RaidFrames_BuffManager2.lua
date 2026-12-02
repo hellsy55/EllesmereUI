@@ -1,4 +1,4 @@
-﻿if EUI_CLIENT_BLOCKED then return end -- pre-12.1 client failsafe (EllesmereUI_ClientGate.lua)
+if EUI_CLIENT_BLOCKED then return end -- pre-12.1 client failsafe (EllesmereUI_ClientGate.lua)
 -- EUI_RaidFrames_BuffManager2.lua
 -- 12.1 Buff Manager v2: the spell -> filter -> indicator model.
 -- FILTERS are named spell sets: presets ship with the addon (rename/delete

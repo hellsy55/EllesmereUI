@@ -108,7 +108,18 @@ class TreeTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
-        self.policy, self.classes = tocs.load_policy()
+        load_policy = tocs.load_policy
+        self.policy, self.classes = load_policy()
+        # Keep migration fixtures independent of the production patch numbers.
+        self.policy['targets'].update({LIVE: '120105', PTR: '120107'})
+        policy_temp = tempfile.TemporaryDirectory()
+        self.addCleanup(policy_temp.cleanup)
+        fixture_policy = Path(policy_temp.name) / 'toc_policy.json'
+        fixture_policy.write_text(json.dumps(self.policy), encoding='utf-8')
+        policy_patch = patch.object(tocs, 'load_policy', side_effect=lambda path=tocs.POLICY:
+                                    load_policy(fixture_policy if path == tocs.POLICY else path))
+        policy_patch.start()
+        self.addCleanup(policy_patch.stop)
         for name, kind in self.classes.items():
             path = self.root / name
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -192,6 +203,15 @@ class TreeTests(unittest.TestCase):
         with contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(tocs.run(self.root, LIVE, 'fix', config), 0)
             self.assertEqual(tocs.run(self.root, LIVE, 'check', config), 0)
+
+    def test_equal_target_interfaces(self):
+        config = self.root / 'policy.json'
+        self.policy['targets'].update({LIVE: '120107', PTR: '120107'})
+        config.write_text(json.dumps(self.policy), encoding='utf-8')
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(tocs.run(self.root, LIVE, 'fix', config), 0)
+            self.assertEqual(tocs.run(self.root, LIVE, 'check', config), 0)
+            self.assertEqual(tocs.run(self.root, PTR, 'check', config), 0)
 
     def test_duplicate_policy_classification_rejected(self):
         config = self.root / 'policy.json'

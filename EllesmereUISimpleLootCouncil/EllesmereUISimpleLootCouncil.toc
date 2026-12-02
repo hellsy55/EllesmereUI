@@ -1,5 +1,5 @@
 ## AllowLoadGameType: standard
-## Interface: 120105
+## Interface: 120107
 ## Title: |cff0cd29fEllesmereUI|r Simple Loot Council
 ## Category: Loot
 ## Group: EllesmereUI
