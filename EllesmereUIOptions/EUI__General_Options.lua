@@ -218,9 +218,9 @@ end
 -------------------------------------------------------------------------------
 -- BEGIN GENERATED DONORS
 EllesmereUI._LEGENDS = {
-    season      = "fall",
+    season      = "winter",
     seasonYear  = "2026",
-    topSeasonal = { "Khardi", "Drekonus", "Ani" },
+    topSeasonal = {},
     donors = {
         "Thias", "StickyMittens", "Xeno", "Delasteve",
         "Toxik", "Lily", "Pelleas", "Kulia",
@@ -340,6 +340,61 @@ end
 --  deep-links via NavigateToElementSettings(module, page, section, preSelect, highlight).
 -------------------------------------------------------------------------------
 EllesmereUI._WHATSNEW_PATCHES = {
+    {
+        -- A mini patch: no hero cards and no thank-you line.
+        version = "10.0.4",
+        releaseDate = "01/12/2026",
+        features = {
+            {
+                -- The Blizzard Quest Styling row of the Quest card on the Window Skins page (both clients).
+                module = "Blizzard Skins+",
+                title  = "Blizzard Quest Styling",
+                desc   = "The quest window's look from before 10.0 is back as an option on the Quest card. Off by default",
+                nav    = { module = "EllesmereUIBlizzardSkin", page = "Blizzard Window Skins" },
+            },
+            {
+                -- The Rounded Buttons row of BLIZZARD POPUPS & MENUS on the Tooltips, Menus & Popups page (both clients).
+                module = "Blizzard Skins+",
+                title  = "Rounded Buttons",
+                desc   = "Turn off the rounded corners of the buttons in skinned windows and Blizzard popups",
+                nav    = { module = "EllesmereUIBlizzardSkin", page = "Tooltips, Menus & Popups", section = "BLIZZARD POPUPS & MENUS", highlight = "Rounded Buttons" },
+            },
+            {
+                -- The Frigid Power Glow and Frigid Power Audio rows of the Ice Barrier icon's menu (WoW Forever Mages).
+                module  = "Cooldown Manager",
+                forever = true,
+                title   = "Frigid Power Glow",
+                desc    = "Mages: the Ice Barrier icon can glow while Frigid Power is down, always, in dungeons and raids or in combat, with a sound as it runs out. Set it in the icon's menu, off by default",
+                nav     = EllesmereUI.IS_FOREVER and { module = "EllesmereUICooldownManager", page = "CDM Bars" } or nil,
+            },
+            {
+                -- No setting: the roll buttons' tooltips on the Loot Roll Frame (both clients).
+                module = "Quality of Life",
+                title  = "Rolls on the Roll Buttons",
+                desc   = "The Need, Greed and Transmog tooltips on the Loot Roll Frame show each player's roll beside their name",
+                nav    = { module = "EllesmereUIQoL", page = "Loot", section = "ROLL RESULTS" },
+            },
+        },
+        fixes = {
+            { module = "Bags", text = "Opening the bags with Relaxed Animations on no longer stutters." },
+            { module = "Blizzard Skins+", text = "Items you cannot use are tinted red again in the merchant window, with their quality border, as before 10.0." },
+            { module = "Blizzard Skins+", text = "The quest and gossip windows' buttons are the standard skinned window buttons again, a little larger and in your font." },
+            { module = "Blizzard Skins+", text = "Popup buttons now take the Element & Text Color every time a popup shows." },
+            { module = "Blizzard Skins+", text = "Fixed quest windows from objects on the ground sometimes showing dark, overlapping text." },
+            { module = "Blizzard Skins+", text = "Button borders in skinned windows and popups no longer look slightly blurry at some UI scales." },
+            { module = "Blizzard Skins+", text = "The popup preview on the Tooltips & Menus page no longer draws its borders slightly blurry." },
+            { module = "Blizzard Skins+", forever = true, text = "Fixed a Lua error from the quest window skin with the Gamepad interface style." },
+            { module = "Blizzard Skins+", forever = true, text = "Fixed a Lua error when opening the character window in combat." },
+            { module = "Blizzard Skins+", forever = true, text = "The Collections window's tabs stay in their side strip, and the accent underline shows on the open tab." },
+            { module = "Chat", text = "Tabs of chat windows you create now sit level with the General and Combat Log tabs." },
+            { module = "Quality of Life", text = "Loot Roll Frame: holding Shift over an item's icon now compares it with your equipped gear." },
+            { module = "Quality of Life", forever = true, text = "Loot Roll Frame: two items rolling at once no longer show each other's picks." },
+            { module = "Quest Tracker", forever = true, text = "Collapsing and expanding zones and quests no longer stutters with Relaxed Animations." },
+            { module = "Raid & Party Frames", text = "Square buff indicators now follow Corner Radius, and buff, debuff and dispel colors stay inside a rounded frame's corners." },
+            { module = "Raid & Party Frames", text = "The threat border now follows a rounded frame's corners." },
+            { module = "Raid & Party Frames", text = "A debuffed pet's frame now shows its health instead of a full bar in the debuff's color." },
+        },
+    },
     {
         -- A milestone release: its banner (patch.milestone, EUI_WhatsNew_Options.lua) holds the four
         -- heroes as the usual hero cards; the site lists them as usual. A hero's `tile` line is no
