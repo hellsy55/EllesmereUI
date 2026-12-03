@@ -30,7 +30,14 @@ automatically.
 
 Only after the final commit/push has completed and been validated, check the net
 functional installable changes from the recorded base to the final committed
-state. If there are none, do not offer an installer. Otherwise ask in Portuguese:
+state. If there are none, do not offer an installer. Before offering or generating
+an installer on either Local or Cloud, verify the selected target's committed
+`.tools/toc_policy.json` at the validated final revision. If the target is listed
+in `pending_interface_targets`, report the pending Interface and withhold the
+operational installer. Limit any authorized packaging validation to disposable
+staging as described in [TOC compatibility](../../references/toc-compatibility.md).
+If the policy is missing, invalid or cannot establish the target's eligibility,
+report that limitation and withhold the installer. Otherwise ask in Portuguese:
 `Deseja que eu gere também um ZIP incremental pronto para instalar?`
 If declined, finish normally. If accepted, generate an `_installer.zip` containing
 only final contents of eligible added or modified runtime files from that net
