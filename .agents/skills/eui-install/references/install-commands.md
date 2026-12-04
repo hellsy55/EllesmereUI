@@ -25,7 +25,11 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .tools/install/corrigir-fim-
 powershell -NoProfile -ExecutionPolicy Bypass -File .tools/install/corrigir-fim-de-linha.ps1 -Only <PTR-or-Both> -PtrAddOnsPath "<selected PTR AddOns path>"
 ```
 
-On abort Codex invokes neither script.
+The normal menu offers active clients only. The reserved `12.1.7-PTR-features`
+branch is assigned exclusively to `_ptr_` for separately approved future use.
+An absent or incompatible `_ptr_` blocks that route without affecting Retail
+or XPTR. Keep the normal installer and line-ending repair on the selected
+active destination. On abort Codex invokes neither script.
 
 ## Managed-folder policy
 
