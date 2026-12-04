@@ -1,4 +1,4 @@
-## Interface: 120107
+## Interface: 120200
 ## AllowLoadGameType: standard
 ## Title: |cff0cd29fEllesmereUI|r Group Finder
 ## Category: |cff0cd29fEllesmere|rUI

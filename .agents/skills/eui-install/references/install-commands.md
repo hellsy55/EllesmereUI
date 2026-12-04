@@ -13,10 +13,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .tools/install/atualizar-eui
 | Mode | Choice 1 | Choice 2 | Choice 3 |
 | --- | --- | --- | --- |
 | Retail | Retail | Abort | Invalid |
-| PTR | PTR | XPTR | Abort |
-| Both | Retail + PTR | Retail + XPTR | Abort |
+| PTR | Invalid | XPTR | Abort |
+| Both | Invalid | Retail + XPTR | Abort |
 
-The AddOns paths are under `C:\Program Files (x86)\World of Warcraft`. Retail uses `_retail_\Interface\AddOns`, PTR uses `_ptr_\Interface\AddOns`, and XPTR uses `_xptr_\Interface\AddOns`. Retail installs from `new-features`; either PTR client installs from `12.2-PTR-features`. Both validates the selected PTR path before writing and runs Retail first. A valid supplied choice skips the prompt. Without a choice the standalone installer shows the menu for `-Only`, which defaults to Both. Invalid entries are retried in the same menu.
+The AddOns paths are under `C:\Program Files (x86)\World of Warcraft`. Retail uses `_retail_\Interface\AddOns` from `new-features`. The only PTR 12.2 destination is `_xptr_\Interface\AddOns` from `12.2-PTR-features`. Both validates the selected PTR path before writing and runs Retail first. A valid supplied choice skips the prompt. Without a choice the standalone installer shows the menu for `-Only`, which defaults to Both. Invalid interactive entries are retried in the same menu. An invalid supplied choice fails before installation.
 
 After successful installation, run the fixer with the same mode. For PTR or Both supply the exact selected path explicitly:
 

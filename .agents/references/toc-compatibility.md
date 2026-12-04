@@ -1,18 +1,16 @@
 # TOC compatibility maintenance
 
 `.tools/toc_policy.json` is the only classification and Interface configuration.
-It currently maps `new-features` to `120107`, `12.2-PTR-features` to `120107`,
+It currently maps `new-features` to `120107`, `12.2-PTR-features` to `120200`,
 and Camelot to `16001`. Update these explicit values when a patch is approved;
 the tool never guesses future versions. New branches require explicit entries.
 
-The PTR value `120107` is inherited for preparatory validation only. The
-`pending_interface_targets` entry blocks release preflight, tagging, portable
-installer generation and installation from a pending snapshot. Use the source
-checker and isolated staging fixtures during preparation. Do not distribute
-PTR installer or commit ZIPs while the target is pending. After confirming the
-client build and Interface ID, update the PTR policy and affected source TOCs,
-remove the PTR entry from `pending_interface_targets`, and rerun TOC, package and
-client validation before enabling delivery.
+The PTR Interface was confirmed in XPTR 12.2.0 build 71269 (December 2, 2026).
+For future migrations, a target in `pending_interface_targets` blocks release
+preflight, tagging, portable generation and installation from pending snapshots.
+Withhold Installer and Commit ZIPs for pending targets. Confirm the client build
+and Interface before updating the policy and source TOCs, clearing that target
+from the pending list, and validating packaging and client compatibility.
 
 ## Source trees
 

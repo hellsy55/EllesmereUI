@@ -497,9 +497,8 @@ function Check-Choice {
         if (@($Answers).Count -gt 0) {
             switch ($Mode) {
                 'Retail' { '1) Instalar Retail (_retail_).'; '2) Abortar instalacao.' }
-                'PTR' { '1) Instalar PTR (_ptr_).'; '2) Instalar XPTR (_xptr_).'; '3) Abortar instalacao.' }
+                'PTR' { '2) Instalar XPTR (_xptr_).'; '3) Abortar instalacao.' }
                 'Both' {
-                    '1) Instalar Retail + PTR (_retail_ + _ptr_).'
                     '2) Instalar Retail + XPTR (_retail_ + _xptr_).'
                     '3) Abortar instalacao.'
                 }
@@ -529,10 +528,8 @@ try {
     $cases = @(
         @{ Mode = 'Retail'; Choice = '1'; ExpectedClients = @('_retail_') }
         @{ Mode = 'Retail'; Choice = '2' }
-        @{ Mode = 'PTR'; Choice = '1'; ExpectedClients = @('_ptr_') }
         @{ Mode = 'PTR'; Choice = '2'; ExpectedClients = @('_xptr_') }
         @{ Mode = 'PTR'; Choice = '3' }
-        @{ Mode = 'Both'; Choice = '1'; ExpectedClients = @('_retail_', '_ptr_') }
         @{ Mode = 'Both'; Choice = '2'; ExpectedClients = @('_retail_', '_xptr_') }
         @{ Mode = 'Both'; Choice = '3' }
     )
@@ -543,10 +540,18 @@ try {
     }
     $invalid = @('a', 'b', '0', '', '4', ' 1 ')
     Check-Choice -Mode Retail -Answers ($invalid + @('3', '2'))
-    Check-Choice -Mode PTR -Answers ($invalid + '3')
-    Check-Choice -Mode Both -Answers ($invalid + '3')
-    Check-Choice -Mode Retail -Direct '3' -Answers @('2')
-    Write-Host 'Passed 20 installation menu fixture tests.'
+    Check-Choice -Mode PTR -Answers ($invalid + @('1', '3'))
+    Check-Choice -Mode Both -Answers ($invalid + @('1', '3'))
+    foreach ($invalidChoice in @(@{ Mode = 'Retail'; Choice = '3' }, @{ Mode = 'PTR'; Choice = '1' }, @{ Mode = 'Both'; Choice = '1' })) {
+        $rejected = $false
+        try { Check-Choice -Mode $invalidChoice.Mode -Direct $invalidChoice.Choice -Answers @() }
+        catch {
+            if ($_.Exception.Message -cnotlike 'Invalid supplied installation choice.*') { throw }
+            $rejected = $true
+        }
+        if (-not $rejected -or $script:calls.Count) { throw 'Invalid supplied choice reached installation.' }
+    }
+    Write-Host 'Passed 18 installation menu fixture tests.'
 } finally {
     $resolved = [IO.Path]::GetFullPath($testRoot)
     if (-not $resolved.StartsWith([IO.Path]::GetTempPath(), [StringComparison]::OrdinalIgnoreCase)) { throw 'Unsafe fixture cleanup path.' }
