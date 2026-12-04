@@ -80,7 +80,8 @@ independent installers use `schema_version: 1` and apply only the installer
 deletion array. XPTR requires the existing protected v2 approval path for
 manifest-based deliveries, or the independently verified published snapshot
 locator for a complete payload with no removals. Withhold any XPTR delta if
-the available producer cannot supply the required protection and approval.
+the available producer cannot supply the required protection and independent
+receipt. Follow the approval checkpoint below for a verified delta.
 The Apply installer rechecks branch and destination before applying changes.
 No branch may fall back to another client. The installer previews the changes,
 uses its existing confirmation for effective deletions and preserves its
@@ -102,6 +103,35 @@ v1 commit input to the final v2 output with `--zip`, `--output`, `--repo`,
 independently. If the 65,535-byte comment limit is exceeded, report it and
 reconcile the delivery scope without stripping protection. An unproven base
 blocks protected commit delivery; never invent a base or silently downgrade.
+
+## Incremental XPTR installer receipt and approval
+
+Apply this checkpoint to every incremental installer for `12.2-PTR-features`
+(`_xptr_`), including installer-only packages for in-game testing before commit.
+Use the verified Git base required by the installer. Test changes may remain
+uncommitted and unpublished.
+
+After verifying the final ZIP, create a separate JSON receipt in the existing
+`ImportEuiDelivery.py` format. Use the recorded generation evidence for
+`repository` (`hellsy55/EllesmereUI`), `project` (`EllesmereUI`), `branch`,
+`base_commit`, `kind`, and the exact final filename in `artifact`. Record the
+SHA-256 of the exact final ZIP bytes in `sha256` and verify the pair before
+delivery. Publish both files together through the authorized delivery channel.
+Require independent review against that channel before approval. The ZIP and
+its embedded metadata alone cannot authorize a receipt or a ledger entry.
+
+In Codex Local on Windows, open the operational `ImportEuiDelivery.py` for the
+user to select the receipt and ZIP, review the matching fields, and explicitly
+confirm. Leave the confirmation to the user and use the importer for any ledger
+write. In Codex Cloud, deliver the same pair and tell the user to select both
+files in the local Windows importer, compare the displayed details with the
+delivery report, and confirm there before using Apply Addon Installer. Give
+those local steps if the importer cannot be opened from Codex Local.
+
+Report **Validated ZIP, local approval pending** until the matching operational
+approval is confirmed. Report **Ready for installation** only after confirmation
+of that approval and the required compatibility checks. Apply Addon Installer
+retains its existing ZIP, branch, destination, backup, and deletion checks.
 
 ## Commit ZIP summary
 
