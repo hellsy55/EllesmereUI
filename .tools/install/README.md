@@ -17,8 +17,10 @@ closed. Ignore rules match the exact source-relative path and descendants throug
 `/`, never partial names. Ordering is not semantic. This is not a general YAML
 parser or a claim of complete BigWigs Packager equivalence.
 
-The copy uses robocopy `/E /MT:16`, absolute exclusion paths and same-volume
-folder moves in staging. Root loose runtime files become the core; the historical
+Windows preparation uses Robocopy `/E /MT:16` by default. Cloud snapshot
+exporters can pass `-PortableCopy` in PowerShell 7 to stage the same complete
+payload with .NET file copies. Both backends apply the same exclusions,
+same-volume moves and TOC validation. The portable backend is for staging. Root loose runtime files become the core; the historical
 duplicate `EllesmereUI/` source directory is excluded to prevent stale overwrites.
 Repository metadata is omitted even when not listed in ignore. All snapshot TOCs,
 including ignored/embedded manifests, must be classified and compatible first.
