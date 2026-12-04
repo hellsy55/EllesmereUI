@@ -51,7 +51,7 @@ local function BuildBarVisibilityLayout(parent, y, ctx)
         local sel = EllesmereUI._buildingSelector
         EllesmereUI._RegisterSearchEntry(label, labelLoc ~= label and labelLoc or nil,
             table.concat(text, " "), EllesmereUI._buildingModule, EllesmereUI._buildingPage,
-            parent._currentSection and parent._currentSection._sectionName,
+            EllesmereUI._SearchSection(parent),
             sel and sel.setter, sel and sel.key)
     end
 
@@ -961,14 +961,27 @@ local function BuildBarVisibilityLayout(parent, y, ctx)
     if not visOnly then
         local STRATA_VALUES = { BACKGROUND="Background", LOW="Low", MEDIUM="Medium", HIGH="High", DIALOG="Dialog", FULLSCREEN="Fullscreen", FULLSCREEN_DIALOG="Fullscreen Dialog", TOOLTIP="Tooltip" }
         local STRATA_ORDER = { "BACKGROUND", "LOW", "MEDIUM", "HIGH", "DIALOG", "FULLSCREEN", "FULLSCREEN_DIALOG", "TOOLTIP" }
-        local ctRow
-        ctRow, h = W:DualRow(parent, y, EllesmereUI.BlankRowCfg(),
+        local layoutRow
+        layoutRow, h = W:DualRow(parent, y,
+            { type="toggle", text="Auto-Compact Bar",
+              tooltip="Automatically hides unused action slots and resizes the bar to fit its assigned actions. Empty slots return while dragging an action so you can place it anywhere.",
+              disabled=function()
+                  return not (EAB.BarSupportsAutoCompact and EAB:BarSupportsAutoCompact(SelectedKey()))
+              end,
+              disabledTooltip="Auto-Compact Bar is only available for the standard action bars.",
+              rawTooltip=true,
+              labelOnlyTooltip=true,
+              getValue=function() return SVal("autoCompactSlots", false) end,
+              setValue=function(v)
+                  if not (EAB.BarSupportsAutoCompact and EAB:BarSupportsAutoCompact(SelectedKey())) then return end
+                  SSet("autoCompactSlots", v, function(k) EAB:ApplyIconRowOverrides(k) end)
+                  SUpdatePreviewAndResize()
+              end },
             { type="dropdown", text="Strata Level", values=STRATA_VALUES, order=STRATA_ORDER,
               getValue=function() return SGet("frameStrata") or "MEDIUM" end,
               setValue=function(v) SSet("frameStrata", v, function(k) EAB:ApplyStrataForBar(k) end) end }); y = y - h
-
         do
-            local rgn = ctRow._rightRegion
+            local rgn = layoutRow._rightRegion
             EllesmereUI.BuildSyncIcon({
                 alwaysAvailable = true,
                 region  = rgn,
@@ -1006,36 +1019,12 @@ local function BuildBarVisibilityLayout(parent, y, ctx)
                 },
             })
         end
-    end
-    if not visOnly then
-    -- Auto-Compact Bar (own row, placed last in Layout). Automatically
-    -- hides unused action slots and resizes the bar to fit its
-    -- assigned actions. Empty slots return while dragging an action
-    -- so you can place it anywhere.
-    do
-        local autoCompactRow
-        autoCompactRow, h = W:DualRow(parent, y,
-            { type="toggle", text="Auto-Compact Bar",
-              tooltip="Automatically hides unused action slots and resizes the bar to fit its assigned actions. Empty slots return while dragging an action so you can place it anywhere.",
-              disabled=function()
-                  return not (EAB.BarSupportsAutoCompact and EAB:BarSupportsAutoCompact(SelectedKey()))
-              end,
-              disabledTooltip="Auto-Compact Bar is only available for the standard action bars.",
-              rawTooltip=true,
-              labelOnlyTooltip=true,
-              getValue=function() return SVal("autoCompactSlots", false) end,
-              setValue=function(v)
-                  if not (EAB.BarSupportsAutoCompact and EAB:BarSupportsAutoCompact(SelectedKey())) then return end
-                  SSet("autoCompactSlots", v, function(k) EAB:ApplyIconRowOverrides(k) end)
-                  SUpdatePreviewAndResize()
-              end },
-            EllesmereUI.BlankRowCfg());  y = y - h
 
         -- Standard per-bar synchronization for Auto-Compact. Apply All
         -- and Apply to Multiple only offer bars supported by the
         -- runtime.
         do
-            local rgn = autoCompactRow._leftRegion
+            local rgn = layoutRow._leftRegion
             EllesmereUI.BuildSyncIcon({
                 alwaysAvailable = true,
                 region  = rgn,
@@ -1077,7 +1066,6 @@ local function BuildBarVisibilityLayout(parent, y, ctx)
                 },
             })
         end
-    end
 
     end
 

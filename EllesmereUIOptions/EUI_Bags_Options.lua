@@ -1785,10 +1785,16 @@ initFrame:SetScript("OnEvent", function(self)
                 })
             end
 
-            -- Separate Reagent Slots
-            if not EllesmereUI.IS_FOREVER then
+            -- Client-specific slot counter
+            do
                 _, h = W:DualRow(parent, y,
-                    { type="toggle", text="Separate Reagent Slots",
+                    EllesmereUI.IS_FOREVER and { type="toggle", text="Separate 5th Bag Slot Counter",
+                      tooltip="Counts the fifth bag apart from your other bags.",
+                      getValue=function() return db.profile.bagSeparateFifthSlot == true end,
+                      setValue=function(v)
+                          db.profile.bagSeparateFifthSlot = v
+                          if _G.EUI_Bags and _G.EUI_Bags.RefreshInventory then _G.EUI_Bags:RefreshInventory() end
+                      end } or { type="toggle", text="Separate Reagent Slots",
                       tooltip="Show reagent bag slots on a separate line.",
                       getValue=function() return db.profile.bagSeparateReagentSlots == true end,
                       setValue=function(v)

@@ -39,6 +39,7 @@ grep -rhoE 'EllesmereUI\.Lf?\("[^"]*"' \
   --exclude-dir='Libs' \
   --exclude-dir='EllesmereUILocales' \
   --exclude-dir='.release' \
+  --exclude-dir='.tools' \
   --exclude='EllesmereUI_LocaleDev.lua' \
   . > "$TMP/matches" || status=$?
 if [ "$status" -gt 1 ]; then

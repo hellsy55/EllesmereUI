@@ -624,6 +624,9 @@ function ns.RF_PaintHealthFill(health, s, mode, r, g, b, a, d, unit, tok)
                 er, eg, eb = ns.EllesmereUI.GradientEndColor(em, tok, false, er, eg, eb)
             end
             ns.EllesmereUI.Gradient.Repaint(tex, s.healthGradientDir, r, g, b, a, er, eg, eb, a, RF_SetBarColor)
+            -- A Health Bar Overlay portrait's fill copy takes the same Gradient
+            -- (the copy hook saw only the white write above).
+            if health._rfPtBd then ns.RF_PtFillGradient(health, s.healthGradientDir, r, g, b, er, eg, eb) end
             return
         end
     end
