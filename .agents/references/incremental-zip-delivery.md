@@ -116,17 +116,22 @@ After verifying the final ZIP, create a separate JSON receipt in the existing
 `repository` (`hellsy55/EllesmereUI`), `project` (`EllesmereUI`), `branch`,
 `base_commit`, `kind`, and the exact final filename in `artifact`. Record the
 SHA-256 of the exact final ZIP bytes in `sha256` and verify the pair before
-delivery. Publish both files together through the authorized delivery channel.
+delivery. Publish both files together through the authorized delivery channel,
+preferably in the same folder. For `EllesmereUI_<description>_XPTR_installer.zip`,
+name the receipt `EllesmereUI_<description>_XPTR_delivery_receipt.json`.
 Require independent review against that channel before approval. The ZIP and
 its embedded metadata alone cannot authorize a receipt or a ledger entry.
 
-In Codex Local on Windows, open the operational `ImportEuiDelivery.py` for the
-user to select the receipt and ZIP, review the matching fields, and explicitly
-confirm. Leave the confirmation to the user and use the importer for any ledger
-write. In Codex Cloud, deliver the same pair and tell the user to select both
-files in the local Windows importer, compare the displayed details with the
-delivery report, and confirm there before using Apply Addon Installer. Give
-those local steps if the importer cannot be opened from Codex Local.
+In Codex Local and Codex Cloud, tell the user to keep both files together in one
+Windows folder and send the ZIP to `SendTo > 01-Instalar ZIP no WoW`. When
+approval is missing, Apply Addon Installer invokes the importer to find the
+matching receipt or prompt for its selection. The user compares the displayed
+fields with the independent delivery report and explicitly confirms before
+installation can continue.
+
+Open the standalone `ImportEuiDelivery.py` workflow only as a manual fallback.
+Have the user select the receipt and ZIP, review the same fields, and confirm
+through the importer before retrying SendTo 01.
 
 Report **Validated ZIP, local approval pending** until the matching operational
 approval is confirmed. Report **Ready for installation** only after confirmation
