@@ -122,15 +122,29 @@ copy-ready code block.
 
 ## Additional Google Drive delivery
 
-Preserve normal Codex artifact delivery. After each final ZIP produced by a
-workflow loading this reference is complete and validated, upload that exact
-local file using the official Google Drive plugin/connector to `EUI`
-(`1h6YGWoHsGcxPwTyoGrfSYQFeGaur8tvb`) under `Codex Artifacts`. This shared rule
-applies to all final installer ZIPs for Retail and XPTR.
-If none are produced, skip Drive delivery.
+Preserve normal Codex artifact delivery. The user grants standing authorization
+for routine uploads of validated final EllesmereUI installer ZIPs exclusively to
+the private `Codex Artifacts/EUI` folder (`1h6YGWoHsGcxPwTyoGrfSYQFeGaur8tvb`).
+This covers Retail and XPTR installers from normal Cloud updates and from
+Upstream Testing and PR Sandbox Testing where the existing Testing workflow
+already provides for Drive delivery. Preserve each workflow's artifact
+eligibility, validation, and delivery checkpoints. If no eligible final
+installer is produced, skip Drive delivery.
+
+Before each upload, use the official Google Drive plugin/connector to confirm
+that the exact folder ID identifies `EUI`, verify that its parent is
+`Codex Artifacts`, and verify that the folder is owned by the user's Drive
+account and private. Check direct and inherited sharing permissions for access
+by anyone other than the owner, including public, link, domain, group, or
+individual access. If any required check fails or cannot be verified, skip
+the upload and report the reason. Never change sharing or use another destination.
+
+Once the destination is verified, automatically upload the exact validated local
+installer through the official connector without an additional workflow approval
+checkpoint. Honor all mandatory platform and connector approvals.
 Do not introduce external tools, dependencies, manual OAuth, API keys, or secrets.
 
-After every upload, read the uploaded file's metadata again through the connector
+After every upload, use the returned file ID for a fresh connector metadata read
 and verify its filename, existence, and parent folder against the destination
 above. Compare its size with the local ZIP when the remote size is available.
 An upload response alone is not success; report `Google Drive: OK` only after
