@@ -797,11 +797,22 @@ local function BuildSyncIcon(opts)
         if parentCfg and parentCfg.disabled and parentCfg.disabled() then s = 0 end
         -- s: 0 = synced (label centered, subtext hidden), 1 = desynced (label up, subtext visible)
         local labelY = LABEL_Y_NORMAL + s * (LABEL_Y_SHIFTED - LABEL_Y_NORMAL)
+        -- A long label is cut by a RIGHT point the row adds a frame after it is
+        -- built (QueueLabelClamp, at the label's resting height): it is put
+        -- back at the LEFT point's new height, so the cut survives the move.
+        local rRel, rRelPt, rx
+        for i = 1, label:GetNumPoints() do
+            local p, rel, relPt, x = label:GetPoint(i)
+            if p == "RIGHT" then rRel, rRelPt, rx = rel, relPt, x end
+        end
         label:ClearAllPoints()
         PP.Point(label, "LEFT", region, "LEFT", labelXOff, labelY)
         -- Keep the caller's optional label limit across sync animations.
         if opts.labelRightBound then
             PP.Point(label, "RIGHT", opts.labelRightBound, "LEFT", -(opts.labelRightGap or 12), 0)
+        elseif rRel then
+            local _, _, _, _, ly = label:GetPoint(1)
+            label:SetPoint("RIGHT", rRel, rRelPt, rx or 0, ly or labelY)
         end
         applyBtn:SetAlpha(s)
         allBtn:SetAlpha(s)

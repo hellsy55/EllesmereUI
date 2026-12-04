@@ -462,12 +462,13 @@ do
     -- Per-frame hooked flag (rather than one module-level bool) so units
     -- that spawn after the first InstallHooks pass (e.g. boss frames that
     -- weren't up yet) still get hooked on a later PLAYER_ENTERING_WORLD.
-    local function HookFrame(f, onHide)
+    local function HookFrame(f, onHide, onShow)
         if not f or f._oorHooked then return end
         f._oorHooked = true
         if f:IsVisible() then visCount = visCount + 1 end
-        f:HookScript("OnShow", function()
+        f:HookScript("OnShow", function(self)
             visCount = visCount + 1
+            if onShow then onShow(self) end
             UpdateTicker()
         end)
         f:HookScript("OnHide", function(self)
@@ -479,7 +480,8 @@ do
 
     local function InstallHooks()
         for i = 1, 5 do
-            HookFrame(frames["boss" .. i], ResetBossAlpha)
+            local unit = "boss" .. i
+            HookFrame(frames[unit], ResetBossAlpha, function(frame) TickBoss(frame, unit) end)
         end
         for _, unitKey in ipairs(PIPELINE_UNITS) do
             HookFrame(frames[unitKey], function()

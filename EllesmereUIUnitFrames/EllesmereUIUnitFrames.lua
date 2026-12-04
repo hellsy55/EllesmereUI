@@ -1698,8 +1698,11 @@ end
 -- background's color goes through here or EllesmereUI.Gradient.Solid. unit /
 -- unitKey: the unit the frame shows, read only while bgGradientEndMode is set
 -- (the end color follows that unit's class: ns.UF_GradientEndRGB).
+-- The plain color is recorded for the Health Bar Overlay cover only on a
+-- background its cover linked (bgTex._ufCoverHealth, set by
+-- UF_SetHealthPortraitCover): every other background pays one field read.
 local function PaintHealthBg(bgTex, s, r, g, b, unit, unitKey)
-    local health = bgTex and bgTex:GetParent()
+    local health = bgTex and bgTex._ufCoverHealth
     if s and s.bgGradientEnabled then
         local gc = s.bgGradientColor
         local dir = s.bgGradientDir or "HORIZONTAL"
@@ -1717,7 +1720,7 @@ local function PaintHealthBg(bgTex, s, r, g, b, unit, unitKey)
                 health._bgR, health._bgG, health._bgB, health._bgTexA = r, g, b, 1
                 health._bgGradDir, health._bgGradER, health._bgGradEG, health._bgGradEB = dir, er, eg, eb
             end
-            if health._portraitCover and health._portraitCover._active then
+            if health._portraitCover._active then
                 ns.UF_SyncPortraitCoverPaint(health)
             end
         end
@@ -1728,7 +1731,7 @@ local function PaintHealthBg(bgTex, s, r, g, b, unit, unitKey)
                 health._bgR, health._bgG, health._bgB, health._bgTexA = r, g, b, 1
                 health._bgGradDir = nil
             end
-            if health._portraitCover and health._portraitCover._active then
+            if health._portraitCover._active then
                 ns.UF_SyncPortraitCoverPaint(health)
             end
         end
@@ -2223,8 +2226,20 @@ do
         end
     end
 
+    -- Fill Opacity fA split between the veil and the fill under it, so the two
+    -- together give exactly fA at any Overlay Opacity: veil v = (1 - overlay) * fA,
+    -- fill f with v + f * (1 - v) = fA. Returns the veil's alpha and the fill
+    -- region's alpha (divided by fA when a Gradient carries fA in its endpoints).
+    -- Shared by the live veil and the options preview.
+    function ns.UF_PortraitVeilSplit(fA, overlay, baked)
+        local v = (1 - overlay) * fA
+        local f = (v < 1) and (1 - (1 - fA) / (1 - v)) or 1
+        if baked then f = (fA > 0) and f / fA or 0 end
+        return v, f
+    end
+
     -- 2D health-bar veil drawn above the 3D model over the filled portion
-    -- (alpha = 1 - overlayOpacity) so the face blends into the bar fill.
+    -- (alpha from UF_PortraitVeilSplit) so the face blends into the bar fill.
     function ns.UF_SyncPortraitVeil(health, r, g, b)
         local veil = health and health._portraitVeil
         if not (veil and veil._active) then return end
@@ -2257,16 +2272,41 @@ do
         if r ~= nil then
             vtex:SetVertexColor(r, g, b, 1)
         end
-        local op = veil._opacity or 0.25
-        veil:SetAlpha(1 - op)
+        -- The fill's Gradient as last painted (UF_SyncPortraitVeilGradient):
+        -- the settings pass seats the overlay after the color repaint, so the
+        -- flat write above must not stand in for it.
+        if veil._gOn then
+            ApplyBarGradient(vtex, veil._gDir, veil._g1r, veil._g1g, veil._g1b, 1,
+                veil._g2r, veil._g2g, veil._g2b, 1)
+        end
+        -- Fill Opacity splits between veil and fill so bar areas outside the
+        -- face keep exactly the Fill Opacity at any Overlay Opacity.
+        local v, f = ns.UF_PortraitVeilSplit(health._euiFillA or 1, veil._opacity or 0.25, health._euiFillBaked)
+        veil:SetAlpha(v)
+        fill:SetAlpha(f)
+    end
+
+    -- Every health Fill Opacity write; baked = the Gradient carries the alpha
+    -- in its endpoints (region alpha 1). The overlay veil reapplies the split.
+    function ns.UF_SetHealthFillAlpha(health, a, baked)
+        health._euiFillA, health._euiFillBaked = a, baked
+        local veil = health._portraitVeil
+        if veil and veil._active then return ns.UF_SyncPortraitVeil(health) end
+        local fill = health:GetStatusBarTexture()
+        if fill then fill:SetAlpha(baked and 1 or a) end
     end
 
     function ns.UF_SyncPortraitVeilGradient(health, dir, r1, g1, b1, r2, g2, b2)
         local veil = health and health._portraitVeil
         if not (veil and veil._active and veil._tex) then return end
+        veil._gOn, veil._gDir = true, dir
+        veil._g1r, veil._g1g, veil._g1b = r1, g1, b1
+        veil._g2r, veil._g2g, veil._g2b = r2, g2, b2
         ApplyBarGradient(veil._tex, dir, r1, g1, b1, 1, r2, g2, b2, 1)
     end
 
+    -- Repaints only when an input moved (the cover's own memo): with Dynamic
+    -- Health Color PaintHealthBg reaches here on every health tick.
     function ns.UF_SyncPortraitCoverPaint(health)
         local cover = health and health._portraitCover
         if not (cover and cover._active) then return end
@@ -2276,6 +2316,20 @@ do
         local ta = health._bgTexA or 1
         local regA = health._bgRegA or 1
         local path = health._euiBgTexPath
+        local vert = health._euiBgTexVert and true or false
+        local dir = health._bgGradDir
+        local er, eg, eb
+        if dir then er, eg, eb = health._bgGradER, health._bgGradEG, health._bgGradEB end
+        if cover._mOk and cover._mR == r and cover._mG == g and cover._mB == b
+            and cover._mTA == ta and cover._mRA == regA and cover._mPath == path
+            and cover._mVert == vert and cover._mDir == dir
+            and cover._mER == er and cover._mEG == eg and cover._mEB == eb then
+            return
+        end
+        cover._mOk = true
+        cover._mR, cover._mG, cover._mB, cover._mTA, cover._mRA = r, g, b, ta, regA
+        cover._mPath, cover._mVert, cover._mDir = path, vert, dir
+        cover._mER, cover._mEG, cover._mEB = er, eg, eb
         if path then
             if not cover._texFrame then
                 local tf = CreateFrame("Frame", nil, cover)
@@ -2285,6 +2339,7 @@ do
                 tl:SetAllPoints(tf)
                 cover._texFrame = tf
                 cover._texLayer = tl
+                EllesmereUI.RoundedAttach(cover:GetParent(), tl)
             end
             cover:SetClipsChildren(true)
             cover._tex:Hide()
@@ -2349,6 +2404,7 @@ do
         if not active then
             if cover and cover._active then
                 cover._active = false
+                cover._mOk = nil
                 cover:Hide()
                 if health.bg then health.bg:Show() end
                 if health._euiBgTex and health._euiBgTexPath then health._euiBgTex:Show() end
@@ -2356,6 +2412,9 @@ do
             if veil and veil._active then
                 veil._active = false
                 veil:Hide()
+                if health._euiFillA then
+                    ns.UF_SetHealthFillAlpha(health, health._euiFillA, health._euiFillBaked)
+                end
             end
             return
         end
@@ -2370,6 +2429,9 @@ do
             tex:SetAllPoints(cover)
             cover._tex = tex
             health._portraitCover = cover
+            -- Outside the bar clip the frame's Corner Radius pass never walks
+            -- them: veil and cover join its rounded body as they are made.
+            EllesmereUI.RoundedAttach(parent, tex)
         elseif cover:GetParent() ~= parent then
             cover:SetParent(parent)
         end
@@ -2380,11 +2442,16 @@ do
             vtex:SetAllPoints(veil)
             veil._tex = vtex
             health._portraitVeil = veil
+            EllesmereUI.RoundedAttach(parent, vtex)
             if not health._portraitVeilHooked then
                 health._portraitVeilHooked = true
                 hooksecurefunc(health, "SetStatusBarColor", function(self, r, g, b)
-                    if self._portraitVeil and self._portraitVeil._active then
-                        self._portraitVeil._tex:SetVertexColor(r, g, b, 1)
+                    local v = self._portraitVeil
+                    if v and v._active then
+                        -- A flat fill write; PostUpdateColor's Gradient branch
+                        -- sets the veil's Gradient again right after.
+                        v._gOn = nil
+                        v._tex:SetVertexColor(r, g, b, 1)
                     end
                 end)
             end
@@ -2399,6 +2466,14 @@ do
         veil._opacity = overlayOpacity or 0.25
         veil:SetFrameStrata(parent:GetFrameStrata())
         veil:SetFrameLevel(coverLvl - 1)
+        -- Link the background so PaintHealthBg records its color for the cover
+        -- from now on; the first link repaints it once (the settings pass and
+        -- the builders paint it before the overlay is seated).
+        local bg = health.bg
+        if bg and bg._ufCoverHealth ~= health then
+            bg._ufCoverHealth = health
+            ns.ApplyDarkTheme(health, parent._euiUnit)
+        end
         if health.bg then health.bg:Hide() end
         if health._euiBgTex then health._euiBgTex:Hide() end
         ns.UF_AnchorPortraitCover(health)
@@ -2419,10 +2494,10 @@ local function ApplyHealthBarAlpha(health, unitKey)
     -- Old profiles stored opacity as a 0-1 float instead of a 0-100 int.
     if opacity <= 1.0 then opacity = opacity * 100 end
     local fillA = opacity / 100
-    local fillTex = health:GetStatusBarTexture()
     -- With a gradient active the opacity is baked into the gradient endpoints,
-    -- so region alpha must stay 1 to avoid double-dimming.
-    if fillTex then fillTex:SetAlpha((s and s.gradientEnabled) and 1 or fillA) end
+    -- so region alpha stays 1 to avoid double-dimming (under the Health Bar
+    -- Overlay the veil split sets it instead).
+    ns.UF_SetHealthFillAlpha(health, fillA, (s and s.gradientEnabled) and true or false)
     if health.bg then ns.UF_AlphaHealthBg(health, (s and (s.customBgAlpha or 100) or 100) / 100) end
 end
 
@@ -2835,8 +2910,7 @@ local function ApplyDarkTheme(health, unit)
         local dfr, dfg, dfb, dfa = EllesmereUI.GetDarkModeFill()
         local dbr, dbg, dbb, dba = EllesmereUI.GetDarkModeBg()
         health:SetStatusBarColor(dfr, dfg, dfb)
-        local darkFillTex = health:GetStatusBarTexture()
-        if darkFillTex then darkFillTex:SetAlpha(dfa) end
+        ns.UF_SetHealthFillAlpha(health, dfa, false)
         if health.bg then
             AnchorHealthBg(health)
             -- Background opacity rides the texture alpha; region alpha stays 1 so
@@ -3134,10 +3208,14 @@ function ns.GetUnitFrameSource(unit)
         -- of TargetFrame/FocusFrame, lives only while that parent does), so
         -- "blizzard" is honored for them ONLY when the parent is itself on
         -- Blizzard's frame; else fall back to the EllesmereUI frame.
+        -- The pet likewise: Blizzard's PetFrame is a child of PlayerFrame (its XML
+        -- parent), so it is hidden with the player frame we take over.
         if unit == "targettarget" then
             return ns.GetUnitFrameSource("target") == "blizzard" and "blizzard" or "eui"
         elseif unit == "focustarget" then
             return ns.GetUnitFrameSource("focus") == "blizzard" and "blizzard" or "eui"
+        elseif unit == "pet" then
+            return ns.GetUnitFrameSource("player") == "blizzard" and "blizzard" or "eui"
         end
         return "blizzard"
     end
