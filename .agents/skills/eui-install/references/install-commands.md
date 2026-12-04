@@ -13,10 +13,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .tools/install/atualizar-eui
 | Mode | Choice 1 | Choice 2 | Choice 3 |
 | --- | --- | --- | --- |
 | Retail | Retail | Abort | Invalid |
-| PTR | PTR | XPTR | Abort |
-| Both | Retail + PTR | Retail + XPTR | Abort |
+| PTR | Invalid | XPTR | Abort |
+| Both | Invalid | Retail + XPTR | Abort |
 
-The AddOns paths are under `C:\Program Files (x86)\World of Warcraft`. Retail uses `_retail_\Interface\AddOns`, PTR uses `_ptr_\Interface\AddOns`, and XPTR uses `_xptr_\Interface\AddOns`. Retail installs from `new-features`; either PTR client installs from `12.2-PTR-features`. Both validates the selected PTR path before writing and runs Retail first. A valid supplied choice skips the prompt. Without a choice the standalone installer shows the menu for `-Only`, which defaults to Both. Invalid entries are retried in the same menu.
+The AddOns paths are under `C:\Program Files (x86)\World of Warcraft`. Retail uses `_retail_\Interface\AddOns` from `new-features`. The only PTR 12.2 destination is `_xptr_\Interface\AddOns` from `12.2-PTR-features`. Both validates the selected PTR path before writing and runs Retail first. A valid supplied choice skips the prompt. Without a choice the standalone installer shows the menu for `-Only`, which defaults to Both. Invalid interactive entries are retried in the same menu. An invalid supplied choice fails before installation.
 
 After successful installation, run the fixer with the same mode. For PTR or Both supply the exact selected path explicitly:
 
@@ -25,7 +25,11 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .tools/install/corrigir-fim-
 powershell -NoProfile -ExecutionPolicy Bypass -File .tools/install/corrigir-fim-de-linha.ps1 -Only <PTR-or-Both> -PtrAddOnsPath "<selected PTR AddOns path>"
 ```
 
-On abort Codex invokes neither script.
+The normal menu offers active clients only. The reserved `12.1.7-PTR-features`
+branch is assigned exclusively to `_ptr_` for separately approved future use.
+An absent or incompatible `_ptr_` blocks that route without affecting Retail
+or XPTR. Keep the normal installer and line-ending repair on the selected
+active destination. On abort Codex invokes neither script.
 
 ## Managed-folder policy
 

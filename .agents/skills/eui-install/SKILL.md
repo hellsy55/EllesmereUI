@@ -12,8 +12,8 @@ After sync and any library checks, present one menu titled **Instalação local*
 | Update mode | 1 | 2 | 3 |
 | --- | --- | --- | --- |
 | Retail (`atualizar` or `atualizar retail`) | Instalar Retail (`_retail_`) | Abortar instalação | |
-| PTR (`atualizar ptr`) | Instalar PTR (`_ptr_`) | Instalar XPTR (`_xptr_`) | Abortar instalação |
-| Both (`atualizar ambos`) | Instalar Retail + PTR (`_retail_` + `_ptr_`) | Instalar Retail + XPTR (`_retail_` + `_xptr_`) | Abortar instalação |
+| PTR (`atualizar ptr`) |  | Instalar XPTR (`_xptr_`) | Abortar instalação |
+| Both (`atualizar ambos`) |  | Instalar Retail + XPTR (`_retail_` + `_xptr_`) | Abortar instalação |
 
 Present the selected row as a numbered list. Accept exactly the populated numeric choices for that mode. For any other reply, ask again with the same choices before running anything. An install choice is sufficient authorization. Pass the mode explicitly with `-Only` and the number with `-InstallChoice` to the maintained installer. A valid supplied choice skips the standalone prompt. An abort choice ends the stage without invoking either script or modifying files. Retail sync as a prerequisite for PTR does not authorize a Retail install.
 
