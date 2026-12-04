@@ -9,13 +9,13 @@ Reuse the workflow's frozen root and environment. For standalone entry, initiali
 
 After sync and any library checks, present one menu titled **Instalação local** in Portuguese. Use only the options for the active mode:
 
-| Update mode | 1 | 2 | 3 |
-| --- | --- | --- | --- |
-| Retail (`atualizar` or `atualizar retail`) | Instalar Retail (`_retail_`) | Abortar instalação | |
-| PTR (`atualizar ptr`) |  | Instalar XPTR (`_xptr_`) | Abortar instalação |
-| Both (`atualizar ambos`) |  | Instalar Retail + XPTR (`_retail_` + `_xptr_`) | Abortar instalação |
+| Update mode | 1 | 2 |
+| --- | --- | --- |
+| Retail (`atualizar` or `atualizar retail`) | Instalar Retail (`_retail_`) | Abortar instalação |
+| PTR (`atualizar ptr`) | Instalar XPTR (`_xptr_`) | Abortar instalação |
+| Both (`atualizar ambos`) | Instalar Retail + XPTR (`_retail_` + `_xptr_`) | Abortar instalação |
 
-Present the selected row as a numbered list. Accept exactly the populated numeric choices for that mode. For any other reply, ask again with the same choices before running anything. An install choice is sufficient authorization. Pass the mode explicitly with `-Only` and the number with `-InstallChoice` to the maintained installer. A valid supplied choice skips the standalone prompt. An abort choice ends the stage without invoking either script or modifying files. Retail sync as a prerequisite for PTR does not authorize a Retail install.
+Present the selected row as a numbered list. Accept exactly `1` to install the active mode's destinations or `2` to abort. For any other reply, ask again with the same choices before running anything. An install choice is sufficient authorization. Pass the mode explicitly with `-Only` and the number with `-InstallChoice` to the maintained installer. A valid supplied choice skips the standalone prompt. An abort choice ends the stage without invoking either script or modifying files. Retail sync as a prerequisite for PTR does not authorize a Retail install.
 
 After an install choice, establish that the operational scripts and only the selected WoW AddOns folders are available. If unavailable, report the failure and stop. Reuse the Python preflight and read [install commands](references/install-commands.md). Run the installer directly in the current Codex session. After success, run the line-ending fixer in the same mode, passing the exact selected PTR path for PTR or Both. If UAC appears, ask the user to approve it manually and wait.
 

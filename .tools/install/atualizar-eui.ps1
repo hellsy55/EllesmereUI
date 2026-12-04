@@ -42,8 +42,7 @@ $ErrorActionPreference = "Stop"
 # get MUCH faster without it (sometimes 10x+).
 $ProgressPreference = "SilentlyContinue"
 
-$abortChoice = if ($Only -eq "Retail") { "2" } else { "3" }
-$validChoices = if ($Only -eq "Retail") { @("1", "2") } else { @("2", "3") }
+$validChoices = @("1", "2")
 $choiceList = $validChoices -join ", "
 if ($InstallChoice -cnotin $validChoices) {
     if ($PSBoundParameters.ContainsKey("InstallChoice")) {
@@ -52,14 +51,10 @@ if ($InstallChoice -cnotin $validChoices) {
     Write-Host "Instalacao local"
     switch ($Only) {
         "Retail" { Write-Host "1) Instalar Retail (_retail_)." }
-        "PTR" {
-            Write-Host "2) Instalar XPTR (_xptr_)."
-        }
-        "Both" {
-            Write-Host "2) Instalar Retail + XPTR (_retail_ + _xptr_)."
-        }
+        "PTR" { Write-Host "1) Instalar XPTR (_xptr_)." }
+        "Both" { Write-Host "1) Instalar Retail + XPTR (_retail_ + _xptr_)." }
     }
-    Write-Host "$abortChoice) Abortar instalacao."
+    Write-Host "2) Abortar instalacao."
     do {
         $InstallChoice = Read-Host "Escolha uma opcao ($choiceList)"
         if ($InstallChoice -cnotin $validChoices) {
@@ -67,7 +62,7 @@ if ($InstallChoice -cnotin $validChoices) {
         }
     } until ($InstallChoice -cin $validChoices)
 }
-if ($InstallChoice -ceq $abortChoice) {
+if ($InstallChoice -ceq "2") {
     Write-Host "Installation cancelled."
     return
 }
