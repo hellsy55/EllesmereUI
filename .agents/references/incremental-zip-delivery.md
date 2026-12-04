@@ -103,6 +103,37 @@ independently. If the 65,535-byte comment limit is exceeded, report it and
 reconcile the delivery scope without stripping protection. An unproven base
 blocks protected commit delivery; never invent a base or silently downgrade.
 
+## Commit ZIP summary
+
+Apply this contract to every eligible commit ZIP produced locally or in Cloud,
+including Upstream Testing and PR Sandbox Testing when their existing rules
+allow commit delivery. Keep all existing eligibility, cumulative scope, branch,
+naming, exclusion, deletion, schema, and protection rules. Installer-only ZIPs
+omit `commit_summary`.
+
+Before packaging, freeze one cumulative English commit summary for the full net
+batch against its original base, with branch-specific text when needed. Use a
+nonempty single line with no leading or trailing whitespace or control, format,
+surrogate, or line/paragraph separator characters. Store exactly that text as
+the top-level `commit_summary` string in the UTF-8 JSON EOCD comment and reuse
+the same string verbatim in the response. Add no archive entry for it.
+
+With `BuildProtectedAddonZip.py`, pass the frozen text through
+`--commit-summary`. When composing the manifest in Cloud, set the same field
+before serializing the protected manifest. Measure the full serialized comment in
+UTF-8 bytes before writing. If it exceeds 65,535 bytes, withhold the artifact
+and reconcile the batch within the existing delivery rules. Keep all required
+protections and the full summary for the delivered scope.
+
+Reopen the final ZIP and require exact string equality between the decoded
+`commit_summary` and the text to be shown. Complete the existing archive
+verification, then compute the final size, SHA-256, and any delivery receipt
+from those bytes before publishing. If the user edits the summary, regenerate
+the corresponding commit ZIP with the revised text and the same batch, branch,
+base, name, payload, deletions, and protection metadata. Recheck equality and
+archive integrity, recalculate the final hashes and receipts, and deliver the
+corrected ZIP with the revised summary and fresh verification evidence.
+
 ## Verify and report
 
 Use native Git to verify the destination clone's origin, active branch, exact
