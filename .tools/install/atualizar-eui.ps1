@@ -5,7 +5,7 @@
 #
 # Retail and PTR now use DIFFERENT branches and DIFFERENT folders:
 #   Retail -> branch new-features   -> _retail_\Interface\AddOns
-#   PTR    -> branch 12.2-PTR-features -> selected _ptr_ or _xptr_ AddOns folder
+#   PTR    -> branch 12.2-PTR-features -> _xptr_ AddOns folder
 #
 # Because of that, in "Both" mode the script downloads and installs the two
 # branches in sequence (it is no longer a single shared download, as before).
@@ -43,21 +43,19 @@ $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
 
 $abortChoice = if ($Only -eq "Retail") { "2" } else { "3" }
-$validChoices = if ($Only -eq "Retail") { @("1", "2") } else { @("1", "2", "3") }
+$validChoices = if ($Only -eq "Retail") { @("1", "2") } else { @("2", "3") }
 $choiceList = $validChoices -join ", "
 if ($InstallChoice -cnotin $validChoices) {
     if ($PSBoundParameters.ContainsKey("InstallChoice")) {
-        Write-Warning "Invalid choice. Enter one of: $choiceList."
+        throw "Invalid supplied installation choice. Use one of: $choiceList."
     }
     Write-Host "Instalacao local"
     switch ($Only) {
         "Retail" { Write-Host "1) Instalar Retail (_retail_)." }
         "PTR" {
-            Write-Host "1) Instalar PTR (_ptr_)."
             Write-Host "2) Instalar XPTR (_xptr_)."
         }
         "Both" {
-            Write-Host "1) Instalar Retail + PTR (_retail_ + _ptr_)."
             Write-Host "2) Instalar Retail + XPTR (_retail_ + _xptr_)."
         }
     }
@@ -79,8 +77,7 @@ $targets = @(
         @{ Name = "Retail"; Branch = $RetailBranch; AddOnsPaths = @($RetailAddOnsPath) }
     }
     if ($Only -ne "Retail") {
-        $ptrClient = if ($InstallChoice -ceq "1") { "_ptr_" } else { "_xptr_" }
-        $PtrAddOnsPath = "C:\Program Files (x86)\World of Warcraft\$ptrClient\Interface\AddOns"
+        $PtrAddOnsPath = "C:\Program Files (x86)\World of Warcraft\_xptr_\Interface\AddOns"
         if (-not (Test-Path -LiteralPath $PtrAddOnsPath -PathType Container)) {
             throw "Selected PTR AddOns directory does not exist: '$PtrAddOnsPath'. No installation started."
         }

@@ -6,7 +6,7 @@ Load this reference for a normal EUI update in confirmed Codex Cloud. Read it
 and [incremental ZIP delivery](incremental-zip-delivery.md) before the first
 modification of any installable target to capture its initial state. For normal
 Cloud updates, the incremental delivery reference supplies only the shared
-installer v1 manifest, safety and validation contracts. Its incremental ZIP
+installer naming, Retail v1 manifest, and shared safety and validation contracts. Its incremental ZIP
 and v2 commit ZIP rules apply to Local delivery and other workflows that
 explicitly require them. This delivery layer preserves
 [AGENTS.md](../../AGENTS.md) and the [update skill](../skills/eui-update/SKILL.md).
@@ -37,9 +37,11 @@ Retail and PTR in one ZIP.
 ## Complete installer ZIPs
 
 Deliver one complete installer ZIP for each selected branch with an eligible
-distributed delta. Use `EllesmereUI_<description>_installer.zip` for Retail and
-`EllesmereUI_<description>_PTR_installer.zip` for PTR. Normal Cloud updates
-produce no commit ZIPs. Git commits and pushes follow the normal workflow.
+distributed delta and a compatible verification route. Use
+`EllesmereUI_<description>_installer.zip` for Retail and
+`EllesmereUI_<description>_XPTR_installer.zip` for XPTR. Both includes only
+Retail and XPTR. Normal Cloud updates produce no commit ZIPs. Git commits and
+pushes follow the normal workflow.
 
 Compare each immutable base and final branch state under the maintained
 [snapshot packaging policy](../../.tools/install/README.md), with the
@@ -57,14 +59,36 @@ with archive paths relative to that directory. Validate manifests and their
 file references, and preserve final file bytes. Exclude repository metadata,
 tooling, backups and nested archives.
 
-Store compact UTF-8 JSON in the native ZIP/EOCD comment using the installer
-contract in the incremental delivery reference: `schema_version: 1`,
+For Retail, store compact UTF-8 JSON in the native ZIP/EOCD comment using the
+installer contract in the incremental delivery reference: `schema_version: 1`,
 `repository: "EllesmereUI"`, an empty `deleted_files` array, and exact
 base-to-final distributed removals in `installer_deleted_files` (empty when
 none). Use only installer metadata and respect the 65,535-byte comment limit.
 
-Use compatible Cloud tools such as native Git and the Python 3 standard
-library. PowerShell is not required to generate the ZIP. The independent
+For XPTR with no distributed removals, use the published snapshot export route.
+Build the complete payload from the independently verified published revision,
+using `New-EuiPackage -ForInstall -PortableCopy` and then
+`Convert-EuiPortableText` in PowerShell 7. Use a clean source snapshot pinned to
+the verified published SHA and an empty, disjoint staging directory. The
+portable file-copy backend uses the same source, exclusion, move, TOC and
+prepared-folder rules as the Windows Robocopy backend. Refuse a failed or
+unverified preparation. Record exactly `eui_snapshot_export: 1`,
+`repository: "hellsy55/EllesmereUI"`, `branch: "12.2-PTR-features"` and
+`revision` (full SHA) in the native UTF-8 ZIP comment. The candidate Apply
+must independently reproduce the inventory and bytes from that published
+snapshot. Compare final packaged bytes after the required normalization.
+
+The snapshot locator carries no authorized removals. A protected v2 installer
+requires a record for every payload file, plus deletion records and independent
+approval. Its native ZIP comment is limited to 65,535 UTF-8 bytes, and the
+current full XPTR inventory alone exceeds that limit. The v2 TOC guard also
+refuses TOC removals. Withhold the complete XPTR delivery when the delta has
+removals and no compatible protected complete format can be verified.
+Never deliver an unprotected v1 XPTR ZIP, strip removals, substitute a delta
+for the complete payload, or upload an incompatible artifact. Retail retains
+its existing Cloud producer and delivery when XPTR is withheld.
+
+Retail can use native Git and Python 3 without PowerShell to generate its ZIP. The independent
 [packaging integration gate](packaging-integration.md) and its audit requirements
 still apply. Reopen each ZIP and verify CRC, exact inventory and SHA-256 against
 the full final distribution, EOCD schema, exact removals, structural and TOC
@@ -102,7 +126,7 @@ Preserve normal Codex artifact delivery. After each final ZIP produced by a
 workflow loading this reference is complete and validated, upload that exact
 local file using the official Google Drive plugin/connector to `EUI`
 (`1h6YGWoHsGcxPwTyoGrfSYQFeGaur8tvb`) under `Codex Artifacts`. This shared rule
-applies to all final installer ZIPs for Retail and PTR.
+applies to all final installer ZIPs for Retail and XPTR.
 If none are produced, skip Drive delivery.
 Do not introduce external tools, dependencies, manual OAuth, API keys, or secrets.
 

@@ -1,4 +1,4 @@
-# Shared source-snapshot preparation. Windows PowerShell 5.1; no network or Git dependency.
+# Shared source-snapshot preparation. Portable staging supports PowerShell 7 on Linux.
 . (Join-Path $PSScriptRoot 'eui-install-safety.ps1')
 
 function Assert-EuiPortableArchive([string]$Archive, [string]$Target) {
@@ -191,10 +191,46 @@ function Assert-EuiSnapshotTocs([string]$Source, [string]$Target, [switch]$ForIn
     return $classes
 }
 
-function New-EuiPackage([string]$Source, [string]$Staging, [string]$Target, [switch]$ForInstall) {
+function Copy-EuiSnapshotFiles([string]$Source, [string]$Destination, [string[]]$SkipDirectories, [string[]]$SkipFiles) {
+    if ([IO.Directory]::Exists($Destination)) { throw "Snapshot copy destination already exists: '$Destination'." }
+    $null = [IO.Directory]::CreateDirectory($Destination)
+    foreach ($item in Get-ChildItem -LiteralPath $Source -Force -ErrorAction Stop) {
+        if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+            throw "Reparse point in snapshot: '$($item.FullName)'."
+        }
+        $target = Join-Path $Destination $item.Name
+        if ($item.PSIsContainer) {
+            if ($item.Name -in $SkipDirectories -or $item.FullName -in $SkipDirectories) { continue }
+            Copy-EuiSnapshotFiles $item.FullName $target $SkipDirectories $SkipFiles
+        } elseif ($item.Name -notin $SkipFiles -and $item.FullName -notin $SkipFiles) {
+            [IO.File]::Copy($item.FullName, $target, $false)
+        }
+    }
+}
+
+function New-EuiPackage([string]$Source, [string]$Staging, [string]$Target, [switch]$ForInstall, [switch]$PortableCopy) {
+    $separator = [IO.Path]::DirectorySeparatorChar
+    if ($PortableCopy -and $separator -eq '/') {
+        # Scope Unix paths to staging only; do not change the installer path guard.
+        function Assert-EuiPath([string]$Path) {
+            if (-not $Path.StartsWith('/') -or $Path -match '\\|(^|/)\.\.(/|$)') {
+                throw "Unsafe absolute staging path: '$Path'."
+            }
+            $full = [IO.Path]::GetFullPath($Path).TrimEnd('/')
+            if (-not $full) { throw 'Filesystem root is not a staging path.' }
+            for ($itemPath = $full; $itemPath; $itemPath = [IO.Path]::GetDirectoryName($itemPath)) {
+                try { $item = Get-Item -LiteralPath $itemPath -Force -ErrorAction Stop }
+                catch [System.Management.Automation.ItemNotFoundException] { continue }
+                if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+                    throw "Reparse point in staging path: '$itemPath'."
+                }
+            }
+            return $full
+        }
+    }
     $Source = Assert-EuiPath $Source; $Staging = Assert-EuiPath $Staging
     Assert-EuiTree $Source
-    if ($Staging.StartsWith($Source + '\', [StringComparison]::OrdinalIgnoreCase) -or $Source.StartsWith($Staging + '\', [StringComparison]::OrdinalIgnoreCase) -or $Source -ieq $Staging) { throw 'Source and staging must be disjoint.' }
+    if ($Staging.StartsWith($Source + $separator, [StringComparison]::OrdinalIgnoreCase) -or $Source.StartsWith($Staging + $separator, [StringComparison]::OrdinalIgnoreCase) -or $Source -ieq $Staging) { throw 'Source and staging must be disjoint.' }
     if (-not (Test-Path -LiteralPath $Staging -PathType Container) -or @(Get-ChildItem -LiteralPath $Staging -Force).Count) { throw 'Staging must be an existing empty directory.' }
     $meta = ConvertFrom-EuiPkgmeta ([IO.File]::ReadAllText((Join-Path $Source '.pkgmeta')))
     if ($meta['package-as'] -cne 'EllesmereUI') { throw 'The installer requires the EllesmereUI core package name.' }
@@ -233,7 +269,11 @@ function New-EuiPackage([string]$Source, [string]$Staging, [string]$Target, [swi
         elseif (Test-Path -LiteralPath $path -PathType Leaf) { $xf += $path }
     }
     $core = Join-Path $Staging $meta['package-as']
-    Invoke-Robocopy -Source $Source -Destination $core -ExtraArgs ($xd + $xf)
+    if ($PortableCopy) {
+        Copy-EuiSnapshotFiles $Source $core ($xd | Select-Object -Skip 1) ($xf | Select-Object -Skip 1)
+    } else {
+        Invoke-Robocopy -Source $Source -Destination $core -ExtraArgs ($xd + $xf)
+    }
     foreach ($src in $moves.Keys) {
         $relative = $src.Substring($meta['package-as'].Length + 1)
         if (Test-EuiPackageIgnored $relative $meta) { continue }

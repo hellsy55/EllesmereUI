@@ -2,6 +2,24 @@
 
 While a PTR target is listed in `pending_interface_targets` in `.tools/toc_policy.json`, withhold its installer and commit ZIPs. Use disposable staging only for validation.
 
+## Installer naming and authority
+
+Use this mapping for every EUI installable ZIP, including standalone requests,
+normal updates, Upstream Testing, PR Sandbox Testing and portable exports.
+
+| Source branch | Client | Final suffix |
+| --- | --- | --- |
+| `new-features` | `_retail_` | `_installer.zip` |
+| `12.2-PTR-features` | `_xptr_` | `_XPTR_installer.zip` |
+| `12.1.7-PTR-features` | reserved `_ptr_` | `_PTR_installer.zip` after explicit activation and compatibility validation |
+
+Use the exact branch from the protected manifest or verified snapshot locator.
+The suffix is a destination hint and must agree with independent evidence.
+Installable aliases are accepted by compatible consumers; authors emit
+`installer`. The reserved route remains disabled; withhold its ZIPs and never
+rename a protected artifact to obtain acceptance. Do not use v3 or downgrade
+protected input. Keep MiniLoot and AlterEgo conventions unchanged.
+
 ## Select purpose and freeze the batch
 
 For EUI changes intended for in-game testing and manual commit, deliver separate
@@ -21,9 +39,7 @@ base across cumulative rounds unless the user explicitly establishes a new batch
 or reconciles a changed base. Preserve and exclude unrelated local changes.
 Compare the original base with the complete final state, discarding intermediate
 operations that were reverted. Both-mode packages use independent bases, Git
-objects and validation. Name them `EllesmereUI_<description>_installer.zip` and
-`EllesmereUI_<description>_commit.zip` for Retail (`new-features`), inserting
-`_PTR` immediately before the purpose for `12.2-PTR-features`. Use `/` as the archive path separator. Deliver the current round's
+objects and validation. Use `EllesmereUI_<description>` followed by the suffix above for installers. Use `_commit.zip` for Retail and `_XPTR_commit.zip` for XPTR with their existing v2 protection. Use `/` as the archive path separator. Deliver the current round's
 artifacts and keep installer and commit ZIPs separate even with matching paths.
 
 ## Build two independent deltas
@@ -59,11 +75,14 @@ rollback behavior with the operational scripts.
 
 Both formats store compact UTF-8 JSON in the native ZIP/EOCD comment. Include
 `repository: "EllesmereUI"`, `deleted_files` and `installer_deleted_files`
-arrays (empty when no applicable removals). The independent installer uses
-`schema_version: 1` and applies only the installer deletion array. The default
-Retail destination and explicit PTR/XPTR selection are handled by
-`ApplyAddonInstaller.cmd`/its PowerShell script. Never route a PTR ZIP to Retail
-or silently fall back to another client. The installer previews the changes,
+arrays (empty when no applicable removals) on manifest-based deliveries. Retail
+independent installers use `schema_version: 1` and apply only the installer
+deletion array. XPTR requires the existing protected v2 approval path for
+manifest-based deliveries, or the independently verified published snapshot
+locator for a complete payload with no removals. Withhold any XPTR delta if
+the available producer cannot supply the required protection and approval.
+The Apply installer rechecks branch and destination before applying changes.
+No branch may fall back to another client. The installer previews the changes,
 uses its existing confirmation for effective deletions and preserves its
 backup/rollback path. After application the selected client can run `/reload`.
 

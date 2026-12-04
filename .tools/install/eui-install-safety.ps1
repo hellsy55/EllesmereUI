@@ -106,7 +106,7 @@ function Get-EuiPreparedFolders {
     param([string]$Staging)
     Assert-EuiTree $Staging
     $folders = @(Get-ChildItem -LiteralPath $Staging -Force -Directory | Sort-Object Name)
-    if (-not $folders.Count -or -not (Test-Path -LiteralPath (Join-Path $Staging 'EllesmereUI\EllesmereUI.toc') -PathType Leaf)) {
+    if (-not $folders.Count -or -not (Test-Path -LiteralPath (Join-Path $Staging 'EllesmereUI/EllesmereUI.toc') -PathType Leaf)) {
         throw 'Prepared package is empty or missing the core EllesmereUI.toc.'
     }
     if (@(Get-ChildItem -LiteralPath $Staging -Force -File).Count) { throw 'Unexpected loose file in prepared package.' }
@@ -125,7 +125,7 @@ function Get-EuiPreparedFolders {
                     $file = Get-EuiChildPath $localeFolder $parts[2]
                 } else {
                     foreach ($part in $parts) { Assert-EuiName $part }
-                    $file = Join-Path $folder.FullName $reference
+                    $file = Join-Path $folder.FullName ($reference.Replace('\', '/'))
                 }
                 if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { throw "Incomplete addon '$($folder.Name)': missing '$reference'." }
                 $references++

@@ -166,6 +166,37 @@ def bind_export_snapshot(text):
     return text.replace(original, replacement)
 
 
+def bind_export_name(text):
+    old = "$targetSuffix = if ($Package -eq 'PTREUI') { '_PTR' } else { '' }"
+    active = "$targetSuffix = if ($Package -eq 'PTREUI') { '_XPTR' } else { '' }"
+    if text.count(old) + text.count(active) != 1:
+        raise ValueError('Unexpected portable exporter filename boundary')
+    candidate = "$candidate = Join-Path $outputDir ($zipStem + $suffix + '.zip')"
+    named = """$candidateStem = if ($repository -ceq 'EllesmereUI') {
+            [regex]::Replace($zipStem, '(_XPTR_installer|_installer)$', ($suffix + '$1'))
+        } else { $zipStem + $suffix }
+        $candidate = Join-Path $outputDir ($candidateStem + '.zip')"""
+    if text.count(candidate) + text.count(named) != 1:
+        raise ValueError('Unexpected portable exporter duplicate-name boundary')
+    return text.replace(old, active).replace(candidate, named)
+
+
+def bind_destination(text, target):
+    client = '_xptr_' if target == PTR_TARGET else '_retail_'
+    probe = 'Invoke-EuiWriteProbe $addons'
+    guard = (f"if ($addons -inotmatch '\\\\{client}\\\\Interface\\\\AddOns$') "
+             "{ throw 'Wrong client AddOns directory for this EUI installer.' }")
+    if text.count(probe) != 1 or (guard in text and text.count(guard) != 1):
+        raise ValueError('Unexpected portable destination validation boundary')
+    if guard in text:
+        return text
+    line = re.compile(r'(?m)^([ ]*)' + re.escape(probe) + '$')
+    text, count = line.subn(lambda match: match[1] + guard + '\n' + match[0], text)
+    if count != 1:
+        raise ValueError('Missing portable destination validation boundary')
+    return text
+
+
 def build(source, output, ptr, refresh=False):
     if output.resolve().is_relative_to(ROOT):
         raise ValueError('Portable ZIPs must be outside the checkout')
@@ -232,7 +263,10 @@ def build(source, output, ptr, refresh=False):
                 text, count = normalization.subn('    Convert-EuiPortableText $stage', text)
                 if count != 1:
                     raise ValueError('Unexpected portable text normalization boundary')
+            if name == script:
+                text = bind_destination(text, target)
             if name == 'Export-InstallableZIP.ps1':
+                text = bind_export_name(text)
                 marker = '    New-PortableAddonZip -Source $prepared -Destination $tempZip'
                 if text.count(marker) != 1:
                     raise ValueError('Unexpected exporter ZIP creation boundary')

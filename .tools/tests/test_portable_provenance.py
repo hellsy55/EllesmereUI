@@ -31,7 +31,9 @@ def installer(target):
 EXPORTER = """    $commitSha = Resolve-AddonGitHubSnapshot -Repository $repository -Branch $branch
     if ($commitSha) { Write-Host "Commit selected: $commitSha" -ForegroundColor Cyan }
     Download-AddonGitHubArchive -Repository $repository -Branch $branch -CommitSha $commitSha -Destination $archive
+    $targetSuffix = if ($Package -eq 'PTREUI') { '_PTR' } else { '' }
     New-PortableAddonZip -Source $prepared -Destination $tempZip
+    $candidate = Join-Path $outputDir ($zipStem + $suffix + '.zip')
     # Export hash differs: $relative
 """
 
@@ -68,11 +70,13 @@ class PortableProvenance(unittest.TestCase):
                         install = package.read('fixture/' + script).decode('utf-8-sig')
                         self.assertIn(f"Expand-EuiTrustedSnapshot -Branch '{target}'", install)
                         self.assertIn("'-ExpectedDigest', $snapshot.Digest", install)
+                        self.assertIn(r'\\_xptr_\\Interface\\AddOns$' if ptr else r'\\_retail_\\Interface\\AddOns$', install)
                         self.assertNotIn('Download-AddonGitHubArchive', install)
                         self.assertIn('Convert-EuiPortableText $stage', install)
                         export = package.read('fixture/Export-InstallableZIP.ps1').decode('utf-8-sig')
                         self.assertIn('Get-EuiPublishedPolicy $branch $commitSha', export)
                         self.assertIn('Receive-EuiPinnedArchive $commitSha $archive', export)
+                        self.assertIn("if ($Package -eq 'PTREUI') { '_XPTR' } else { '' }", export)
                         self.assertIn('Set-EuiExportSnapshotComment $tempZip $branch $commitSha', export)
                         self.assertIn('fixture/eui-snapshot.ps1', package.namelist())
                     builder.build(output, root / f'{target}-refresh.zip', ptr=ptr, refresh=True)

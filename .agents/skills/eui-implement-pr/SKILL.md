@@ -39,7 +39,7 @@ staging as described in [TOC compatibility](../../references/toc-compatibility.m
 If the policy is missing, invalid or cannot establish the target's eligibility,
 report that limitation and withhold the installer. Otherwise ask in Portuguese:
 `Deseja que eu gere também um ZIP incremental pronto para instalar?`
-If declined, finish normally. If accepted, generate an `_installer.zip` containing
+If declined, finish normally. If accepted, use the branch-specific name and protection in the [installer contract](../../references/incremental-zip-delivery.md#installer-naming-and-authority). Withhold XPTR if an eligible protected delta cannot be verified. For an eligible installer, include
 only final contents of eligible added or modified runtime files from that net
 diff, with real addon folders ready for extraction over `Interface/AddOns`.
 Exclude unchanged files, infrastructure, documentation, AGENTS, tooling, and all
