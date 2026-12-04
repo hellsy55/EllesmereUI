@@ -474,7 +474,7 @@ function Read-Host {
 }
 
 function Check-Choice {
-    param([string]$Mode, [string[]]$ExpectedClients, [string[]]$Answers, [string]$Direct)
+    param([string]$Mode, [string[]]$ExpectedClients, [string[]]$Answers, [string]$Direct, [switch]$RejectDirect)
     $menu = @{ Input = [Collections.Generic.Queue[string]]::new(); Prompts = 0 }
     foreach ($answer in $Answers) { $menu.Input.Enqueue($answer) }
     $script:calls = [Collections.Generic.List[string]]::new()
@@ -489,20 +489,25 @@ function Check-Choice {
     $arguments = @{ WorkFolder = $work; Only = $Mode }
     if ($PSBoundParameters.ContainsKey('Direct')) { $arguments.InstallChoice = $Direct }
     $global:LASTEXITCODE = 0
-    $output = & $fixtureInstaller @arguments 6>&1
-    if ($?) { $exitCode = $LASTEXITCODE } else { throw 'Fixture installer failed.' }
-    if ($exitCode -ne 0 -or $menu.Prompts -ne @($Answers).Count) { throw 'Unexpected exit or prompt count.' }
+    $rejected = $false
+    try {
+        $output = & $fixtureInstaller @arguments 6>&1
+        if (-not $?) { throw 'Fixture installer failed.' }
+    } catch {
+        if (-not $RejectDirect -or $_.Exception.Message -cnotlike 'Invalid supplied installation choice.*') { throw }
+        $rejected = $true
+    }
+    if ($rejected -ne $RejectDirect.IsPresent) { throw 'Unexpected direct choice validation result.' }
+    if ($LASTEXITCODE -ne 0 -or $menu.Prompts -ne @($Answers).Count) { throw 'Unexpected exit or prompt count.' }
     $options = @($output | ForEach-Object { "$_" } | Where-Object { $_ -match '^\d\)' })
     $expectedOptions = @(
         if (@($Answers).Count -gt 0) {
             switch ($Mode) {
-                'Retail' { '1) Instalar Retail (_retail_).'; '2) Abortar instalacao.' }
-                'PTR' { '2) Instalar XPTR (_xptr_).'; '3) Abortar instalacao.' }
-                'Both' {
-                    '2) Instalar Retail + XPTR (_retail_ + _xptr_).'
-                    '3) Abortar instalacao.'
-                }
+                'Retail' { '1) Instalar Retail (_retail_).' }
+                'PTR' { '1) Instalar XPTR (_xptr_).' }
+                'Both' { '1) Instalar Retail + XPTR (_retail_ + _xptr_).' }
             }
+            '2) Abortar instalacao.'
         }
     )
     if (($options -join ';') -cne ($expectedOptions -join ';')) { throw 'Unexpected menu options.' }
@@ -528,30 +533,27 @@ try {
     $cases = @(
         @{ Mode = 'Retail'; Choice = '1'; ExpectedClients = @('_retail_') }
         @{ Mode = 'Retail'; Choice = '2' }
-        @{ Mode = 'PTR'; Choice = '2'; ExpectedClients = @('_xptr_') }
-        @{ Mode = 'PTR'; Choice = '3' }
-        @{ Mode = 'Both'; Choice = '2'; ExpectedClients = @('_retail_', '_xptr_') }
-        @{ Mode = 'Both'; Choice = '3' }
+        @{ Mode = 'PTR'; Choice = '1'; ExpectedClients = @('_xptr_') }
+        @{ Mode = 'PTR'; Choice = '2' }
+        @{ Mode = 'Both'; Choice = '1'; ExpectedClients = @('_retail_', '_xptr_') }
+        @{ Mode = 'Both'; Choice = '2' }
     )
     foreach ($case in $cases) {
         $arguments = @{ Mode = $case.Mode; ExpectedClients = $case.ExpectedClients }
         Check-Choice @arguments -Answers @($case.Choice)
         Check-Choice @arguments -Direct $case.Choice -Answers @()
     }
-    $invalid = @('a', 'b', '0', '', '4', ' 1 ')
-    Check-Choice -Mode Retail -Answers ($invalid + @('3', '2'))
-    Check-Choice -Mode PTR -Answers ($invalid + @('1', '3'))
-    Check-Choice -Mode Both -Answers ($invalid + @('1', '3'))
-    foreach ($invalidChoice in @(@{ Mode = 'Retail'; Choice = '3' }, @{ Mode = 'PTR'; Choice = '1' }, @{ Mode = 'Both'; Choice = '1' })) {
-        $rejected = $false
-        try { Check-Choice -Mode $invalidChoice.Mode -Direct $invalidChoice.Choice -Answers @() }
-        catch {
-            if ($_.Exception.Message -cnotlike 'Invalid supplied installation choice.*') { throw }
-            $rejected = $true
+    $invalid = @('3', '0', '4', 'a', '', ' 1 ', ' 2 ', '01')
+    $checks = 2 * $cases.Count
+    foreach ($mode in @('Retail', 'PTR', 'Both')) {
+        Check-Choice -Mode $mode -Answers ($invalid + '2')
+        $checks++
+        foreach ($choice in $invalid) {
+            Check-Choice -Mode $mode -Direct $choice -Answers @() -RejectDirect
+            $checks++
         }
-        if (-not $rejected -or $script:calls.Count) { throw 'Invalid supplied choice reached installation.' }
     }
-    Write-Host 'Passed 18 installation menu fixture tests.'
+    Write-Host "Passed $checks installation menu fixture tests."
 } finally {
     $resolved = [IO.Path]::GetFullPath($testRoot)
     if (-not $resolved.StartsWith([IO.Path]::GetTempPath(), [StringComparison]::OrdinalIgnoreCase)) { throw 'Unsafe fixture cleanup path.' }
