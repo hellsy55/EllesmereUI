@@ -1087,25 +1087,11 @@ local function BuildMenuBagsRepPage(pageName, parent, yOffset)
             })
         end
         local mc, bc = Ctl("MicroBar", "Micro Menu End Caps"), Ctl("BagBar", "Bag Bar End Caps")
-        local row
-        if microSkin and bagSkin then
-            _, h = W:DualRow(parent, y, microSkin, bagSkin);  y = y - h
-        end
-        if microSkin and not bagSkin then
-            row, h = W:DualRow(parent, y, microSkin, mc.Cfg());  y = y - h
-            mc.Build(row._rightRegion)
-            row, h = W:DualRow(parent, y, bc.Cfg(), EllesmereUI.BlankRowCfg());  y = y - h
-            bc.Build(row._leftRegion)
-        else
-            row, h = W:DualRow(parent, y, mc.Cfg(), bc.Cfg());  y = y - h
-            mc.Build(row._leftRegion)
-            bc.Build(row._rightRegion)
-        end
         -- Retail Bag Skin (WoW Forever only, EUI_ActionBars_RetailBags.lua):
         -- read at login, so a change asks for a reload.
+        local retailBagCfg
         if EllesmereUI.IS_FOREVER then
-            _, h = W:DualRow(parent, y,
-                { type="toggle", text="Retail Bag Skin", undoReload=true,
+            retailBagCfg = { type="toggle", text="Retail Bag Skin", undoReload=true,
                   tooltip="Shows the bag bar the way retail does: a round backpack, smaller round bag slots and the arrow that collapses them.",
                   getValue=function() return EAB.db.profile.retailBagSkin == true end,
                   setValue=function(v)
@@ -1117,8 +1103,24 @@ local function BuildMenuBagsRepPage(pageName, parent, yOffset)
                           confirmText = "Reload Now", cancelText = "Later",
                           reload = true,
                       })
-                  end },
-                EllesmereUI.BlankRowCfg());  y = y - h
+                  end }
+        end
+        local row
+        if microSkin and bagSkin then
+            _, h = W:DualRow(parent, y, microSkin, bagSkin);  y = y - h
+        end
+        if microSkin and not bagSkin then
+            row, h = W:DualRow(parent, y, microSkin, mc.Cfg());  y = y - h
+            mc.Build(row._rightRegion)
+            row, h = W:DualRow(parent, y, bc.Cfg(), retailBagCfg or EllesmereUI.BlankRowCfg());  y = y - h
+            bc.Build(row._leftRegion)
+        else
+            row, h = W:DualRow(parent, y, mc.Cfg(), bc.Cfg());  y = y - h
+            mc.Build(row._leftRegion)
+            bc.Build(row._rightRegion)
+            if retailBagCfg then
+                _, h = W:DualRow(parent, y, retailBagCfg, EllesmereUI.BlankRowCfg());  y = y - h
+            end
         end
     end
 

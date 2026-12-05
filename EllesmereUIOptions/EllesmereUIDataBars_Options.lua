@@ -2696,8 +2696,6 @@ initFrame:SetScript("OnEvent", function(self)
                     refreshAlpha = function() return b.useDynamicColor and 1 or 0.3 end }
             end
             local bgRow
-            local bgRightCfg
-            if isSpacer then bgRightCfg = EllesmereUI.BlankRowCfg() else bgRightCfg = colorCfg end
             bgRow, h = W:DualRow(parent, y,
                 { type = "toggle", text = "Block Background",
                   getValue = function() return b.bg ~= nil end,
@@ -2710,7 +2708,7 @@ initFrame:SetScript("OnEvent", function(self)
                       Apply()
                       EllesmereUI:RefreshPage()
                   end },
-                bgRightCfg);  y = y - h
+                not isSpacer and colorCfg or nil);  y = y - h
             -- The block background's Gradient (the parent's gradient swatch),
             -- left of the color swatch it starts from: to its own color at the
             -- background's opacity (bgGradientEnabled / bgGradientDir /
@@ -2828,7 +2826,7 @@ initFrame:SetScript("OnEvent", function(self)
             -- WoW Forever has no Mythic+ teleports, so the travel block builds
             -- no Show M+ Portals toggle there: its Icon Color row is handed to
             -- the type rows instead, where it pairs with Left Click.
-            local travelIconCfg
+            local travelIconCfg, pendingIconColorCfg
             local ICON_COLOR_BLOCKS = {
                 durability = true, gold = true, travel = true, spec = true,
                 profession = true, profession2 = true, currency = true,
@@ -2946,7 +2944,7 @@ initFrame:SetScript("OnEvent", function(self)
                 end
                 -- Gold / travel: a type row rides the Icon Color row's
                 -- otherwise-empty right slot instead of trailing alone below.
-                local iconRowRight = EllesmereUI.BlankRowCfg()
+                local iconRowRight
                 if b.type == "travel" and not EllesmereUI.IS_FOREVER then
                     -- Default ON (nil = shown), so this can't use MkToggle's
                     -- `== true` read.
@@ -3030,9 +3028,10 @@ initFrame:SetScript("OnEvent", function(self)
                 end
                 if b.type == "travel" and EllesmereUI.IS_FOREVER then
                     travelIconCfg = iconColorCfg
+                elseif iconRowRight then
+                    _, h = W:DualRow(parent, y, iconColorCfg, iconRowRight);  y = y - h
                 else
-                    _, h = W:DualRow(parent, y,
-                        iconColorCfg, iconRowRight);  y = y - h
+                    pendingIconColorCfg = iconColorCfg
                 end
             end
 
@@ -3620,9 +3619,10 @@ initFrame:SetScript("OnEvent", function(self)
                     end }
                 if b.type ~= "micromenu" then typeRows[#typeRows + 1] = iconStyleCfg end
             end
+            if pendingIconColorCfg then typeRows[#typeRows + 1] = pendingIconColorCfg end
             for k = 1, #typeRows, 2 do
                 local rightCfg = typeRows[k + 1]
-                if not rightCfg then rightCfg = EllesmereUI.BlankRowCfg() end
+                if not rightCfg and b.type ~= "micromenu" then rightCfg = EllesmereUI.BlankRowCfg() end
                 row, h = W:DualRow(parent, y, typeRows[k], rightCfg);  y = y - h
                 -- Travel: the first three rows hold the click dropdowns on their left.
                 if travelClickDD and k <= 5 then travelClickDD[(k + 1) / 2] = row._leftRegion._control end

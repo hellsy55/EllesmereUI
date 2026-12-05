@@ -3519,13 +3519,11 @@ function ns.BM_BuildPage(pageName, parent, yOffset)
         end
 
         -- Own Only is per-INDICATOR (no per-source dropdown).
-        local function BuildOwnOnlyRow()
-            SettingsRow(
-                { type="toggle", text="Own Only",
-                  tooltip="Only show buffs cast by you.",
-                  getValue=function() return ind.ownOnly == true end,
-                  setValue=function(v) ind.ownOnly = v and true or false; ReloadAndUpdate() end },
-                { type="label", text="" })
+        local function OwnOnlyCfg()
+            return { type="toggle", text="Own Only",
+                tooltip="Only show buffs cast by you.",
+                getValue=function() return ind.ownOnly == true end,
+                setValue=function(v) ind.ownOnly = v and true or false; ReloadAndUpdate() end }
         end
 
         -- Auto-default growth direction based on position
@@ -4172,7 +4170,7 @@ function ns.BM_BuildPage(pageName, parent, yOffset)
                 -- Unreachable: square is handled by the icon/square path above.
 
             else
-                -- Other placed types (future): Position + cog
+                -- Other placed types (future): Position + cog | Own Only
                 local posRow = SettingsRow(
                     { type="dropdown", text="Position", values=POSITION_VALUES, order=POSITION_ORDER,
                       getValue=function() return ind.position or "TOPLEFT" end,
@@ -4181,7 +4179,7 @@ function ns.BM_BuildPage(pageName, parent, yOffset)
                           ReloadAndUpdate()
                           EllesmereUI:RefreshPage()
                       end },
-                    { type="label", text="" })
+                    OwnOnlyCfg())
                 do
                     local rgn = posRow._leftRegion
                     EllesmereUI.BuildInlineCog(rgn, {
@@ -4196,7 +4194,6 @@ function ns.BM_BuildPage(pageName, parent, yOffset)
                         },
                     })
                 end
-                BuildOwnOnlyRow()
             end
 
         else

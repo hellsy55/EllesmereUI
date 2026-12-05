@@ -878,18 +878,6 @@ local function BuildFriendlyPage(pageName, parent, yOffset)
             UpdatePreview()
           end });  y = y - h
 
-    -- Health Ticks and Health Animations switches for the health bar plate
-    -- (Nameplate style only, as the bar's own rows).
-    if plateStyle and EllesmereUI.HealthTicksPlaceCfg and EllesmereUI.HealthAnimationsPlaceCfg then
-        local ticks, anim = EllesmereUI.HealthTicksPlaceCfg("friendly"), EllesmereUI.HealthAnimationsPlaceCfg("friendly")
-        local placeRow
-        placeRow, h = W:DualRow(parent, y, ticks, anim.damage);  y = y - h
-        ticks.attach(placeRow._leftRegion)
-        anim.AddEditLook(placeRow._rightRegion, "dmg")
-        placeRow, h = W:DualRow(parent, y, anim.heal, EllesmereUI.BlankRowCfg());  y = y - h
-        anim.AddEditLook(placeRow._leftRegion, "heal")
-    end
-
     ---------------------------------------------------------------
     --  Friendly pets: the pet plate's owner line
     ---------------------------------------------------------------
@@ -987,7 +975,7 @@ local function BuildFriendlyPage(pageName, parent, yOffset)
         })
     end
 
-    -- Friendly Names Not Clickable | Status Tags, the section's last row. Status
+    -- Friendly Names Not Clickable | Status Tags. Status
     -- Tags is a checklist over friendlyStatusTagAFK and friendlyStatusTagDND (both
     -- off); its stand-in dropdown reads both keys, so Spec Overrides know the slot.
     local tagsRow
@@ -1075,6 +1063,18 @@ local function BuildFriendlyPage(pageName, parent, yOffset)
         end)
     end
     SearchWords("Status Tags", "FRIENDLY PLAYERS", "AFK", "Do Not Disturb", "DND", "Away", "Busy")
+
+    -- Health Ticks and Health Animations switches for the health bar plate
+    -- (Nameplate style only, as the bar's own rows).
+    if plateStyle and EllesmereUI.HealthTicksPlaceCfg and EllesmereUI.HealthAnimationsPlaceCfg then
+        local ticks, anim = EllesmereUI.HealthTicksPlaceCfg("friendly"), EllesmereUI.HealthAnimationsPlaceCfg("friendly")
+        local placeRow
+        placeRow, h = W:DualRow(parent, y, ticks, anim.damage);  y = y - h
+        ticks.attach(placeRow._leftRegion)
+        anim.AddEditLook(placeRow._rightRegion, "dmg")
+        placeRow, h = W:DualRow(parent, y, anim.heal, EllesmereUI.BlankRowCfg());  y = y - h
+        anim.AddEditLook(placeRow._leftRegion, "heal")
+    end
 
     _, h = W:Spacer(parent, y, 20);  y = y - h
 

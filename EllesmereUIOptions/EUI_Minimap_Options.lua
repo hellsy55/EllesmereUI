@@ -969,33 +969,31 @@ initFrame:SetScript("OnEvent", function(self)
                 local m = MinimapDB(); if not m then return end
                 m.openMicroMenuOnMiddleClick = v
               end }
-        if EllesmereUI.IS_FOREVER then
-            _, h = W:DualRow(parent, y, middleClickCfg, EllesmereUI.BlankRowCfg())
-        else
-            _, h = W:DualRow(parent, y, portalsScaleCfg, middleClickCfg)
-        end
-        y = y - h
-
-        -- Friends Tooltip Cap (+ cog: Show Notes) | Custom Tooltip Size
-        local friendsCapRow
-        friendsCapRow, h = W:DualRow(parent, y,
-            { type="slider", text="Friends Tooltip Cap", min=0, max=30, step=1,
+        local friendsCfg = { type="slider", text="Friends Tooltip Cap", min=0, max=30, step=1,
               tooltip="Max rows per section. 0 shows up to 30.",
               getValue=function() local m = MinimapDB(); return m and m.friendsMaxRows or 0 end,
               setValue=function(v)
                 local m = MinimapDB(); if not m then return end
                 m.friendsMaxRows = v
-              end },
-            { type="slider", text="Custom Tooltip Size", min=0.5, max=2.0, step=0.01,
+               end }
+        local sizeCfg = { type="slider", text="Custom Tooltip Size", min=0.5, max=2.0, step=0.01,
               getValue=function() local m = MinimapDB(); return m and m.customTooltipScale or 1.0 end,
               setValue=function(v)
                 local m = MinimapDB(); if not m then return end
                 m.customTooltipScale = v
               end }
-        );  y = y - h
+        local friendsCapRow, friendsRegion
+        if EllesmereUI.IS_FOREVER then
+            friendsCapRow, h = W:DualRow(parent, y, middleClickCfg, friendsCfg);  y = y - h
+            friendsRegion = friendsCapRow._rightRegion
+        else
+            _, h = W:DualRow(parent, y, portalsScaleCfg, middleClickCfg);  y = y - h
+            friendsCapRow, h = W:DualRow(parent, y, friendsCfg, sizeCfg);  y = y - h
+            friendsRegion = friendsCapRow._leftRegion
+        end
         -- Inline cog on Friends Tooltip Cap: Show Notes
         do
-            EllesmereUI.BuildInlineCog(friendsCapRow._leftRegion, {
+            EllesmereUI.BuildInlineCog(friendsRegion, {
                 title = "Friends Tooltip",
                 rows = {
                     { type = "toggle", label = "Show Notes",
@@ -1147,7 +1145,7 @@ initFrame:SetScript("OnEvent", function(self)
                 m.flyoutAutoClose = v
                 EllesmereUI:RefreshPage()
               end },
-            EllesmereUI.BlankRowCfg())
+            EllesmereUI.IS_FOREVER and sizeCfg or EllesmereUI.BlankRowCfg())
         do
             EllesmereUI.BuildInlineCog(autoCloseRow._leftRegion, {
                 disabled = function() local m = MinimapDB(); return not (m and m.flyoutAutoClose) end,

@@ -66,6 +66,12 @@ Run the guardrails before you commit:
 python3 .tools/guardrails.py
 ```
 
+On `new-features` and `12.2-PTR-features`, also run
+`<python_runtime> -B .tools/options_layout.py --validate` on the final candidate
+before staged review or commit. A failed or unavailable layout check blocks the
+workflow. The update skill applies the same checkpoint to no-ops and
+fast-forwards. GitHub Actions runs it on pushes and PRs to both feature branches.
+
 Before reviewing, editing, integrating, or testing Lua, changing guardrail rules or exceptions, or running pre-commit validation (including documentation-only commits), read [Lua guardrails and contribution details](.agents/references/lua-guardrails.md) in full. This is mandatory in both Local and Cloud; read it directly, not only through skill discovery. It preserves the checker scope/base selection, all detailed rules, exception syntax and expiry, and rule-maintenance requirements. If it cannot be read, stop the affected operation.
 
 - Do not compare, index, or do arithmetic on secret values (12.x combat aura and unit data). Pass them straight to the widget API that accepts them.

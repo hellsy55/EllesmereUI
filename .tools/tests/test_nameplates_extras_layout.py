@@ -47,8 +47,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", type=Path, default=Path(__file__).resolve().parents[2] /
                         "EllesmereUIOptions/Nameplates_Options/GeneralPage_Options.lua")
+    parser.add_argument("--preflight", action="store_true")
     args = parser.parse_args()
     try:
+        if args.preflight:
+            run(b'assert(_VERSION == "Lua 5.1", "Expected a Lua 5.1 interpreter")')
+            return
         harness = Path(__file__).with_suffix(".lua").read_bytes()
         run(b'assert(_VERSION == "Lua 5.1", "Expected a Lua 5.1 interpreter")\n' +
             harness + b"\ncheck(function()\n" + args.source.read_bytes() +

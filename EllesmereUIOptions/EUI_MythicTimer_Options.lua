@@ -544,7 +544,7 @@ initFrame:SetScript("OnEvent", function(self)
               disabledTooltip=_barsReq,
               getValue=function() return Cfg("customBorderStyle") == true end,
               setValue=function(v) Set("customBorderStyle", v); ApplyBorder(); EllesmereUI:RefreshPage(true) end },
-            EllesmereUI.BlankRowCfg())
+            nil)
         y = y - h
         -- Corner Radius of the timer bar (each Gaps segment) and the forces bar
         -- (barCornerRadius, unset = square; 0 clears the key). Greys while a

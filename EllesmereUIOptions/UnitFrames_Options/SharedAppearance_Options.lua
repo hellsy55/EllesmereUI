@@ -1673,7 +1673,7 @@ function ns.UFO_BuildPortraitSection(parent, y, ctx)
               end
               SSet("portraitNonPlayer", v)
           end }),
-        EllesmereUI.BlankRowCfg());  y = y - h
+        nil);  y = y - h
     -- Sync icon: carries the opt-in with the choice.
     if not EllesmereUI._prebuilding then
         local rgn = nonPlayerRow._leftRegion

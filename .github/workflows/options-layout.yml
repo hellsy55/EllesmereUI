@@ -1,0 +1,22 @@
+name: Options layout
+
+on:
+  push:
+    branches: [new-features, 12.2-PTR-features]
+  pull_request:
+    branches: [new-features, 12.2-PTR-features]
+
+permissions:
+  contents: read
+
+jobs:
+  layout:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Lua 5.1
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq lua5.1
+      - name: Validate options layout
+        run: python3 -B .tools/options_layout.py --validate

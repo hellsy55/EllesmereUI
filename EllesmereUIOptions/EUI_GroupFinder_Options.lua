@@ -224,8 +224,7 @@ initFrame:SetScript("OnEvent", function(self)
         if PGFLoaded() then
             _, h = W:DualRow(parent, y,
                 { type = "label", text = EUI.COLOR_CODES.ERROR
-                    .. EllesmereUI.L("Premade Groups Filter is loaded. Disable it to use the Group Finder.") .. "|r" },
-                EUI.BlankRowCfg());  y = y - h
+                    .. EllesmereUI.L("Premade Groups Filter is loaded. Disable it to use the Group Finder.") .. "|r" });  y = y - h
         end
 
         if EUI.IS_FOREVER then y = AddForeverSections(parent, y) else y = AddListSections(parent, y) end

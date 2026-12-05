@@ -1279,13 +1279,15 @@ initFrame:SetScript("OnEvent", function(self)
     --  slot. The page rebuilds on add and remove, so the slots never need
     --  in-place updates.
     ---------------------------------------------------------------------------
-    local function BuildForeverCustomRows(parent, y, lead)
+    local function BuildForeverCustomRows(parent, y, slots, regions)
         local f = FDB()
         local ids = f and f.customIDs
         local newGroupSlot = { type="labeledButton", text="New Spell Group", buttonText="Create", width=90,
             tooltip="Reminds you when none of the group's auras are active.",
             onClick=function() PromptSpellGroupName() end }
-        local n = 2 + (ids and #ids or 0)
+        slots[#slots + 1] = newGroupSlot
+        local customStart = #slots
+        local n = customStart + (ids and #ids or 0)
         local W = EllesmereUI.Widgets
         local PPx = EllesmereUI.PanelPP
         local function Slot(id)
@@ -1294,9 +1296,8 @@ initFrame:SetScript("OnEvent", function(self)
                 tooltip="Reminds you when this buff is missing, for the ticked classes." }
         end
         local function SlotAt(k)
-            if k == 1 then return lead end
-            if k == 2 then return newGroupSlot end
-            local id = ids and ids[k - 2]
+            if k <= customStart then return slots[k] end
+            local id = ids and ids[k - customStart]
             return id and Slot(id) or EllesmereUI.BlankRowCfg()
         end
         local function Remove(id)
@@ -1365,9 +1366,10 @@ initFrame:SetScript("OnEvent", function(self)
         end
         for k = 1, n, 2 do
             local row, h = W:DualRow(parent, y, SlotAt(k), SlotAt(k + 1))
+            regions[k], regions[k + 1] = row._leftRegion, row._rightRegion
             if ids and not EllesmereUI._prebuilding then
-                DressSlot(row._leftRegion, ids[k - 2])
-                DressSlot(row._rightRegion, ids[k - 1])
+                DressSlot(row._leftRegion, ids[k - customStart])
+                DressSlot(row._rightRegion, ids[k + 1 - customStart])
             end
             y = y - h
         end
@@ -2016,17 +2018,19 @@ initFrame:SetScript("OnEvent", function(self)
         do
             local GO = EllesmereUI.GlowOptions
             local abrDesc = abrGlowDesc
-            local rowGlow
-            rowGlow, h = W:DualRow(parent, y,
-                abrDesc and GO.DropdownSpec(abrDesc, "Glow Type") or EllesmereUI.BlankRowCfg(),
-                { type="slider", text="Opacity", min=0, max=1, step=0.05,
+            local opacityCfg = { type="slider", text="Opacity", min=0, max=1, step=0.05,
                   getValue=function() local d = DDB(); return d and d.opacity or 1 end,
                   setValue=function(v)
                       local d = DDB(); if not d then return end; d.opacity = v
                       RefreshAll(); UpdatePreviewHeader()
                   end }
-            );  y = y - h
-            if abrDesc then GO.AttachInline(rowGlow._leftRegion, abrDesc) end
+            if abrDesc then
+                local rowGlow
+                rowGlow, h = W:DualRow(parent, y, GO.DropdownSpec(abrDesc, "Glow Type"), opacityCfg);  y = y - h
+                GO.AttachInline(rowGlow._leftRegion, abrDesc)
+            else
+                _, h = W:DualRow(parent, y, opacityCfg, EllesmereUI.BlankRowCfg());  y = y - h
+            end
         end
 
         _, h = W:Spacer(parent, y, 20);  y = y - h
@@ -2224,13 +2228,17 @@ initFrame:SetScript("OnEvent", function(self)
                     local f = FDB(); if not f then return end; f.treasure = v
                     RefreshAll()
                 end }
+            selfSlots[#selfSlots + 1] = { type="input", text="Add Custom Spell", inputStyle="popup", placeholder="Spell ID", inputWidth=110,
+                  tooltip="Press Enter to add. Unknown IDs are ignored.",
+                  getValue=function() return "" end,
+                  setValue=function(text)
+                      local f = FDB()
+                      if not f then return end
+                      f.customIDs = f.customIDs or {}
+                      AddSpellIDToList(f.customIDs, text)
+                  end }
             local selfRegions = {}
-            for i = 1, #selfSlots, 2 do
-                local row
-                row, h = W:DualRow(parent, y, selfSlots[i], selfSlots[i + 1] or EllesmereUI.BlankRowCfg())
-                selfRegions[i], selfRegions[i + 1] = row._leftRegion, row._rightRegion
-                y = y - h
-            end
+            y = BuildForeverCustomRows(parent, y, selfSlots, selfRegions)
 
             EllesmereUI.BuildInlineCog(selfRegions[gatherIdx], {
                 title = "Gathering Tracking",
@@ -2322,16 +2330,6 @@ initFrame:SetScript("OnEvent", function(self)
                 EllesmereUI.RegisterWidgetRefresh(cbDDRefresh)
             end
 
-            y = BuildForeverCustomRows(parent, y,
-                { type="input", text="Add Custom Spell", inputStyle="popup", placeholder="Spell ID", inputWidth=110,
-                  tooltip="Press Enter to add. Unknown IDs are ignored.",
-                  getValue=function() return "" end,
-                  setValue=function(text)
-                      local f = FDB()
-                      if not f then return end
-                      f.customIDs = f.customIDs or {}
-                      AddSpellIDToList(f.customIDs, text)
-                  end })
             y = BuildForeverGroupSections(parent, y)
 
             _, h = W:Spacer(parent, y, 20);  y = y - h

@@ -193,7 +193,7 @@ function ns.ERB_BuildClassResourceSection(parent, y, ctx)
                       p.secondary.armsSweepingStrikesBar = v; RebuildClass()
                       EllesmereUI:RefreshPage()
                   end },
-                EllesmereUI.BlankRowCfg()
+                nil
             );  y = y - h
         end
         local function _IsFireMage()
@@ -214,7 +214,7 @@ function ns.ERB_BuildClassResourceSection(parent, y, ctx)
                       p.secondary.fireMageFireBlastBar = v; RebuildClass()
                       EllesmereUI:RefreshPage()
                   end },
-                EllesmereUI.BlankRowCfg()
+                nil
             );  y = y - h
             EllesmereUI.BuildInlineCog(fbRow._leftRegion, {
                 disabled = function() local p = DB(); return not (p and p.secondary.fireMageFireBlastBar) end,

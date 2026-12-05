@@ -2029,43 +2029,25 @@ initFrame:SetScript("OnEvent", function(self)
         -- -- INPUT FIELD -------------------------------------------------------
         _, h = W:SectionHeader(parent, "INPUT FIELD", y); y = y - h
 
-        -- Stock styles keep Blizzard's own input box, its height and place.
-        -- WoW Forever's box is ours, always below: its height alone.
-        if not STOCK or FV then
-        local ebHeightCfg = { type="slider", text="Edit Box Height", min=10, max=60, step=1,
+        -- Stock styles keep Blizzard's input position. Forever only offers height.
+        do
+            local ebHeightCfg = { type="slider", text="Edit Box Height", min=10, max=60, step=1,
               getValue=function() return Cfg("editBoxHeight") or 23 end,
               setValue=function(v)
                   Set("editBoxHeight", v)
                   if ECHAT.ApplyInputPosition then ECHAT.ApplyInputPosition() end
               end }
-        if FV then
-        _, h = W:DualRow(parent, y, ebHeightCfg, EllesmereUI.BlankRowCfg())
-        else
-        _, h = W:DualRow(parent, y,
-            { type="toggle", text="Input on Top",
-              getValue=function() return Cfg("inputOnTop") or false end,
-              setValue=function(v)
-                  Set("inputOnTop", v)
-                  if ECHAT.ApplyInputPosition then ECHAT.ApplyInputPosition() end
-              end },
-            ebHeightCfg)
-        end
-        y = y - h
-        end -- not STOCK or FV
-
-        do
             local fontValues, fontOrder = EllesmereUI.BuildFontDropdownData()
             fontValues.__chat = "Chat Font"
             table.insert(fontOrder, 1, "__chat")
-            _, h = W:DualRow(parent, y,
-                { type="dropdown", text="Edit Box Font",
+            local fontCfg = { type="dropdown", text="Edit Box Font",
                   values=fontValues, order=fontOrder,
                   getValue=function() return Cfg("editBoxFont") or "__chat" end,
                   setValue=function(v)
                       Set("editBoxFont", v)
                       if ECHAT.ApplyFonts then ECHAT.ApplyFonts() end
-                  end },
-                { type="slider", text="Edit Box Font Size", min=8, max=24, step=1,
+                   end }
+            local sizeCfg = { type="slider", text="Edit Box Font Size", min=8, max=24, step=1,
                   getValue=function()
                       if Cfg("editBoxFontSize") then return Cfg("editBoxFontSize") end
                       local size
@@ -2075,8 +2057,23 @@ initFrame:SetScript("OnEvent", function(self)
                   setValue=function(v)
                       Set("editBoxFontSize", v)
                       if ECHAT.ApplyFonts then ECHAT.ApplyFonts() end
-                  end })
-            y = y - h
+                   end }
+            if FV then
+                _, h = W:DualRow(parent, y, ebHeightCfg, fontCfg);  y = y - h
+                _, h = W:DualRow(parent, y, sizeCfg, EllesmereUI.BlankRowCfg());  y = y - h
+            else
+                if not STOCK then
+                    _, h = W:DualRow(parent, y,
+                        { type="toggle", text="Input on Top",
+                          getValue=function() return Cfg("inputOnTop") or false end,
+                          setValue=function(v)
+                              Set("inputOnTop", v)
+                              if ECHAT.ApplyInputPosition then ECHAT.ApplyInputPosition() end
+                          end },
+                        ebHeightCfg);  y = y - h
+                end
+                _, h = W:DualRow(parent, y, fontCfg, sizeCfg);  y = y - h
+            end
         end
 
         -- -- EXTRAS ------------------------------------------------------------
