@@ -5065,64 +5065,6 @@ local function InitBuffBarsPage(PP, DB, Refresh, FONT_PATH, GetCDMOptOutline, Ga
         -----------------------------------------------------------------------
         _, h = W:SectionHeader(parent, "EXTRAS", y);  y = y - h
 
-        -- Row 1: Pandemic Glow (dropdown + swatch + cog + sync) | Stack Based
-        -- Bar (buff bars only; page rebuilds on selection change, so cd/utility
-        -- bars get a blank slot). Stack Based Bar is inert until Max Stacks is
-        -- enabled below. WoW Forever (ns.CDM_NO_PANDEMIC): Stack Based Bar alone.
-        do
-            -- Shared glow controls over the bar's pandemic keys (the Glows page's
-            -- Tracked Buff Bar descriptor, resolving the selected bar).
-            local GO = EllesmereUI.GlowOptions
-            local tbbDesc = ns._CDM_TbbGlowDesc(SelectedTBB, function() RefreshTBB() end)
-
-            local bd0 = SelectedTBB()
-            local rightSlot
-            if bd0 and bd0.trackType ~= "cooldown" then
-                rightSlot = { type = "toggle", text = "Stack Based Bar",
-                    tooltip = "Fills by stacks out of Max Stacks. Needs Enable Max Stacks.",
-                    getValue = function() local bd = SelectedTBB(); return bd and bd.stackBasedBar end,
-                    setValue = function(v)
-                        local bd = SelectedTBB(); if not bd then return end
-                        bd.stackBasedBar = v and true or false; RefreshTBB()
-                    end }
-            else
-                rightSlot = EllesmereUI.BlankRowCfg()
-            end
-
-            if ns.CDM_NO_PANDEMIC then
-                if rightSlot.type ~= "label" then
-                    _, h = W:DualRow(parent, y, rightSlot, EllesmereUI.BlankRowCfg());  y = y - h
-                end
-            else
-                local tbbPanRow
-                tbbPanRow, h = W:DualRow(parent, y, GO.DropdownSpec(tbbDesc, "Pandemic Glow",
-                    "Show a glow on the bar when the remaining duration is in the pandemic window (last 30%)"), rightSlot);  y = y - h
-                GO.AttachInline(tbbPanRow._leftRegion, tbbDesc)
-
-                -- Apply All
-                if EllesmereUI.BuildSyncIcon and EllesmereUI.ApplyPandemicGlowToAll then
-                    EllesmereUI.BuildSyncIcon({
-                        region = tbbPanRow._leftRegion,
-                        undoBarrier = true,   -- also writes Nameplates and other bars' stores
-                        tooltip = "Apply this pandemic glow to Nameplates, all CDM bars, and other tracking bars. A surface that can't show a style uses its closest match.",
-                        isSynced = function()
-                            local src = SelectedTBB(); if not src then return true end
-                            return EllesmereUI.IsPandemicGlowSyncedToAll(EllesmereUI.PandemicPayloadFromRectBar(src), { skipTbbBar = src })
-                        end,
-                        onClick = function()
-                            local src = SelectedTBB(); if not src then return end
-                            EllesmereUI.ApplyPandemicGlowToAll(EllesmereUI.PandemicPayloadFromRectBar(src), { skipTbbBar = src })
-                            RefreshTBB()
-                        end,
-
-                        alwaysAvailable = true,
-                        multiApply = EllesmereUI.PandemicMultiApply({ skipTbbBar = SelectedTBB() },
-                            function() return EllesmereUI.PandemicPayloadFromRectBar(SelectedTBB()) end, function() RefreshTBB() end),
-                    })
-                end
-            end
-        end
-
         -- Row 2: Enable Max Stacks (toggle + inline slider) | Ticks at Stacks (label + inline input)
         local function maxStacksOff()
             local bd = SelectedTBB()
@@ -5357,6 +5299,62 @@ local function InitBuffBarsPage(PP, DB, Refresh, FONT_PATH, GetCDMOptOutline, Ga
             end
             EllesmereUI.RegisterWidgetRefresh(function() updateThreshSwatch(); UpdateThreshSwatchState() end)
             UpdateThreshSwatchState()
+        end
+
+        -- Final row: Pandemic Glow (dropdown + swatch + cog + sync) | Stack Based
+        -- Bar (buff bars only; page rebuilds on selection change, so cd/utility
+        -- bars get a blank slot). Stack Based Bar is inert until Max Stacks is
+        -- enabled below. WoW Forever (ns.CDM_NO_PANDEMIC): Stack Based Bar alone.
+        do
+            -- Shared glow controls over the bar's pandemic keys (the Glows page's
+            -- Tracked Buff Bar descriptor, resolving the selected bar).
+            local GO = EllesmereUI.GlowOptions
+            local tbbDesc = ns._CDM_TbbGlowDesc(SelectedTBB, function() RefreshTBB() end)
+
+            local bd0 = SelectedTBB()
+            local rightSlot
+            if bd0 and bd0.trackType ~= "cooldown" then
+                rightSlot = { type = "toggle", text = "Stack Based Bar",
+                    tooltip = "Fills by stacks out of Max Stacks. Needs Enable Max Stacks.",
+                    getValue = function() local bd = SelectedTBB(); return bd and bd.stackBasedBar end,
+                    setValue = function(v)
+                        local bd = SelectedTBB(); if not bd then return end
+                        bd.stackBasedBar = v and true or false; RefreshTBB()
+                    end }
+            end
+
+            if ns.CDM_NO_PANDEMIC then
+                if rightSlot then
+                    _, h = W:DualRow(parent, y, rightSlot, EllesmereUI.BlankRowCfg());  y = y - h
+                end
+            else
+                local tbbPanRow
+                tbbPanRow, h = W:DualRow(parent, y, GO.DropdownSpec(tbbDesc, "Pandemic Glow",
+                    "Show a glow on the bar when the remaining duration is in the pandemic window (last 30%)"), rightSlot or EllesmereUI.BlankRowCfg());  y = y - h
+                GO.AttachInline(tbbPanRow._leftRegion, tbbDesc)
+
+                -- Apply All
+                if EllesmereUI.BuildSyncIcon and EllesmereUI.ApplyPandemicGlowToAll then
+                    EllesmereUI.BuildSyncIcon({
+                        region = tbbPanRow._leftRegion,
+                        undoBarrier = true,   -- also writes Nameplates and other bars' stores
+                        tooltip = "Apply this pandemic glow to Nameplates, all CDM bars, and other tracking bars. A surface that can't show a style uses its closest match.",
+                        isSynced = function()
+                            local src = SelectedTBB(); if not src then return true end
+                            return EllesmereUI.IsPandemicGlowSyncedToAll(EllesmereUI.PandemicPayloadFromRectBar(src), { skipTbbBar = src })
+                        end,
+                        onClick = function()
+                            local src = SelectedTBB(); if not src then return end
+                            EllesmereUI.ApplyPandemicGlowToAll(EllesmereUI.PandemicPayloadFromRectBar(src), { skipTbbBar = src })
+                            RefreshTBB()
+                        end,
+
+                        alwaysAvailable = true,
+                        multiApply = EllesmereUI.PandemicMultiApply({ skipTbbBar = SelectedTBB() },
+                            function() return EllesmereUI.PandemicPayloadFromRectBar(SelectedTBB()) end, function() RefreshTBB() end),
+                    })
+                end
+            end
         end
 
         -- Preview click-navigation map: preview element -> section + row.

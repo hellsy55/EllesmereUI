@@ -87,9 +87,7 @@ the user's approved conflict resolution leaves no unmerged paths, run:
 <python_runtime> -B .tools/normalize_tocs.py fix --target <destination-branch>
 <python_runtime> -B .tools/normalize_tocs.py check --target <destination-branch>
 <python_runtime> -B .tools/tests/test_toc_policy.py
-<python_runtime> -B .tools/tests/test_options_layout.py
-<python_runtime> -B .tools/options_layout.py
-<python_runtime> -B .tools/tests/test_nameplates_extras_layout.py
+<python_runtime> -B .tools/options_layout.py --validate
 <python_runtime> -B .tools/guardrails.py
 git diff --check
 ```
@@ -108,15 +106,16 @@ Retail: retain the existing Sync A authorization check.
 
 ### Options layout checkpoint
 
-In Local and Cloud, run the three layout commands above for every final Retail
+In Local and Cloud, run the layout checkpoint above for every final Retail
 and PTR candidate, including no-ops and fast-forwards, before staged review,
 commit, publication or update completion. For an isolated candidate, use the
-validators from the verified workflow checkout with `--root <candidate-tree>`
-for the source scan and `--source <candidate-GeneralPage_Options.lua>` for the
-Nameplates fixture. Keep the validators in both maintained branches through
+validators from the verified workflow checkout with
+`--validate --root <candidate-tree>`. This runs the source scan and executes
+the Nameplates fixture against that destination. Keep the validators in both maintained branches through
 Sync B. Use an existing Lua 5.1 interpreter (`lua5.1` on PATH or `LUA51` set to its
 absolute path), or on Windows an existing Lua 5.1 DLL (`LUA51_DLL` or the
-Warcraft Recorder location). Check execution capability before branch mutation.
+Warcraft Recorder location). Run `<python_runtime> -B .tools/options_layout.py --preflight`
+before branch mutation.
 
 For integrations that change options builders or their shared layout helpers,
 review the affected pages and related sections on the integrated destination.
@@ -124,11 +123,12 @@ Trace slot eligibility and order across the changed branches and helper calls.
 Check all-present, all-absent and single-omission cases where they exist, plus
 any mixed cases that change the row pairing or cross a section boundary. Use a
 focused builder fixture when source inspection cannot establish the layout.
-The general scan covers direct native DualRow streams within one Lua block and
-parent, including explicit blank configs and direct availability fallbacks. It
-does not execute arbitrary pages, follow conditions across blocks, resolve
-config aliases, wrappers or dynamic frames, or infer whether controls are
-functionally related. Include those patterns in the affected-page review.
+The source scan follows native row streams by parent across conditional blocks,
+local row helpers and config aliases. It correlates supported conditions and
+recognizes full-width rows, spacers, section headers and supported inline
+content. It cannot resolve arbitrary WoW state, dynamic dispatch, cross-file
+helpers or data-driven loop iterations. Use focused execution fixtures and
+affected-page review for layout behavior that the scan cannot establish.
 Preserve separate sections, intentional right-region content and native
 full-width rows.
 

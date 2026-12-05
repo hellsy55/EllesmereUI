@@ -651,7 +651,7 @@ local function BuildMiniTextAndSize(W, parent, y, settingsTable, unitKey, enable
             getValue=function() return math.floor((settingsTable.blizzScale or 1) * 100 + 0.5) end,
             setValue=function(v) settingsTable.blizzScale = v / 100; ReloadAndUpdate() end }
     elseif opts.hideBarWidth then
-        rightSlot = EllesmereUI.BlankRowCfg()
+        rightSlot = nil
     else
         rightSlot = EllesmereUI.BlizzStyle.Gate("unitframes", { type="slider", text="Bar Width", min=vertFill and 20 or 60, max=300, step=1,
             disabled=mwDis, disabledTooltip=mwTip, rawTooltip=mwRaw,
@@ -949,12 +949,14 @@ local function BuildMiniTextAndSize(W, parent, y, settingsTable, unitKey, enable
     -- (the small frames' stock art carries none), with its size and
     -- offsets on a cog. The row is the preview level text's click target
     -- (stashed on the page: the boss targets table reads it).
+    local ticks = EllesmereUI.HealthTicksPlaceCfg and EllesmereUI.HealthTicksPlaceCfg(unitKey)
     if unitKey == "boss" and EllesmereUI.BlizzStyle.Get("unitframes") then
         parent._ufLevelRow, h = W:DualRow(parent, y,
             { type="toggle", text="Show Level",
               getValue=function() return settingsTable.blizzShowLevel ~= false end,
               setValue=function(v) settingsTable.blizzShowLevel = v; ReloadAndUpdate(); EllesmereUI:RefreshPage() end },
-            EllesmereUI.BlankRowCfg());  y = y - h
+            ticks or EllesmereUI.BlankRowCfg());  y = y - h
+        if ticks then ticks.attach(parent._ufLevelRow._rightRegion) end
         do
             EllesmereUI.BuildInlineCog(parent._ufLevelRow._leftRegion, {
                 disabled = function() return settingsTable.blizzShowLevel == false end,
@@ -977,11 +979,7 @@ local function BuildMiniTextAndSize(W, parent, y, settingsTable, unitKey, enable
                 },
             })
         end
-    end
-
-    -- Health Ticks switch of this frame.
-    if EllesmereUI.HealthTicksPlaceCfg then
-        local ticks = EllesmereUI.HealthTicksPlaceCfg(unitKey)
+    elseif ticks then
         local ticksRow
         ticksRow, h = W:DualRow(parent, y, ticks, EllesmereUI.BlankRowCfg());  y = y - h
         ticks.attach(ticksRow._leftRegion)

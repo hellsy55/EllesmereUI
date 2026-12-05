@@ -21,6 +21,18 @@ def event_script():
 
 
 class Contracts(unittest.TestCase):
+    def test_options_layout_checkpoint_is_required_on_both_branches(self):
+        workflow = (ROOT / '.github/workflows/options-layout.yml').read_text(encoding='utf-8')
+        self.assertEqual(workflow.count('branches: [new-features, 12.2-PTR-features]'), 2)
+        self.assertNotIn('paths:', workflow)
+        self.assertNotIn('continue-on-error:', workflow)
+        self.assertIn('persist-credentials: false', workflow)
+        self.assertIn('python3 -B .tools/options_layout.py --validate', workflow)
+        for skill in ('eui-update', 'eui-implement-pr'):
+            source = (ROOT / '.agents/skills' / skill / 'SKILL.md').read_text(encoding='utf-8')
+            self.assertIn('.tools/options_layout.py --preflight', source)
+            self.assertIn('.tools/options_layout.py --validate', source)
+
     def test_branch_and_security_contracts(self):
         for source in (GUARD, LOCALE):
             self.assertIn('branches: [main, new-features, 12.2-PTR-features]', source)

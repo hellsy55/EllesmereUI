@@ -52,6 +52,7 @@ Run from the repository root, using the previously recorded full base SHA:
 ```text
 <python_runtime> -B .tools/guardrails.py --base <full-SHA-before-ZIP>
 <python_runtime> -B .tools/normalize_tocs.py check --target <destination-branch>
+<python_runtime> -B .tools/options_layout.py --validate
 <native-git> diff --check
 <native-git> diff --cached --check
 <bash> .tools/extract-locale-keys.sh --check
@@ -126,7 +127,8 @@ branch, workflow path, event `push`, `head_sha`, latest run attempt, job results
 `conclusion: success`. The workflow's checked-out SHA must equal the event SHA.
 An old green run, a skipped workflow, or a rerun of another commit is not approval.
 
-Guardrails runs on every push to main/Retail/PTR. Locale, TOC and Packaging retain
+Guardrails runs on every push to main/Retail/PTR. Options layout runs on every
+push and PR targeting either maintained feature branch. Locale, TOC and Packaging retain
 path filters: absence can mean not applicable, or a trigger/configuration problem;
 verify the changed paths before deciding. PR checks deliberately test GitHub's
 merge revision, with the immutable PR base SHA. They do not replace the push check

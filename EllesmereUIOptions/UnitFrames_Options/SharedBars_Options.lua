@@ -731,12 +731,14 @@ function ns.UFO_BuildHealthBarSection(parent, y, ctx)
     -- with its size, offsets and difficulty coloring on a cog. The row is
     -- the preview level text's click target (stashed on the page: the
     -- targets table at the end reads it).
+    local ticks = EllesmereUI.HealthTicksPlaceCfg and EllesmereUI.HealthTicksPlaceCfg(optState.selectedUnit)
     if EllesmereUI.BlizzStyle.Get("unitframes") then
         parent._ufLevelRow, h = W:DualRow(parent, y,
             { type="toggle", text="Show Level",
               getValue=function() return SVal("blizzShowLevel", true) end,
               setValue=function(v) SSet("blizzShowLevel", v); UpdatePreview(); EllesmereUI:RefreshPage() end },
-            EllesmereUI.BlankRowCfg());  y = y - h
+            ticks or EllesmereUI.BlankRowCfg());  y = y - h
+        if ticks then ticks.attach(parent._ufLevelRow._rightRegion) end
         do
             EllesmereUI.BuildInlineCog(parent._ufLevelRow._leftRegion, {
                 disabled = function() return not SVal("blizzShowLevel", true) end,
@@ -762,11 +764,7 @@ function ns.UFO_BuildHealthBarSection(parent, y, ctx)
                 },
             })
         end
-    end
-
-    -- Health Ticks switch of the selected unit (a unit pick rebuilds the page).
-    if EllesmereUI.HealthTicksPlaceCfg then
-        local ticks = EllesmereUI.HealthTicksPlaceCfg(optState.selectedUnit)
+    elseif ticks then
         local ticksRow
         ticksRow, h = W:DualRow(parent, y, ticks, EllesmereUI.BlankRowCfg());  y = y - h
         ticks.attach(ticksRow._leftRegion)
@@ -2509,6 +2507,7 @@ function ns.UFO_BuildPowerBarSection(parent, y, ctx)
             end)
         end
     end
+    local pendingSparkCfg
     if optState.selectedUnit == "player" and EllesmereUI.IS_FOREVER == true then
         -- Mana Regen Spark (EllesmereUI_ManaRegenSpark.lua), the section's
         -- last row; warriors and rogues get no spark engine, so no row. A
@@ -2697,7 +2696,7 @@ function ns.UFO_BuildPowerBarSection(parent, y, ctx)
                 end
             end
         elseif EllesmereUI.ManaRegenSpark then
-            _, h = W:DualRow(parent, y, sparkCfg, EllesmereUI.BlankRowCfg());  y = y - h
+            pendingSparkCfg = sparkCfg
         end
     end
 
@@ -2813,6 +2812,10 @@ function ns.UFO_BuildPowerBarSection(parent, y, ctx)
         end
         RegisterWidgetRefresh(UpdatePowerRow5)
         UpdatePowerRow5()
+    end
+
+    if pendingSparkCfg then
+        _, h = W:DualRow(parent, y, pendingSparkCfg, EllesmereUI.BlankRowCfg());  y = y - h
     end
 
     _, h = W:Spacer(parent, y, 20); y = y - h

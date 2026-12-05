@@ -1468,8 +1468,6 @@ local function BuildCDMBarsPage(pageName, parent, yOffset)
                 if ns.ApplyBarOpacity then ns.ApplyBarOpacity(BD().key) end
                 UpdateCDMPreview()
             end }
-    else
-        row3Right = EllesmereUI.BlankRowCfg()
     end
     local opacityRow
     opacityRow, h = W:DualRow(parent, y,
@@ -2437,16 +2435,12 @@ local function BuildCDMBarsPage(pageName, parent, yOffset)
                     ns.BuildAllCDMBars(); Refresh(); UpdateCDMPreviewAndResize()
                     EllesmereUI:RefreshPage()
                 end }
-        else
-            row1Left = EllesmereUI.BlankRowCfg()
         end
         local icsWDis, icsWTip, icsWRaw = EllesmereUI.MatchGuard("CDM_" .. barKey, "Width")
         local icsHDis, icsHTip = EllesmereUI.MatchGuard("CDM_" .. barKey, "Height")
         local icsDis = function() return icsWDis() or icsHDis() end
         local icsTip = function() if icsWDis() then return icsWTip() end if icsHDis() then return icsHTip() end return false end
-        scaleAnimRow, h = W:DualRow(parent, y,
-            row1Left,
-            { type="slider", text="Icon Scale",
+        local iconScaleCfg = { type="slider", text="Icon Scale",
               min=16, max=100, step=1,
               disabled=icsDis, disabledTooltip=icsTip, rawTooltip=true,
               getValue=function() return BD().iconSize or 36 end,
@@ -2461,7 +2455,12 @@ local function BuildCDMBarsPage(pageName, parent, yOffset)
                   bd._matchExtraPixelsH = nil
                   bd._matchStrideH = nil
                   ns.BuildAllCDMBars(); Refresh(); UpdateCDMPreviewAndResize()
-              end });  y = y - h
+              end }
+        if row1Left then
+            scaleAnimRow, h = W:DualRow(parent, y, row1Left, iconScaleCfg);  y = y - h
+        else
+            scaleAnimRow, h = W:DualRow(parent, y, iconScaleCfg);  y = y - h
+        end
 
         -- Inline cog on Always Show Buffs toggle (per-bar; native buff bars)
         if isBuffBar then
@@ -2893,7 +2892,7 @@ local function BuildCDMBarsPage(pageName, parent, yOffset)
     -- excluded: it is nameplate-anchored, nothing matches or anchors to its edges.
     if not isFocusKick then
         local minVert = BD().verticalOrientation == true
-        local rgn = isBuffGlowBar and scaleAnimRow._rightRegion or scaleAnimRow._leftRegion
+        local rgn = isBuffBar and scaleAnimRow._rightRegion or scaleAnimRow._leftRegion
         EllesmereUI.BuildInlineCog(rgn, {
             title = minVert and "Minimum Height" or "Minimum Width",
             rows = {
@@ -3755,6 +3754,7 @@ local function BuildCDMBarsPage(pageName, parent, yOffset)
 
     -- Style | Color and Thickness | Outset: built only while the CDM highlight
     -- can show (Show Rotation Helper on, Blizzard's Assisted Highlight on).
+    local pendingOutsetCfg
     if not ns._CDM_RotationHelperOff() then
     local rotStyleRow
     rotStyleRow, h = W:DualRow(parent, y,
@@ -3932,7 +3932,7 @@ local function BuildCDMBarsPage(pageName, parent, yOffset)
                 })
             end
         else
-            _, h = W:DualRow(parent, y, outsetCfg, EllesmereUI.BlankRowCfg());  y = y - h
+            pendingOutsetCfg = outsetCfg
         end
     end
     end -- not RotationHelperOff
@@ -3952,12 +3952,6 @@ local function BuildCDMBarsPage(pageName, parent, yOffset)
               BD().pressMirror = v
               if ns.ClearCdmPressPush then ns.ClearCdmPressPush() end
           end }
-
-    if isAnyBuffBar then
-        _, h = W:DualRow(parent, y, pressMirrorCfg, EllesmereUI.BlankRowCfg());  y = y - h
-    else
-        _, h = W:DualRow(parent, y, hideMissingCfg, pressMirrorCfg);  y = y - h
-    end
 
     -- Bar Strata: per-bar screen render layer for the bar container and its
     -- icons (MEDIUM default = the engine's baseline, so unset bars are
@@ -4008,28 +4002,28 @@ local function BuildCDMBarsPage(pageName, parent, yOffset)
           end }
 
     -- Cooldown/utility bars only: buff bars have no cooldown edge. Bar Strata
-    -- takes the first slot here and every later toggle moves up one; WoW
-    -- Forever closes with Show Non-On Use Trinkets (retail places it beside
+    -- Build the remaining controls in order so conditional settings share rows.
+    -- WoW Forever closes with Show Non-On Use Trinkets (retail places it beside
     -- Show Rotation Helper above).
+    local extraSlots = {}
+    if pendingOutsetCfg then extraSlots[#extraSlots + 1] = pendingOutsetCfg end
+    if not isAnyBuffBar then extraSlots[#extraSlots + 1] = hideMissingCfg end
+    extraSlots[#extraSlots + 1] = pressMirrorCfg
+    extraSlots[#extraSlots + 1] = strataCfg
     if barData.barType == "cooldowns" or barData.barType == "utility" then
-    local edgeCfg = { type="toggle", text="Always Show Cooldown Edge",
+        local edgeCfg = { type="toggle", text="Always Show Cooldown Edge",
           tooltip="Per-spell Hide Recharge Edge still overrides this.",
           getValue=function() return BD().showCooldownEdge == true end,
           setValue=function(v)
               BD().showCooldownEdge = v and true or nil
               ns.BuildAllCDMBars(); Refresh()
           end }
-    _, h = W:DualRow(parent, y, strataCfg, edgeCfg);  y = y - h
-    if EllesmereUI.IS_FOREVER then
-        _, h = W:DualRow(parent, y, glowCombatCfg, trinketCfg);  y = y - h
-    else
-        _, h = W:DualRow(parent, y, glowCombatCfg, EllesmereUI.BlankRowCfg());  y = y - h
+        extraSlots[#extraSlots + 1] = edgeCfg
     end
-    else
-    _, h = W:DualRow(parent, y, strataCfg, glowCombatCfg);  y = y - h
-    if EllesmereUI.IS_FOREVER then
-        _, h = W:DualRow(parent, y, trinketCfg, EllesmereUI.BlankRowCfg());  y = y - h
-    end
+    extraSlots[#extraSlots + 1] = glowCombatCfg
+    if EllesmereUI.IS_FOREVER then extraSlots[#extraSlots + 1] = trinketCfg end
+    for i = 1, #extraSlots, 2 do
+        _, h = W:DualRow(parent, y, extraSlots[i], extraSlots[i + 1] or EllesmereUI.BlankRowCfg());  y = y - h
     end
 
     end -- custom_buff extras guard

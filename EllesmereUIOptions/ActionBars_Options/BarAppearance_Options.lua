@@ -1117,24 +1117,6 @@ local function BuildBarAppearance(parent, y, ctx)
             sbgUpdateSwatch()
         end)
     end
-    -- Last row of Icon Appearance: keep Flyout Direction in the left slot.
-    do
-        local FLYOUT_DIR_VALUES = { auto = "Automatic", UP = "Up", DOWN = "Down", LEFT = "Left", RIGHT = "Right" }
-        local FLYOUT_DIR_ORDER  = { "auto", "UP", "DOWN", "LEFT", "RIGHT" }
-        _, h = W:DualRow(parent, y,
-            { type="dropdown", text="Flyout Direction",
-              tooltip="Which way spell flyouts (e.g. Wild Mushroom, Tiger's Fury) open from this bar. Automatic opens away from the nearest screen edge.",
-              disabled=BlizzStyleOn, disabledTooltip="Blizzard Style Action Bars", requireState="disabled",
-              values=FLYOUT_DIR_VALUES, order=FLYOUT_DIR_ORDER,
-              getValue=function() return SVal("flyoutDirection", "auto") end,
-              setValue=function(v)
-                  SSet("flyoutDirection", v, function(k)
-                      EAB:RecalcFlyoutDirection(k)
-                  end)
-              end }, EllesmereUI.BlankRowCfg());  y = y - h
-    end
-
-
     -------------------------------------------------------------------
     --  End Caps | Bar Background close the section, Bar Background's
     --  other rows following it while it is on. Under the WoW Forever look
@@ -1201,6 +1183,22 @@ local function BuildBarAppearance(parent, y, ctx)
 
     -- Bar Background's other rows: Spacing last, unless it sits beside Bar
     -- Background (the WoW Forever look).
+    local flyoutCfg
+    do
+        local FLYOUT_DIR_VALUES = { auto = "Automatic", UP = "Up", DOWN = "Down", LEFT = "Left", RIGHT = "Right" }
+        local FLYOUT_DIR_ORDER  = { "auto", "UP", "DOWN", "LEFT", "RIGHT" }
+        flyoutCfg = { type="dropdown", text="Flyout Direction",
+              tooltip="Which way spell flyouts (e.g. Wild Mushroom, Tiger's Fury) open from this bar. Automatic opens away from the nearest screen edge.",
+              disabled=BlizzStyleOn, disabledTooltip="Blizzard Style Action Bars", requireState="disabled",
+              values=FLYOUT_DIR_VALUES, order=FLYOUT_DIR_ORDER,
+              getValue=function() return SVal("flyoutDirection", "auto") end,
+              setValue=function(v)
+                  SSet("flyoutDirection", v, function(k)
+                      EAB:RecalcFlyoutDirection(k)
+                  end)
+              end }
+    end
+
     local function BuildBarBackgroundRows(capsForever)
     local function BackgroundOpacity(settings)
         if settings.bgOpacity ~= nil then return settings.bgOpacity end
@@ -1695,7 +1693,7 @@ local function BuildBarAppearance(parent, y, ctx)
 
     if not capsForever then
         local spacingRow
-        spacingRow, h = W:DualRow(parent, y, BarBgSpacingCfg(), EllesmereUI.BlankRowCfg());  y = y - h
+        spacingRow, h = W:DualRow(parent, y, BarBgSpacingCfg(), flyoutCfg);  y = y - h
         BarBgSpacingSync(spacingRow._leftRegion)
     end
 
@@ -1788,7 +1786,7 @@ local function BuildBarAppearance(parent, y, ctx)
             local bgOn = SVal("bgEnabled", false)
             local bgRow
             bgRow, h = W:DualRow(parent, y, bgCfg,
-                bgOn and BarBgSpacingCfg() or EllesmereUI.BlankRowCfg());  y = y - h
+                bgOn and BarBgSpacingCfg() or flyoutCfg);  y = y - h
             bgRgn = bgRow._leftRegion
             if bgOn then BarBgSpacingSync(bgRow._rightRegion) end
         else
@@ -1836,6 +1834,10 @@ local function BuildBarAppearance(parent, y, ctx)
             })
         end
         BuildBarBackgroundRows(CAPS.forever)
+        local bgOn = SVal("bgEnabled", false)
+        if (CAPS.forever and bgOn) or (not CAPS.forever and not bgOn) then
+            _, h = W:DualRow(parent, y, flyoutCfg, EllesmereUI.BlankRowCfg());  y = y - h
+        end
     end
 
     -------------------------------------------------------------------
