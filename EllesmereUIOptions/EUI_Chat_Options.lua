@@ -2332,33 +2332,31 @@ initFrame:SetScript("OnEvent", function(self)
         end
         y = y - h
 
-        -- Row 5: Hide Learned Spell Messages
-        _, h = W:DualRow(parent, y,
-            { type="toggle", text="Hide Learned Spell Messages",
-              tooltip="Suppresses \"You have learned a new spell/ability/passive effect\" and \"You have unlearned ...\" system messages, like the ones spammed every time you switch spec or talent loadout.",
-              getValue=function() return Cfg("hideLearnedSpellMessages") == true end,
-              setValue=function(v)
-                  Set("hideLearnedSpellMessages", v)
-                  if ECHAT.ApplyHideLearnedSpells then ECHAT.ApplyHideLearnedSpells(v) end
-              end },
-            EllesmereUI.BlankRowCfg())
-        y = y - h
-
-        -- Row 5: Flyout Auto Close (+ cog: Time) for the sidebar's M+ Portals flyout. No
-        -- portals on WoW Forever, so no row there.
-        if not EllesmereUI.IS_FOREVER then
-            local autoCloseRow
-            autoCloseRow, h = W:DualRow(parent, y,
-                { type="toggle", text="Flyout Auto Close",
+        -- Row 5: Hide Learned Spell Messages ---- Flyout Auto Close (+ cog: Time).
+        -- Portals are not available on WoW Forever.
+        do
+            local autoCloseCfg
+            if not EllesmereUI.IS_FOREVER then
+                autoCloseCfg = { type="toggle", text="Flyout Auto Close",
                   tooltip="Closes the M+ Portals flyout once the mouse has left it for the set time.",
                   getValue=function() return Cfg("portalAutoClose") == true end,
                   setValue=function(v)
                       Set("portalAutoClose", v)
                       EllesmereUI:RefreshPage()
+                  end }
+            end
+            local autoCloseRow
+            autoCloseRow, h = W:DualRow(parent, y,
+                { type="toggle", text="Hide Learned Spell Messages",
+                  tooltip="Suppresses \"You have learned a new spell/ability/passive effect\" and \"You have unlearned ...\" system messages, like the ones spammed every time you switch spec or talent loadout.",
+                  getValue=function() return Cfg("hideLearnedSpellMessages") == true end,
+                  setValue=function(v)
+                      Set("hideLearnedSpellMessages", v)
+                      if ECHAT.ApplyHideLearnedSpells then ECHAT.ApplyHideLearnedSpells(v) end
                   end },
-                EllesmereUI.BlankRowCfg())
-            do
-                EllesmereUI.BuildInlineCog(autoCloseRow._leftRegion, {
+                autoCloseCfg or EllesmereUI.BlankRowCfg())
+            if autoCloseCfg then
+                EllesmereUI.BuildInlineCog(autoCloseRow._rightRegion, {
                     disabled = function() return Cfg("portalAutoClose") ~= true end,
                     disabledTooltip = "Flyout Auto Close",
                     title = "Flyout Auto Close",

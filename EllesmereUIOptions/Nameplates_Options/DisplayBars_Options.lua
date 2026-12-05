@@ -339,19 +339,6 @@ local function BuildDisplayBars(parent, y, ctx)
             UpdatePreview()
           end });  y = y - h
 
-    -- Smooth Health Bars (off until ticked): a value change of the unit a plate
-    -- shows eases its health bar; a new unit and a plate's first paint land at once.
-    -- The section's last row, so its blank half is the odd last slot (the block
-    -- below only dresses the Cast Timer row above).
-    _, h = W:DualRow(parent, y,
-        { type="toggle", text="Smooth Health Bars",
-          getValue=function() return DBVal("smoothHealthBars") == true end,
-          setValue=function(v)
-            DB().smoothHealthBars = v
-            ns.NP_ApplyHealthEase()
-          end },
-        EllesmereUI.BlankRowCfg());  y = y - h
-
     do
         local leftRgn = castTimerRow._leftRegion
         local ctColorGet = function()
@@ -413,14 +400,26 @@ local function BuildDisplayBars(parent, y, ctx)
         })
     end
 
-    -- Health Ticks and Health Animations switches for enemy nameplates.
-    if EllesmereUI.HealthTicksPlaceCfg and EllesmereUI.HealthAnimationsPlaceCfg then
-        local ticks, anim = EllesmereUI.HealthTicksPlaceCfg("enemy"), EllesmereUI.HealthAnimationsPlaceCfg("enemy")
-        local placeRow
-        placeRow, h = W:DualRow(parent, y, ticks, anim.damage);  y = y - h
-        ticks.attach(placeRow._leftRegion)
-        anim.AddEditLook(placeRow._rightRegion)
-        _, h = W:DualRow(parent, y, anim.heal, EllesmereUI.BlankRowCfg());  y = y - h
+    -- Smooth Health Bars (off until ticked): a value change of the unit a plate
+    -- shows eases its health bar; a new unit and a plate's first paint land at once.
+    do
+        local smoothCfg = { type="toggle", text="Smooth Health Bars",
+            getValue=function() return DBVal("smoothHealthBars") == true end,
+            setValue=function(v)
+                DB().smoothHealthBars = v
+                ns.NP_ApplyHealthEase()
+            end }
+        if EllesmereUI.HealthTicksPlaceCfg and EllesmereUI.HealthAnimationsPlaceCfg then
+            local ticks, anim = EllesmereUI.HealthTicksPlaceCfg("enemy"), EllesmereUI.HealthAnimationsPlaceCfg("enemy")
+            local placeRow
+            placeRow, h = W:DualRow(parent, y, smoothCfg, ticks);  y = y - h
+            ticks.attach(placeRow._rightRegion)
+            placeRow, h = W:DualRow(parent, y, anim.damage, anim.heal);  y = y - h
+            anim.AddEditLook(placeRow._leftRegion, "dmg")
+            anim.AddEditLook(placeRow._rightRegion, "heal")
+        else
+            _, h = W:DualRow(parent, y, smoothCfg, EllesmereUI.BlankRowCfg());  y = y - h
+        end
     end
 
     _, h = W:Spacer(parent, y, 20);  y = y - h
