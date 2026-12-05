@@ -885,8 +885,9 @@ local function BuildFriendlyPage(pageName, parent, yOffset)
         local placeRow
         placeRow, h = W:DualRow(parent, y, ticks, anim.damage);  y = y - h
         ticks.attach(placeRow._leftRegion)
-        anim.AddEditLook(placeRow._rightRegion)
-        _, h = W:DualRow(parent, y, anim.heal, EllesmereUI.BlankRowCfg());  y = y - h
+        anim.AddEditLook(placeRow._rightRegion, "dmg")
+        placeRow, h = W:DualRow(parent, y, anim.heal, EllesmereUI.BlankRowCfg());  y = y - h
+        anim.AddEditLook(placeRow._leftRegion, "heal")
     end
 
     ---------------------------------------------------------------

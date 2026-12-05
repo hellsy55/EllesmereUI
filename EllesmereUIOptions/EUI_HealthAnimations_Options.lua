@@ -417,26 +417,27 @@ local function PlaceToggle(place, kind, text)
         setValue = function(v) HTr.SetPlace(place, kind, v and true or false) end }
 end
 
--- Opens this page on the look that place uses.
-local function EditLook(place)
-    EllesmereUI:NavigateToElementSettings(EllesmereUI.APPEARANCE_KEY, "Motion", "Health Animations", function()
+-- Opens the matching motion section on the look that place uses.
+local function EditLook(place, kind)
+    local section = kind == "dmg" and "DAMAGE ANIMATION" or "HEAL ANIMATION"
+    EllesmereUI:NavigateToElementSettings(EllesmereUI.APPEARANCE_KEY, "Motion", section, function()
         selectedSet = HTr.SetOf(place)
     end)
 end
 
 -- EllesmereUI.HealthAnimationsPlaceCfg(place) -> { damage, heal, AddEditLook }:
 -- the two toggle configs ("Damage Animation", "Heal Animation") for a module
--- page's DualRow slots, and AddEditLook(region), which puts an Edit Look cog on
--- a slot built from one of them.
+-- page's DualRow slots, and AddEditLook(region, kind), which adds a direct
+-- Edit Look button to the slot for "dmg" or "heal".
 function EllesmereUI.HealthAnimationsPlaceCfg(place)
     return {
         damage = PlaceToggle(place, "dmg", "Damage Animation"),
         heal = PlaceToggle(place, "heal", "Heal Animation"),
-        AddEditLook = function(rgn)
-            EllesmereUI.BuildInlineCog(rgn, {
-                title = "Health Animations",
-                rows = { { type = "button", label = "Edit Look", action = function() EditLook(place) end } },
-            })
+        AddEditLook = function(rgn, kind)
+            if not rgn then return end
+            EllesmereUI.BuildInlineButton(rgn, "Edit Look", function()
+                EditLook(place, kind)
+            end, { width = 84 })
         end,
     }
 end
