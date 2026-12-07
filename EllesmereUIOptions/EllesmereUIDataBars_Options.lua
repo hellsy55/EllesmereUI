@@ -3211,7 +3211,8 @@ initFrame:SetScript("OnEvent", function(self)
                     -- Account-wide switch shared with the Bags options (noCapture: Spec
                     -- Overrides never capture an account setting).
                     { type = "toggle", text = "Gold Tracking and History", noCapture = true,
-                      tooltip = "Shows every character's gold on hover.",
+                      tooltip = "Shows the saved gold of your characters on hover.",
+
                       getValue = function() return EllesmereUI.GetGoldLedger().IsTracking() end,
                       setValue = function(v) EllesmereUI.GetGoldLedger().SetTracking(v) end },
                 }

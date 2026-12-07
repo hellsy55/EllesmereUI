@@ -638,7 +638,7 @@ end
 -- Hidden icons keep their relative positions in the saved order; Sell Junk
 -- stays immediately left of the coin, even when it is not the last icon.
 local DEFAULT_HEADER_ICON_ORDER = {
-    "bagShowSortIcon", "bagShowBagsIcon", "bagShowQuickIcon", "bagShowJunkIcon", "bagShowKeyringIcon",
+    "bagShowSortIcon", "bagShowBagsIcon", "bagShowProtectIcon", "bagShowQuickIcon", "bagShowJunkIcon", "bagShowKeyringIcon",
 }
 function EUI_Bags:SyncHeaderIcons()
     local bags = self._bagsBtn
@@ -655,6 +655,7 @@ function EUI_Bags:SyncHeaderIcons()
     -- Keep Quick Actions' existing enable/disable lifecycle. This call also
     -- creates its button on demand; placement below overrides its first anchor.
     local quick = ns.SyncQuickActionsIcon(self._searchBox, 13)
+    local protect = ns.SyncProtectIcon and ns.SyncProtectIcon(self._searchBox, 13)
     if junkOn and not self._junkBtn then BuildButtons() end
     local junk = self._junkBtn
     local sell = self._sellJunkBtn
@@ -674,6 +675,7 @@ function EUI_Bags:SyncHeaderIcons()
         bagShowSortIcon = sort,
         bagShowBagsIcon = bags,
         bagShowQuickIcon = self._quickBtn,
+        bagShowProtectIcon = self._protectBtn,
         bagShowJunkIcon = junk,
     }
     local visible = {
@@ -681,6 +683,7 @@ function EUI_Bags:SyncHeaderIcons()
         bagShowSortIcon = sortOn,
         bagShowBagsIcon = bagsOn,
         bagShowQuickIcon = quick ~= nil,
+        bagShowProtectIcon = protect ~= nil,
         bagShowJunkIcon = junkOn,
     }
     local forever = ns.BagsForever()
@@ -738,7 +741,9 @@ end
 -- refundable (Blizzard's own right-click never sells those without asking, and
 -- a fresh purchase of a marked item would otherwise go unasked). Returns how
 -- many junk items it kept back (the summary counts them as not sold).
-local function GatherJunkSlots(slots, ids)
+-- greys: every grey but the protected ones instead of what the Junk Marker
+-- calls junk (Auto Sell Junk with the marker off, see EllesmereUIQoL).
+local function GatherJunkSlots(slots, ids, greys)
     local special = ns.SpecialBags()
     local setGear = EUI_CategoryManager:GetSetGearLookup()
     local pinned = PinnedItems()
@@ -747,7 +752,10 @@ local function GatherJunkSlots(slots, ids)
         if not (special and special[bag]) then
             for slot = 1, C_Container.GetContainerNumSlots(bag) or 0 do
                 local info = C_Container.GetContainerItemInfo(bag, slot)
-                if info and info.itemID and EUI_CategoryManager:IsJunk(info.itemID, info.quality) then
+                local junk = info and info.itemID and (greys
+                    and info.quality == Enum.ItemQuality.Poor and not ns.IsItemProtected(info.itemID)
+                    or not greys and EUI_CategoryManager:IsJunk(info.itemID, info.quality))
+                if junk then
                     local keep = info.hasNoValue or setGear[bag * 1000 + slot]
                         or (pinned and IsItemPinned(pinned, info.hyperlink, info.itemID))
                     if not keep then
@@ -773,12 +781,12 @@ end
 -- its slot has emptied; the summary (what sold, and what was left unsold)
 -- waits for the server to answer the sales in flight, 2 s at most.
 -- force: the caller saw MERCHANT_SHOW, which can run before Bags' own merchant
--- flag is set.
-function EUI_Bags:SellJunk(force)
+-- flag is set. greys: see GatherJunkSlots.
+function EUI_Bags:SellJunk(force, greys)
     if self._junkSelling or InCombatLockdown() or not (force or _openItemPanels.merchant) then return end
     self._junkSelling = true
     local slots, ids, values, sent = {}, {}, {}, {}
-    local kept = GatherJunkSlots(slots, ids)
+    local kept = GatherJunkSlots(slots, ids, greys)
     local i, done = 0, false
     local function Landed(k)
         local key = slots[k]

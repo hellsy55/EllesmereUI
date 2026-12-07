@@ -476,14 +476,14 @@ local function UpdateButton(button)
 
         if connected and not deadOrGhost then
             local r, g, b = GetHealthColor(unit, s)
-            local fillTex = health:GetStatusBarTexture()
             if s.healthColorMode == "dark" then
                 health:SetStatusBarColor(r, g, b, 1)
                 -- 4th return of GetDarkModeFill() is the Dark Mode Fill Opacity.
-                if fillTex then fillTex:SetAlpha(select(4, EllesmereUI.GetDarkModeFill())) end
+                ns.RF_SetHealthFillAlpha(health, select(4, EllesmereUI.GetDarkModeFill()), false)
             else
-                if fillTex then fillTex:SetAlpha(1) end
-                ns.RF_PaintHealthFill(health, s, s.healthColorMode or "class", r, g, b, (s.healthBarOpacity or 100) / 100, d, unit)
+                local a = (s.healthBarOpacity or 100) / 100
+                ns.RF_SetHealthFillAlpha(health, a, true)
+                ns.RF_PaintHealthFill(health, s, s.healthColorMode or "class", r, g, b, a, d, unit)
             end
         end
     end
@@ -878,7 +878,7 @@ local function UpdateReadyCheck(button, unit)
     if s.showInOtherPhase and unit and (d._isWithinDistance or false) then
         local phaseReason = UnitPhaseReason(unit);
 
-        if phaseReason then
+        if not issecretvalue(phaseReason) and phaseReason then
             tex.tooltip = PartyUtil.GetPhasedReasonString(phaseReason, unit);
             tex:SetAtlas("RaidFrame-Icon-Phasing")
             tex:Show()
@@ -999,6 +999,63 @@ local function UpdateSummonIcon(button, unit)
     end
 
     tex:Hide()
+end
+
+local DISTANCE_THRESHOLD_SQUARED = 250 * 250
+
+-- The 250-yard flag the In Other Phase icon reads (d._isWithinDistance). True when it
+-- flipped; an unchecked reading keeps the last value. Nothing runs while the option is off.
+local function UpdateDistance(button, unit)
+    local d = GetFFD(button)
+    local s = d._isParty and ns._scaledPartyProxy or (d._isExtra and ns._scaledExtraProxy) or ns._scaledProfile
+    if not s.showInOtherPhase then return false end
+    local distance, checkedDistance = UnitDistanceSquared(unit)
+    if checkedDistance then
+        local inDistance = distance < DISTANCE_THRESHOLD_SQUARED
+        if inDistance ~= d._isWithinDistance then
+            d._isWithinDistance = inDistance
+            return true
+        end
+    end
+    return false
+end
+
+-- An opt-in unit event the raid and party views switch apart: registered on the raid
+-- tokens while the raid key is on, on party1-4 while the party view's is, on the player
+-- while either is. Off = no tracker listens. The stamp (both wants) keeps the 45-tracker
+-- walk to real flips; nothing else registers these events on the trackers, which are
+-- built once. Event (un)registration is combat-legal. Extra Frames trackers gate
+-- separately in XF_Apply.
+local splitEventWant = {}
+local function SyncSplitEvent(event, key)
+    if not (db and db.profile) or not next(unitTrackers) then return end
+    local raidWant  = db.profile[key] and true or false
+    local partyWant = ns._partyProxy[key] and true or false
+    local stamp = (raidWant and 1 or 0) + (partyWant and 2 or 0)
+    if splitEventWant[event] == stamp then return end
+    splitEventWant[event] = stamp
+    for unit, tracker in pairs(unitTrackers) do
+        local want
+        if unit == "player" then
+            want = raidWant or partyWant
+        elseif unit:find("^party%d") then
+            want = partyWant
+        else
+            want = raidWant
+        end
+        if want then
+            tracker:RegisterUnitEvent(event, unit)
+        else
+            tracker:UnregisterEvent(event)
+        end
+    end
+end
+
+-- The In Other Phase and In Other Party events. Called with UNIT_FLAGS's sync
+-- (ReloadFrames, ReloadPartyFrames, and once after the trackers are built).
+function ns.UpdatePhasePartyEventRegistration()
+    SyncSplitEvent("UNIT_DISTANCE_CHECK_UPDATE", "showInOtherPhase")
+    SyncSplitEvent("UNIT_OTHER_PARTY_CHANGED", "showInOtherParty")
 end
 
 -------------------------------------------------------------------------------
@@ -1236,29 +1293,11 @@ ns._CombatIconEnabled = function()
     return false
 end
 
--- Register UNIT_FLAGS on the per-unit trackers ONLY while the combat icon is enabled (raid key;
--- party effective key): off = no tracker listens, zero event code for a disabled feature. Event
--- (un)registration is combat-legal. Extra Frames trackers gate separately in XF_Apply. Called
--- from ReloadFrames and once after the trackers are built.
+-- UNIT_FLAGS on the per-unit trackers ONLY while the combat icon is enabled (raid key; party
+-- effective key): off = no tracker listens, zero event code for a disabled feature (SyncSplitEvent
+-- above). Called from ReloadFrames, ReloadPartyFrames and once after the trackers are built.
 ns.UpdateCombatEventRegistration = function()
-    if not (db and db.profile) then return end
-    local raidWant  = db.profile.showCombatIndicator and true or false
-    local partyWant = ns._partyProxy.showCombatIndicator and true or false
-    for unit, tracker in pairs(unitTrackers) do
-        local want
-        if unit == "player" then
-            want = raidWant or partyWant
-        elseif unit:find("^party%d") then
-            want = partyWant
-        else
-            want = raidWant
-        end
-        if want then
-            tracker:RegisterUnitEvent("UNIT_FLAGS", unit)
-        else
-            tracker:UnregisterEvent("UNIT_FLAGS")
-        end
-    end
+    SyncSplitEvent("UNIT_FLAGS", "showCombatIndicator")
 end
 
 -- Lightweight health-only update for UNIT_HEALTH / UNIT_MAXHEALTH. Skips power/name/role/leader/marker/target/threat -- each has its own event path.
@@ -1368,20 +1407,19 @@ ns._UpdateButtonHealth = function(button, unit)
                 r, g, b = GetHealthColor(unit, s)
             end
             if mode == "classic" or mode == "customDynamic" or mode == "classReactive" then
-                local fillTex = health:GetStatusBarTexture()
-                if fillTex then fillTex:SetAlpha(1) end
-                health:SetStatusBarColor(r, g, b, (s.healthBarOpacity or 100) / 100)
+                local a = (s.healthBarOpacity or 100) / 100
+                ns.RF_SetHealthFillAlpha(health, a, true)
+                health:SetStatusBarColor(r, g, b, a)
             else
                 local a = (mode == "dark") and 1 or (s.healthBarOpacity or 100) / 100
                 if d._hcR ~= r or d._hcG ~= g or d._hcB ~= b or d._hcA ~= a or d._hcM ~= mode then
                     d._hcR, d._hcG, d._hcB, d._hcA, d._hcM = r, g, b, a, mode
-                    local fillTex = health:GetStatusBarTexture()
                     if mode == "dark" then
                         health:SetStatusBarColor(r, g, b, 1)
                         -- 4th return of GetDarkModeFill() is the Dark Mode Fill Opacity.
-                        if fillTex then fillTex:SetAlpha(select(4, EllesmereUI.GetDarkModeFill())) end
+                        ns.RF_SetHealthFillAlpha(health, select(4, EllesmereUI.GetDarkModeFill()), false)
                     else
-                        if fillTex then fillTex:SetAlpha(1) end
+                        ns.RF_SetHealthFillAlpha(health, a, true)
                         ns.RF_PaintHealthFill(health, s, mode, r, g, b, a, d, unit)
                     end
                 end
