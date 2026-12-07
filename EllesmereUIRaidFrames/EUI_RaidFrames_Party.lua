@@ -23,7 +23,7 @@ local GetNumGroupMembers    = GetNumGroupMembers
 local CreateFrame           = CreateFrame
 
 local GetFFD, PixelSnap, UpdateButton = I.GetFFD, I.PixelSnap, I.UpdateButton
-local UpdateReadyCheck = I.UpdateReadyCheck
+local UpdateReadyCheck, UpdateDistance = I.UpdateReadyCheck, I.UpdateDistance
 
 local UpdateDistance, UpdateSummonIcon = I.UpdateDistance, I.UpdateSummonIcon
 

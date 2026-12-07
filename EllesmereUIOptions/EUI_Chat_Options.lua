@@ -651,6 +651,12 @@ initFrame:SetScript("OnEvent", function(self)
                                   reload      = true,
                               })
                           end },
+                        { type="slider", label="Line Spacing", min=0, max=10, step=1,
+                          get=function() return Cfg("lineSpacing") or 0 end,
+                          set=function(v)
+                              Set("lineSpacing", v)
+                              if ECHAT.ApplyFonts then ECHAT.ApplyFonts() end
+                          end },
                     },
                 })
             end
@@ -1047,6 +1053,7 @@ initFrame:SetScript("OnEvent", function(self)
         local SIDEBAR_ICON_LABELS = {
             showFriends    = "Friends",
             showGuild      = "Guild",
+            showCommunities = "Communities",
             showDurability = "Durability",
             showCopy       = "Copy Chat",
             showPortals    = "M+ Portals",
@@ -1194,6 +1201,9 @@ initFrame:SetScript("OnEvent", function(self)
             local rightRgn = iconOptionsRow._rightRegion
             if rightRgn._control then rightRgn._control:Hide() end
             local pendingIconReload = false
+            -- The Shown Communities row below is built only while the Communities
+            -- icon is on: turning the icon on or off rebuilds the page.
+            local commRowBuilt = Cfg("showCommunities") == true
             local cbDD, cbDDRefresh = EllesmereUI.BuildReorderCBDropdown(
                 rightRgn, 210, rightRgn:GetFrameLevel() + 2,
                 sidebarIconItems,
@@ -1213,6 +1223,9 @@ initFrame:SetScript("OnEvent", function(self)
                         Set("sidebarIconOrder", map)
                     end,
                     onClose = function(orderChanged)
+                        if (Cfg("showCommunities") == true) ~= commRowBuilt then
+                            EllesmereUI:RefreshPage(true)
+                        end
                         if not orderChanged and not pendingIconReload then return end
                         pendingIconReload = false
                         EllesmereUI:ShowConfirmPopup({
@@ -1295,8 +1308,16 @@ initFrame:SetScript("OnEvent", function(self)
         end
         y = y - h
 
-        -- Row 4: Scroll Button on Chat Panel | (empty)
-        _, h = W:DualRow(parent, y,
+        local COMM = EllesmereUI.Communities
+        local communitiesCfg
+        if COMM.Available() and Cfg("showCommunities") == true then
+            communitiesCfg = { type="dropdown", text="Shown Communities",
+                tooltip="Communities counted by the Communities icon.",
+                values={ __placeholder="..." }, order={ "__placeholder" },
+                getValue=function() return "__placeholder" end, setValue=function() end }
+        end
+        local scrollRow
+        scrollRow, h = W:DualRow(parent, y,
             { type="toggle", text="Scroll Button on Chat Panel",
               getValue=function() return Cfg("scrollButtonOnChat") == true end,
               setValue=function(v)
@@ -1304,7 +1325,10 @@ initFrame:SetScript("OnEvent", function(self)
                   if ECHAT.ApplySidebarIcons then ECHAT.ApplySidebarIcons() end
                   if ECHAT.ApplySidebarVisibility then ECHAT.ApplySidebarVisibility() end
               end },
-            EllesmereUI.BlankRowCfg());  y = y - h
+            communitiesCfg or EllesmereUI.BlankRowCfg()); y = y - h
+        if communitiesCfg and not EllesmereUI._prebuilding then
+            COMM.BuildPicker(scrollRow._rightRegion)
+        end
 
         end -- isSidebar
 

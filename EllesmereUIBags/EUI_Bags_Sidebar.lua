@@ -1705,6 +1705,9 @@ local function BuildSidebarButtons(categoryCounts, totalCount)
                     end
                     return
                 end
+                -- Pinned Items pins the held item, as the pin "+" cell and Compact's
+                -- Pinned zone do (an empty cursor falls through to the view)
+                if self._isPinned and ns.PinCursorItem() then return end
                 -- Drag-to-sidebar: if the cursor holds an item, assign it to this
                 -- category; a group's header files it in the group's first member
                 -- that is on (the header row's own index stays its first member)

@@ -987,7 +987,22 @@ initFrame:SetScript("OnEvent", function(self)
             friendsCapRow, h = W:DualRow(parent, y, middleClickCfg, friendsCfg);  y = y - h
             friendsRegion = friendsCapRow._rightRegion
         else
-            _, h = W:DualRow(parent, y, portalsScaleCfg, middleClickCfg);  y = y - h
+            local portalsRow
+            portalsRow, h = W:DualRow(parent, y, portalsScaleCfg, middleClickCfg);  y = y - h
+            -- Inline cog on M+ Portals Scale: Prioritize Favorite Hearthstones, the parent's account-wide
+            -- switch (EllesmereUI.FavoriteHearthPool): every random hearthstone follows it, not this flyout alone.
+            EllesmereUI.BuildInlineCog(portalsRow._leftRegion, {
+                title = "M+ Portals",
+                rows = {
+                    { type = "toggle", label = "Prioritize Favorite Hearthstones",
+                      tooltip = "Random hearthstone picks use your Toy Box favorites.",
+                      get = function() return EllesmereUIDB and EllesmereUIDB.prioritizeFavoriteHearthstones or false end,
+                      set = function(v)
+                          if not EllesmereUIDB then return end
+                          EllesmereUIDB.prioritizeFavoriteHearthstones = v or nil
+                      end },
+                },
+            })
             friendsCapRow, h = W:DualRow(parent, y, friendsCfg, sizeCfg);  y = y - h
             friendsRegion = friendsCapRow._leftRegion
         end
@@ -1004,6 +1019,33 @@ initFrame:SetScript("OnEvent", function(self)
                       end },
                 },
             })
+        end
+
+        -- Show Communities | Shown Communities (opt-in; the community list is
+        -- account-wide and shared with the chat Communities button)
+        local COMM = EllesmereUI.Communities
+        if COMM.Available() then
+            local function CommOff()
+                local m = MinimapDB(); return not (m and m.friendsCommunities)
+            end
+            local commRow
+            commRow, h = W:DualRow(parent, y,
+                { type="toggle", text="Show Communities",
+                  tooltip="Adds a section for each of your communities to the Friends Online tooltip.",
+                  getValue=function() local m = MinimapDB(); return m and m.friendsCommunities or false end,
+                  setValue=function(v)
+                    local m = MinimapDB(); if not m then return end
+                    m.friendsCommunities = v
+                    EllesmereUI:RefreshPage()
+                  end },
+                { type="dropdown", text="Shown Communities",
+                  disabled=CommOff, disabledTooltip="Show Communities",
+                  values={ __placeholder="..." }, order={ "__placeholder" },
+                  getValue=function() return "__placeholder" end, setValue=function() end }
+            );  y = y - h
+            if not EllesmereUI._prebuilding then
+                COMM.BuildPicker(commRow._rightRegion, { disabled = CommOff, disabledTooltip = "Show Communities" })
+            end
         end
 
         -- Shared row-position choices (QoL button row + Blizzard element row).
