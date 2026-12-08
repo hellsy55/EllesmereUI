@@ -855,12 +855,32 @@ local function Signature(v, list, src, query)
         tostring(ns.BankDefaultsToOne()), tostring(v.mode == "bags" and p.bagCategorizeReagents == true), dis, r, g, b)
 end
 
--- the slot count in the window header (the live refresh keeps resetting it)
+-- the panel's bottom edge sits on the window's footer
+local function AnchorBottom(v, bottom)
+    v.panel:SetPoint("BOTTOMRIGHT", v.win, "BOTTOMRIGHT", ns.BagsForever() and -7 or -1, bottom)
+end
+
+-- the slot count in the window header, or the bags' footer under Slot Count in
+-- Footer (the live refresh keeps resetting it)
 local function PaintCount(v)
     local count = v.count and v.count()
     if count and v.countText then
         v.painting = true
-        count:SetText(v.countText)
+        if v == bagsView then
+            -- in the footer, a text with another line count changes the footer's
+            -- height: lay it out again (only when the text changed) and keep the
+            -- panel's bottom on the footer's top
+            local fc = EUI_Bags.Footer and EUI_Bags.Footer.itemCount
+            local relayout = BP().bagSlotCountInFooter == true
+                and not (fc and fc:IsShown() and fc:GetText() == v.countText)
+            EUI_Bags:SetItemCount(v.countText)
+            if relayout then
+                I.SyncBagFrameToFooter()
+                AnchorBottom(v, EUI_Bags.Footer:GetHeight())
+            end
+        else
+            count:SetText(v.countText)
+        end
         v.painting = false
     end
 end
@@ -1019,10 +1039,9 @@ Place = function(v, mode, left, top, bottom)
     end
     Build(v)
     local win = v.win
-    local rightInset = ns.BagsForever() and -7 or -1
     v.panel:ClearAllPoints()
     v.panel:SetPoint("TOPLEFT", win, "TOPLEFT", left, -top)
-    v.panel:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", rightInset, bottom)
+    AnchorBottom(v, bottom)
     v.panel:SetFrameLevel(win:GetFrameLevel() + 40)
     if not v.panel:IsShown() then v.track.PadSync(EUI.PadInUse()) end
     v.panel:Show()
