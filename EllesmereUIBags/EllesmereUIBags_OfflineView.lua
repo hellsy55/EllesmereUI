@@ -77,9 +77,34 @@ end
 
 -- whose item assignments sort a view: the shown character's; the warband
 -- tabs, shared by all, sort as the live warband view (this character's)
+-- whose per-character item filings a Syndicator key ("Name-Realm") reads: nil
+-- for this character; an alt's roster GUID, from the one roster entry of that
+-- name and realm (retail: name + realmKey; WoW Forever keeps the ruleset and
+-- the full name there, so the name alone, or its first word); none or more
+-- than one: the key itself, which no GUID-keyed entry matches (shared filings
+-- only, never another character's)
+local function RosterKey(key)
+    if not key or key == Offline.CurrentKey() then return nil end
+    local name, realm = key:match("^([^-]+)%-(.+)$")
+    local chars = name and EUI.Chars()
+    if not chars then return key end
+    local forever, found = EUI.IS_FOREVER == true, nil
+    for guid, e in pairs(chars) do
+        if type(e) == "table" and type(e.name) == "string"
+           and (e.name == name or (forever and e.name:match("^(%S+)") == name))
+           and (forever or e.realmKey == realm) then
+            if found then return key end
+            found = guid
+        end
+    end
+    return found or key
+end
+
+-- whose item assignments sort a view: the shown character's; the warband
+-- tabs, shared by all, sort as the live warband view (this character's)
 local function OfflineOwner(v)
     if v.mode == "bank" and TabKind(v) == "warband" then return nil end
-    return ShownKey(v)
+    return RosterKey(ShownKey(v))
 end
 
 -- drop a pick that doesn't resolve anymore (option off, forgotten, source changed)
@@ -126,7 +151,7 @@ end
 local function AskForget(c)
     EUI:ShowConfirmPopup({
         title       = "Delete Saved Data",
-        message     = EllesmereUI.Lf("Delete %1$s's saved inventory data? It is saved again the next time you log in on that character.", c.name),
+        message     = EllesmereUI.Lf("Delete %1$s's saved data from Syndicator? It is saved again the next time you log in on that character.", c.name),
         confirmText = "Delete",
         cancelText  = "Cancel",
         onConfirm   = function()
@@ -263,7 +288,7 @@ local function SyncTitle(v, title, count)
     local p = v.pick
     if p then p.btn:SetShown(on) end
     if on then
-        -- this character's from the game: reading its snapshot would rebuild its lists
+        -- this character's from the game: reading it from Syndicator would rebuild its lists
         local c = v.key and Offline.Char(v.key)
         local name = (c and c.name) or UnitName("player") or ""
         local class = (c and c.class) or select(2, UnitClass("player"))
@@ -496,7 +521,7 @@ end
 --  content
 -------------------------------------------------------------------------------
 -- the containers behind the view and the list they come from (its revision
--- says when they changed). nil before an inventory is saved
+-- says when they changed). nil when Syndicator has nothing for it yet
 local function Containers(v)
     local list
     local kind, i = TabKind(v)
@@ -801,13 +826,14 @@ local function PaintGold(v, gold)
 end
 
 -- the gold for whoever's showing: live for this character and the warbank,
--- the saved ledger balance for an alt.
+-- Syndicator supplies the saved balance for an alt.
 local function Gold(v)
     local GL = EUI.GetGoldLedger()
     if v.mode == "bank" and TabKind(v) == "warband" then return GL.WarbandMoney() end
     local key = ShownKey(v)
     if key == Offline.CurrentKey() then return GL.Money() end
-    return GL.MoneyOf(key)
+    local c = Offline.Char(key)
+    return c and c.money
 end
 
 -- everything the grid draws from; the same signature twice means nothing moved.

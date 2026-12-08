@@ -45,7 +45,7 @@ local GL = EllesmereUI.GetGoldLedger()
 -- The tooltip roster: `keys` holds store keys sorted richest first. Past
 -- `maxRows` rows the rest are left out unless `all` is set (Shift held); the
 -- live character (`selfKey`) always shows. The shown rows go under each
--- character's realm from the character roster, realms A-Z and richest first
+-- character's realm as Syndicator gives it, realms A-Z and richest first
 -- within one, as the Time Played block lists them.
 -- Returns realms, byRealm (realm -> keys) and how many rows were left out.
 local function GoldRosterByRealm(store, keys, all, selfKey, maxRows)
@@ -346,7 +346,7 @@ ns.BlockFactories.gold = function(blockCfg, slot, content, barCtx)
         local ci = D().coinIcons == true
         -- Show Tooltip Data checklist: each section defaults ON.
         local showSession = D().tipSession ~= false
-        -- Account gold tracking gates the character roster and warbank; the session record needs neither.
+        -- Account gold tracking (on only with Syndicator) gates the character roster and warbank; the session record needs neither.
         local tracking    = GL.IsTracking()
         local showChars   = D().tipCharacters ~= false and tracking
         local showToken   = D().tipToken ~= false
@@ -371,8 +371,8 @@ ns.BlockFactories.gold = function(blockCfg, slot, content, barCtx)
         local charCount, unlisted = 0, 0
         if showChars then
             local store = GL.Chars()
-            -- Saved characters, by roster key.
-            local selfKey = EllesmereUI.CharGUID()
+            -- characters from Syndicator, by its Name-Realm key
+            local selfKey = GL.CharKey()
             -- Roster shows only balances above 10,000 gold (copper threshold) plus the live char; filtered chars still count into the total.
             -- WoW Forever has no floor: its vanilla balances rarely come near one.
             -- Hovered with Shift held, it shows every character, with no floor and no row cap.
@@ -425,7 +425,7 @@ ns.BlockFactories.gold = function(blockCfg, slot, content, barCtx)
             end
             -- Warbank rides the character list as its final row, no separator under a single realm:
             -- it reads as one more entry. Under several realms a blank line sets it apart, since it
-            -- belongs to none of them. Live when readable, otherwise the saved balance.
+            -- belongs to none of them. Live when readable, otherwise Syndicator's.
             local wbank = GL.WarbandMoney()
             if wbank and wbank > 0 then
                 if realmCount > 1 then ns.Tip_AddLine(" ") end
@@ -436,7 +436,9 @@ ns.BlockFactories.gold = function(blockCfg, slot, content, barCtx)
             ns.Tip_AddDouble(L["TOTAL"], ns.FormatMoney(total, true, sm, ci), ar, ag, ab, 1, 1, 1)
         elseif not tracking and D().tipCharacters ~= false then
             ns.Tip_AddLine(" ")
-            ns.Tip_AddLine(EllesmereUI.L("Account gold tracking is disabled"), 0.6, 0.6, 0.6)
+            local why = GL.Available() and EllesmereUI.L("Account gold tracking is disabled")
+                or EllesmereUI.L("Requires the Syndicator addon.")
+            ns.Tip_AddLine(why, 0.6, 0.6, 0.6)
         end
         if showToken and goldLedger.tokenPrice and goldLedger.tokenPrice > 0 then
             ns.Tip_AddLine(" ")

@@ -288,54 +288,28 @@ initFrame:SetScript("OnEvent", function(self)
                     })
                 end
 
-                -- offline bank. account-wide, like the data it saves
                 local Offline = BagsNS and BagsNS.Offline
                 if Offline then
                     _, h = W:SectionHeader(parent, "OFFLINE BANK", y); y = y - h
-                    local offlineRow
-                    offlineRow, h = W:DualRow(parent, y,
-                        { type="toggle", text="Offline Bank",
-                          tooltip=EllesmereUI.IS_FOREVER
-                              and "Saves each character's bags and bank for viewing anywhere. Applies to all characters."
-                              or "Saves each character's bags, bank and the warband bank for viewing anywhere. Applies to all characters.",
-                          getValue=function() return Offline.Enabled() end,
-                          setValue=function(v) Offline.Set("bagOfflineBank", v) end },
+                    _, h = W:DualRow(parent, y,
                         { type="dropdown", text="Offline Bank View",
                           values = { all="All Items", onebag="OneBag", multibag="MultiBag" },
                           order = { "all", "onebag", "multibag" },
                           disabled=function() return not Offline.Enabled() end,
-                          disabledTooltip="Turn on Offline Bank first.",
+                          disabledTooltip="Turn on Offline (Alt) Bags & Bank on the Bags page first.",
                           rawTooltip=true,
                           getValue=function() return Offline.BankLayout() end,
                           setValue=function(v)
                               db.profile.bagOfflineBankType = v
                               Offline.SyncButton()
                               EllesmereUI:RefreshPage()
-                          end }
-                    ); y = y - h
-                    if not EllesmereUI.IS_FOREVER then
-                        EllesmereUI.BuildInlineCog(offlineRow._leftRegion, {
-                            title = "Offline Bank",
-                            disabled = function() return not Offline.Enabled() end,
-                            disabledTooltip = "Offline Bank",
-                            rows = {
-                                { type="toggle", label="Right-click Choose an Alt: Warbank",
-                                  tooltip="Right-click the Choose an Alt button on the bags or bank window to view the saved account Warbank without visiting a banker.",
-                                  get=function() return EllesmereUIDB and EllesmereUIDB.bagOfflineRightClickWarbank == true end,
-                                  set=function(v)
-                                      if not EllesmereUIDB then EllesmereUIDB = {} end
-                                      EllesmereUIDB.bagOfflineRightClickWarbank = v and true or nil
-                                  end },
-                            },
-                        })
-                    end
-                    _, h = W:DualRow(parent, y,
+                          end },
                         { type="toggle", text="Show Empty Slots",
                           tooltip="Show empty slots in their saved positions in OneBag and MultiBag.",
                           disabled=function() return not Offline.Enabled() or Offline.BankLayout() == "all" end,
                           disabledTooltip=function()
                               if not Offline.Enabled() then
-                                  return "Turn on Offline Bank first."
+                                  return "Turn on Offline (Alt) Bags & Bank on the Bags page first."
                               end
                               return "Pick OneBag or MultiBag in Offline Bank View first."
                           end,
@@ -344,8 +318,7 @@ initFrame:SetScript("OnEvent", function(self)
                           setValue=function(v)
                               db.profile.bagOfflineBankShowEmpty = v
                               Offline.SyncButton()
-                          end },
-                        EllesmereUI.BlankRowCfg()
+                          end }
                     ); y = y - h
                 end
 
@@ -658,6 +631,19 @@ initFrame:SetScript("OnEvent", function(self)
                       if _G.EUI_Bags and _G.EUI_Bags.RefreshInventory then _G.EUI_Bags:RefreshInventory() end
                   end }
             end
+            -- Account-wide offline views backed by Syndicator.
+            local Offline = BagsNS and BagsNS.Offline
+            if Offline then
+                layoutSlots[#layoutSlots + 1] = { type="toggle", text="Offline (Alt) Bags & Bank",
+                  tooltip=EllesmereUI.IS_FOREVER
+                      and "Shows your other characters' bags, bank and gold from Syndicator. Use the person button by the bags or bank title to see another character's bags or bank, and Bank in the bags sidebar for their bank, from anywhere. Applies to all characters."
+                      or "Shows your other characters' bags, bank and gold, and the warband bank, from Syndicator. Use the person button by the bags or bank title to see another character's bags or bank, and Bank in the bags sidebar for their bank or the warband bank, from anywhere. Applies to all characters.",
+                  disabled=function() return not Offline.Available() end,
+                  disabledTooltip="This option requires the addon \"Syndicator\" to track all your character's bags. Please install it to enable this setting.",
+                  rawTooltip=true,
+                  getValue=function() return Offline.Enabled() end,
+                  setValue=function(v) Offline.Set("bagOfflineBank", v) end }
+            end
             -- Each slot's half of its row, by the slot's label: the inline cogs hang on them
             local slotRgn = {}
             for i = 1, #layoutSlots, 2 do
@@ -666,6 +652,23 @@ initFrame:SetScript("OnEvent", function(self)
                 row, h = W:DualRow(parent, y, left, right or EllesmereUI.BlankRowCfg()); y = y - h
                 slotRgn[left.text] = row._leftRegion
                 if right then slotRgn[right.text] = row._rightRegion end
+            end
+
+            if Offline and not EllesmereUI.IS_FOREVER then
+                EllesmereUI.BuildInlineCog(slotRgn["Offline (Alt) Bags & Bank"], {
+                    title = "Offline (Alt) Bags & Bank",
+                    disabled = function() return not Offline.Enabled() end,
+                    disabledTooltip = "Offline (Alt) Bags & Bank",
+                    rows = {
+                        { type="toggle", label="Right-click Choose an Alt: Warbank",
+                          tooltip="Right-click the Choose an Alt button on the bags or bank window to view the saved account Warbank without visiting a banker.",
+                          get=function() return EllesmereUIDB and EllesmereUIDB.bagOfflineRightClickWarbank == true end,
+                          set=function(v)
+                              if not EllesmereUIDB then EllesmereUIDB = {} end
+                              EllesmereUIDB.bagOfflineRightClickWarbank = v and true or nil
+                          end },
+                    },
+                })
             end
 
             do
@@ -1419,7 +1422,9 @@ initFrame:SetScript("OnEvent", function(self)
                 { type="label", text="Bag Top Bar Icons",
                   tooltip="Show or hide top-bar icons; drag their menu rows to reorder from right to left. Junk Icon controls the Junk Marker." },
                 { type="toggle", text="Gold Tracking and History",
-                  tooltip="Shows the saved gold of your characters on hover.",
+                  tooltip="Shows the gold of all your characters on hover, from Syndicator.",
+                  disabled=function() return not EllesmereUI.GetGoldLedger().Available() end,
+                  disabledTooltip="Requires the Syndicator addon.",
 
                   getValue=function() return EllesmereUI.GetGoldLedger().IsTracking() end,
                   setValue=function(v)
@@ -1873,10 +1878,8 @@ initFrame:SetScript("OnEvent", function(self)
             local bagsNS = EllesmereUI._ModuleNS and EllesmereUI._ModuleNS["EllesmereUIBags"]
             local Offline = bagsNS and bagsNS.Offline
             if Offline then
-                Offline.Wipe()
+                Offline.ResetCurrencies()
                 Offline.Sync()
-                Offline.SyncTooltip()
-                Offline.SyncCurrency()
                 Offline.SyncButton()
             end
             if bagsNS and bagsNS.AutoGold then bagsNS.AutoGold.Sync() end

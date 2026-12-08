@@ -199,7 +199,7 @@ end
 -------------------------------------------------------------------------------
 local _assignSelectCatKey = nil
 
-local function ExitAssignSelectMode()
+local function ExitAssignSelectMode(immediate)
     local wasJunk = EUI_Bags._junkMode
     EUI_Bags._assignSelectMode = false
     EUI_Bags._junkMode = nil
@@ -213,9 +213,9 @@ local function ExitAssignSelectMode()
     local ov = EUI_Bags._assignOverlay
     if ov then
         ov:EnableMouse(false)
-        if not ov:IsVisible() then
-            -- Hidden with the bags: nothing to fade out
+        if immediate or not ov:IsVisible() then
             if ov._fadeIn then ov._fadeIn:Stop() end
+            if ov._fadeOut then ov._fadeOut:Stop() end
             ov:Hide()
             ov:SetAlpha(1)
         else
@@ -305,6 +305,7 @@ end
 -- the bag window dims (the "+" assign dims the whole screen).
 EnterAssignSelectMode = function(catKey, junk)
     if ns.OfflineUp and ns.OfflineUp() then return end  -- nothing live to pick while an alt or bank is up
+    if ns.ProtectModeOff then ns.ProtectModeOff() end
     EUI_Bags._assignSelectMode = true
     EUI_Bags._junkMode = junk or nil
     _assignSelectCatKey = catKey
@@ -416,18 +417,25 @@ EnterAssignSelectMode = function(catKey, junk)
             end
         end)
 
+        local headerButtons = {
+            "_junkBtn", "_protectBtn", "_quickBtn", "_bagsBtn",
+            "_sortBtn", "_sellJunkBtn", "_keyringBtn", "_closeBtn",
+        }
+        local pressedHeader
+        local function HeaderButtonUnderCursor()
+            for _, key in ipairs(headerButtons) do
+                local button = EUI_Bags[key]
+                if button and button:IsVisible() and button:IsMouseOver() then return button end
+            end
+        end
+
         cf:SetScript("OnMouseDown", function(self, button)
+            pressedHeader = nil
             if button == "RightButton" then ClearHover(); ExitAssignSelectMode(); return end
             local junkMode = EUI_Bags._junkMode
-            -- Junk Marker: a click on the coin ends the mode, on its release
-            -- (OnMouseUp below), so the press does nothing here
-            local coin = junkMode and EUI_Bags._junkBtn
-            if coin and coin:IsShown() and coin:IsMouseOver() then return end
-            -- Junk Marker: the close button still closes the bags
-            if junkMode and EUI_Bags._closeBtn and EUI_Bags._closeBtn:IsMouseOver() then
-                ExitAssignSelectMode()
-                EUI_Bags._closeBtn:Click()
-                return
+            if junkMode and button == "LeftButton" then
+                pressedHeader = HeaderButtonUnderCursor()
+                if pressedHeader then return end
             end
             -- Junk Marker: the open bank is part of the mode (its items are
             -- marked like the bags'), and its close button still closes it
@@ -471,18 +479,17 @@ EnterAssignSelectMode = function(catKey, junk)
             ExitAssignSelectMode()
         end)
 
-        -- Junk Marker: the coin's click. In the mode the coin takes no
-        -- clicks of its own (they come here whatever its frame level is at
-        -- that moment), and the release over it ends the mode.
+        -- Forward one complete click after releasing the catcher's mouse capture.
         cf:SetScript("OnMouseUp", function(_, button)
-            if button ~= "LeftButton" or not EUI_Bags._junkMode then return end
-            local coin = EUI_Bags._junkBtn
-            if coin and coin:IsShown() and coin:IsMouseOver() then
-                ClearHover()
-                ExitAssignSelectMode()
-            end
+            local target = pressedHeader
+            pressedHeader = nil
+            if button ~= "LeftButton" or not EUI_Bags._junkMode or not target then return end
+            if target ~= HeaderButtonUnderCursor() then return end
+            ExitAssignSelectMode(true)
+            if target ~= EUI_Bags._junkBtn and target:IsEnabled() then target:Click("LeftButton") end
         end)
 
+        cf:SetScript("OnHide", function() pressedHeader = nil end)
         cf:SetAllPoints(UIParent)
         cf:Hide()
         EUI_Bags._assignCatcher = cf
@@ -881,6 +888,7 @@ end -- Junk Marker
 
 EnterPinSelectMode = function()
     if ns.OfflineUp and ns.OfflineUp() then return end
+    if ns.ProtectModeOff then ns.ProtectModeOff() end
     EUI_Bags._pinSelectMode = true
 
     -- Dark overlay covers the entire screen including bags
