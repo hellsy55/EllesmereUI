@@ -1422,10 +1422,7 @@ initFrame:SetScript("OnEvent", function(self)
                 { type="label", text="Bag Top Bar Icons",
                   tooltip="Show or hide top-bar icons; drag their menu rows to reorder from right to left. Junk Icon controls the Junk Marker." },
                 { type="toggle", text="Gold Tracking and History",
-                  tooltip="Shows the gold of all your characters on hover, from Syndicator.",
-                  disabled=function() return not EllesmereUI.GetGoldLedger().Available() end,
-                  disabledTooltip="Requires the Syndicator addon.",
-
+                  tooltip="Shows gold from all your characters on hover.",
                   getValue=function() return EllesmereUI.GetGoldLedger().IsTracking() end,
                   setValue=function(v)
                       EllesmereUI.GetGoldLedger().SetTracking(v)
@@ -1779,6 +1776,20 @@ initFrame:SetScript("OnEvent", function(self)
                       EllesmereUI:RefreshPage()  -- the cog's disabled state
                   end }
             ); y = y - h
+            -- Inline cog on Slot Count Format: the count in the footer instead
+            -- of the header
+            EllesmereUI.BuildInlineCog(reagentBadgeRow._leftRegion, {
+                title = "Slot Count Options",
+                rows = {
+                    { type="toggle", label="Show in Footer",
+                      tooltip="Moves the slot count to the bottom-left of the gold bar, including separate reagent or fifth bag counts.",
+                      get=function() return db.profile.bagSlotCountInFooter == true end,
+                      set=function(v)
+                          db.profile.bagSlotCountInFooter = v and true or false
+                          if _G.EUI_Bags and _G.EUI_Bags.RefreshInventory then _G.EUI_Bags:RefreshInventory() end
+                      end },
+                },
+            })
 
             -- Inline cog on Reagent Bag Icon: the size of the badge
             if badges then
@@ -1860,7 +1871,7 @@ initFrame:SetScript("OnEvent", function(self)
                 EllesmereUIDB.bagJunkPrev = nil
                 EllesmereUIDB.bagCategoriesPerCharacter = nil
                 EllesmereUI.ClearCharField("bagItemAssign")
-                -- Legacy gold stores are superseded by the account ledger.
+                -- Legacy gold stores: they stay on disk until a gold module loads and absorbs them.
                 EllesmereUIDB.characterGold = nil
                 EllesmereUIDB.dataBarsGold = nil
                 EllesmereUIDB.warbandGold = nil

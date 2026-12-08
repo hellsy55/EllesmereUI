@@ -223,11 +223,11 @@ end
 EllesmereUI._LEGENDS = {
     season      = "winter",
     seasonYear  = "2026",
-    topSeasonal = {},
+    topSeasonal = { "Khardi", "ThatFireBoi" },
     donors = {
         "Thias", "StickyMittens", "Xeno", "Delasteve",
-        "Toxik", "Lily", "Pelleas", "Kulia",
-        "GamingGrammers", "Khardi", "Cartridgebros", "Ani",
+        "Toxik", "Lily", "Pelleas", "Khardi",
+        "Kulia", "GamingGrammers", "Cartridgebros", "Ani",
         "Lurn", "fizzle_crunk", "Tzahal", "Venalis",
         "Natasi", "Drekonus", "Quiim", "Ferniss",
         "Keato03", "Capa", "e_luvin", "ccpoppin1",
@@ -343,6 +343,34 @@ end
 --  deep-links via NavigateToElementSettings(module, page, section, preSelect, highlight).
 -------------------------------------------------------------------------------
 EllesmereUI._WHATSNEW_PATCHES = {
+    {
+        -- A mini patch: no hero cards and no thank-you line.
+        version = "10.0.9",
+        releaseDate = "08/12/2026",
+        mini = true,
+        features = {
+            {
+                -- The cog on Slot Count Format, in EXTRAS on the Bags page (both clients).
+                module = "Bags",
+                title  = "Slot Count in Footer",
+                desc   = "The bag window's slot count can show in the footer instead of the header, from the cog on Slot Count Format",
+                nav    = { module = "EllesmereUIBags", page = "Bags", section = "EXTRAS", highlight = "Slot Count Format" },
+            },
+        },
+        fixes = {
+            { module = "Action Bars", text = "A bar that pages on one spec only no longer stays on that page after a spec swap." },
+            { module = "Bags", text = "Gold Tracking and History no longer needs the Syndicator addon: EllesmereUI records each character's gold itself again, and the reset and remove-a-character actions are back. Characters it has not recorded yet show the balance Syndicator has for them until you next log into them." },
+            { module = "Blizzard Skins+", text = "A character removed from the Mail Alt List now comes back when you next log into it, even with Blizzard Skins+ turned off on that character." },
+            { module = "Blizzard Skins+", text = "The macro window's New and Exit buttons no longer overlap." },
+            { module = "Blizzard Skins+", forever = true, text = "The friends list tooltip shows a friend's other online characters, as Blizzard's does." },
+            { module = "Data Bars", text = "The Travel block's settings can also turn on Prioritize Favorite Hearthstones." },
+            { module = "Forever Essentials", forever = true, text = "Show Waypoints in the World no longer jumps around the screen in a dungeon or battleground where the game gives no distance: the marker waits until it does." },
+            { module = "Nameplates", text = "Target, Focus and Hover patterns, shields and cast tints no longer show a pixel row under the health bar." },
+            { module = "Quest Tracker", text = "Bonus objectives in a hidden quest tracker no longer take mouse clicks." },
+            { module = "Quest Tracker", forever = true, text = "Switching to a profile that uses the other quest tracker now asks for a reload." },
+            { module = "Quickdraw", text = "Cooldown timers stay inside the entry border, drawn in the Quickdraw font." },
+        },
+    },
     {
         version = "10.0.8",
         releaseDate = "07/12/2026",
