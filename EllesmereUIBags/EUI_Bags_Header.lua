@@ -1261,6 +1261,7 @@ local function CreateHeader()
         EUI.HideWidgetTooltip()
     end)
     bagsBtn:SetScript("OnClick", function()
+        if ns.ProtectModeOff then ns.ProtectModeOff() end
         if EUI_BagsWindow:IsVisible() then
             EUI_BagsWindow:Hide()
         else

@@ -942,16 +942,6 @@ initFrame:SetScript("OnEvent", function(self)
             { key="tooltipCompactLevel", label="Compact Level Line", lockedFn=ttReskinOff, lockedTooltip=lockTip,
               tooltip="Shows just level and race, like \"90 Tauren\"." },
             { key="tooltipAFKTag", label="Away Tag", lockedFn=ttReskinOff, lockedTooltip=lockTip },
-            -- Item Counts: how many of the item each character holds, read from
-            -- the inventories the Bags module saves. The switch is that module's
-            -- account-wide one (EllesmereUIDB.bagTooltipCounts, set through its
-            -- own setter, which arms the saving and the tooltip lines), so it is
-            -- locked while Bags is not loaded; it works with the reskin off.
-            { key="bagTooltipCounts", label="Item Counts", lockedFn=function() return BagOffline() == nil end,
-              lockedTooltip=EllesmereUI.DisabledTooltip("Bags"),
-              tooltip=EllesmereUI.IS_FOREVER
-                  and "Item tooltips show item counts across all saved characters in their bags, bank and equipped slots."
-                  or "Item tooltips show item counts across all saved characters in their bags, bank and equipped slots, plus the warband bank." },
             { key="bagTooltipCurrencyCounts", label="Currency Count",
               lockedFn=function() return BagOffline() == nil end,
               lockedTooltip=EllesmereUI.DisabledTooltip("Bags"),
@@ -1010,10 +1000,10 @@ initFrame:SetScript("OnEvent", function(self)
                 lrgn, 170, lrgn:GetFrameLevel() + 2, ttExtraItems,
                 function(k)
                     if k == "uber" then return GetCVar("UberTooltips") == "1" end
-                    if k == "bagTooltipCounts" or k == "bagTooltipCurrencyCounts" then
+                    if k == "bagTooltipCurrencyCounts" then
                         local offline = BagOffline()
                         if not offline then return false end
-                        return k == "bagTooltipCounts" and offline.CountsEnabled() or offline.CurrencyCountsEnabled()
+                        return offline.CurrencyCountsEnabled()
                     end
                     local v = EllesmereUIDB and EllesmereUIDB[k]
                     if v == nil then return EXTRA_DEFAULTS[k] end
@@ -1026,9 +1016,9 @@ initFrame:SetScript("OnEvent", function(self)
                         EllesmereUIDB.uberTooltipsManual = true
                         EllesmereUIDB.uberTooltips = v
                         EllesmereUI.SetCVar("UberTooltips", v and "1" or "0", "EllesmereUIBlizzardSkin")
-                    elseif k == "bagTooltipCounts" or k == "bagTooltipCurrencyCounts" then
+                    elseif k == "bagTooltipCurrencyCounts" then
                         local offline = BagOffline()
-                        if offline then offline.Set(k, v) end
+                        if offline then offline.SetCurrencyCounts(v) end
                     else
                         EllesmereUIDB[k] = v
                         TooltipPreviewRepaint()
@@ -1038,33 +1028,6 @@ initFrame:SetScript("OnEvent", function(self)
             lrgn._control = extrasDD
             lrgn._lastInline = nil
             EllesmereUI.RegisterWidgetRefresh(extrasRefresh)
-        end
-
-        -- Item Counts options belong to the same Tooltip Extras region and
-        -- are inaccessible until Bags' account-wide Item Counts is enabled.
-        do
-            local lrgn = ttExtrasRow._leftRegion
-            EllesmereUI.BuildInlineCog(lrgn, {
-                anchorTo = lrgn._control,
-                disabled = function()
-                    local offline = BagOffline()
-                    return not (offline and offline.CountsEnabled())
-                end,
-                disabledTooltip = "Item Counts",
-                tip = "When enabled, counts match the item ID and its bonus IDs, ignoring unrelated item link metadata.",
-                title = "Item Counts",
-                rows = {
-                    { type="toggle", label="Match Item Bonus IDs",
-                      get=function()
-                          local offline = BagOffline()
-                          return offline and offline.BonusIDsEnabled() or false
-                      end,
-                      set=function(v)
-                          local offline = BagOffline()
-                          if offline then offline.SetBonusIDs(v) end
-                      end },
-                },
-            })
         end
 
         -- "Use Modifier" cog on Spell ID on Tooltip (right region): the spell/item

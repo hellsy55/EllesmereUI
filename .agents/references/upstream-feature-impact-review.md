@@ -15,7 +15,8 @@ Read upstream code at the frozen eligible commits, not a mutable default-branch 
 1. Run only when an eligible incoming delta exists. Reuse path/name-status summaries; inspect targeted history and diffs instead of opening whole files or full repository diffs. Compare upstream changes with fork-side changes since the merge base. Use current branch-versus-base code and targeted commit history to distinguish customizations from merges and inherited upstream work; a manual inventory is only a hint.
 2. For Sync A, compare paths in `base..<release_target>` with fork-side changed paths since `base`; for Sync B, compare incoming Retail paths with PTR-only changed paths since their merge base. When files or modules overlap, inspect the relevant diff and surrounding functions for custom features in the same function, flow or functional region, including interference without textual conflicts. This targeted inspection is mandatory for reasonable overlap; it does not require a repository-wide Stage B. Include shared APIs, callers, defaults, saved settings, events and cross-module dependencies where a changed contract can affect another path. Absence of file overlap or textual conflicts alone does not prove functional compatibility. Expand only when a concrete behavior or dependency gives a reason.
 3. If there is no relevant signal, report a short conclusion with the inspected scope and material source limitations, then continue normally without a new decision checkpoint. Do not claim exhaustive runtime compatibility.
-4. Escalate concrete signals only: native upstream coverage of a fork feature/fix, intentional removal supported by evidence, changed architecture or API contracts, required adaptation, or possible silent regression. Record which feature and evidence justify deeper work.
+4. Check for functional duplication when an official patch note describes a feature or fix the fork may already provide. Trace both implementations from the user-visible workflow to their controls, handlers, data sources, and consumers, even when the implementations are in different files or modules or Git merges cleanly. Record the specific overlap and verify it against the eligible upstream code before treating it as a duplicate.
+5. Escalate concrete signals only: native upstream coverage of a fork feature/fix, intentional removal supported by evidence, changed architecture or API contracts, required adaptation, or possible silent regression. Record which feature and evidence justify deeper work.
 
 ## Stage B: conditional feature review
 
@@ -31,6 +32,14 @@ For each materially affected feature, report concisely:
 - Recommendation: preserve, modify, replace or remove, with recommended path A or B.
 
 Path A (Combine) retains useful fork behavior and incorporates upstream changes, adapting implementation when necessary. Path B (Align with upstream) removes, replaces or modifies a specific local implementation because concrete evidence favors the official approach. Classify by the actual behavioral decision: do not label a loss or replacement of custom behavior as an A adaptation to avoid approval. Recommend the best path per feature; allow mixed decisions. With insufficient evidence, recommend provisional preservation and state what would resolve the uncertainty.
+
+### When upstream and the fork duplicate behavior
+
+When both implementations would remain active after integration, recommend keeping the upstream implementation for the behavior it covers if the evidence supports that choice. Propose retiring the redundant fork implementation, or relocating a distinct fork capability to an appropriate existing feature, setting, or integration point. If coverage is partial, propose retaining only the part upstream does not cover and explain how it would avoid duplicate controls, handlers, or data.
+
+Before asking for a decision, identify the release note and upstream commit, the exact fork feature or function and where each implementation runs, and what users would see twice. Explain what each option would keep, lose, or relocate, where users would find the result, and any effects on dependencies, settings, saved data or migration, and client compatibility that apply. State which option you recommend and why. If the evidence does not establish equivalence, name the gap and explain what would resolve it.
+
+Present the alternatives before the affected integration. Wait for explicit approval of the named removal, replacement, or relocation, including any relocation within a Combine proposal. If a previously approved conflict option already names that outcome, reuse that choice under the existing decision rules.
 
 ## Decision and existing checkpoints
 

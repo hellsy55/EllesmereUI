@@ -1,34 +1,25 @@
 if EUI_CLIENT_BLOCKED then return end -- pre-12.1 client failsafe (EllesmereUI_ClientGate.lua)
 -------------------------------------------------------------------------------
 --  EllesmereUIBags_Offline.lua
---  offline bank: saves every character's bags, bank and the warband bank
---  account-wide so the viewer can show them anywhere, plus tooltip counts.
+--  syndicator compatibility: other characters' bags and banks, the warband
+--  bank and their gold, read from the Syndicator addon through its
+--  public api (Syndicator.API). nothing is saved here: without Syndicator
+--  installed the option does nothing.
 --
---  store: EllesmereUIBagsInventoryDB (its own saved vars, so profile exports
---  and sync never carry inventories)
---    chars[key] = { name, realm, class, level, bagsTime, bankTime,
---                   bags = { container... }, bank = { container... },
---                   equipment = container }
---    warband    = { time, tabs = { container... } }
---    container  = { size, name?, icon?, items = { [slot] = item string },
---                   counts = { [slot] = count } } (counts only above 1)
+--  the viewer reads Syndicator's data in this shape:
+--    char      = { key, name, realm, class, money,
+--                  bags = { container... }, bank = { container... } }
+--    warband   = { tabs = { container... } }
+--    container = { size, name?, icon?, bag?, items = { [slot] = item string },
+--                  counts = { [slot] = count } } (counts only above 1)
 --  bags[i] is bag i - 1 (false when that bag slot's empty), bank[i] and
---  tabs[i] are the i-th bank tab. pets and keystones keep their full link,
---  since their string alone can't name them.
---  key = the character's guid (EllesmereUI.CharGUID), which a rename keeps;
---  an entry from an older build sits under "Name-Realm" until that character
---  logs in. wow forever: the name keeps its surname. a bank tab is a bag put in a
---  bank slot (up to 9), so its size follows that bag and a tab with no bag
---  saves as false. no warband bank there.
+--  tabs[i] are the i-th bank tab. bag: the bag item's name, for bags 1-4.
+--  key = Syndicator's "Name-Realm". a character's lists are built when first
+--  shown; after Syndicator says its bags or bank changed only that part is
+--  built again, on the next read.
 --
---  both switches are account-wide (EllesmereUIDB.bagOfflineBank /
---  .bagTooltipCounts), like the data. Counts use every saved character,
---  regardless of level, plus the shared warband bank once. The offline bank
---  is set on the bags' bank
---  page, the tooltip counts in blizzard skins+ (tooltip extras: item counts),
---  both through Offline.Set. read only: a bag saves after
---  BAG_UPDATE_DELAYED when it changed, banks while a banker's open. nothing
---  gets saved, hooked or listened to while both are off.
+--  the switch is account-wide (EllesmereUIDB.bagOfflineBank), set on the
+--  Bags page (SYNDICATOR) through Offline.Set.
 -------------------------------------------------------------------------------
 local EUI = EllesmereUI
 local ns = select(2, ...)
@@ -39,11 +30,18 @@ local function Acct() return _G.EllesmereUIDB or _emptyP end
 local Offline = {}
 ns.Offline = Offline
 
-function Offline.Enabled() return Acct().bagOfflineBank == true end
-function Offline.CountsEnabled() return Acct().bagTooltipCounts == true end
-function Offline.BonusIDsEnabled() return Acct().bagTooltipBonusIDs == true end
-function Offline.CurrencyCountsEnabled() return Acct().bagTooltipCurrencyCounts == true end
-local function Active() return Offline.Enabled() or Offline.CountsEnabled() end
+local function API()
+    local s = _G.Syndicator
+    return type(s) == "table" and type(s.API) == "table" and s.API or nil
+end
+
+-- Syndicator is loaded (the option is greyed out without it)
+function Offline.Available() return API() ~= nil end
+function Offline.Enabled() return Acct().bagOfflineBank == true and API() ~= nil end
+local function Ready()
+    local api = API()
+    return api and api.IsReady and api.IsReady() or false
+end
 
 -------------------------------------------------------------------------------
 --  item strings
@@ -64,43 +62,10 @@ local function ItemID(s)
 end
 Offline.ItemID = ItemID
 
--- Compare item IDs and bonus IDs only. Context, suffix and item modifiers
--- can differ between otherwise identical bonus variants on saved characters.
--- Enchantments, gems, link level and unique IDs also do not affect counts.
--- Reject incomplete bonus blocks rather than matching an unknown variant.
-local function VariantKey(s)
-    if type(s) ~= "string" then return nil end
-    local payload = s:match("^item:([^|]+)") or s:match("|Hitem:([^|]+)|h")
-    if not payload then return nil end
-    local fields = {}
-    for part in (payload .. ":"):gmatch("(.-):") do fields[#fields + 1] = part end
-    local id = tonumber(fields[1])
-    if not id then return nil end
-    local count = tonumber(fields[13]) or 0
-    if count < 0 or count > 100 or count % 1 ~= 0 or #fields < 13 + count then return nil end
-    local bonuses = {}
-    for i = 14, 13 + count do
-        local bonus = tonumber(fields[i])
-        if not bonus then return nil end
-        bonuses[#bonuses + 1] = bonus
-    end
-    table.sort(bonuses)
-    return id .. ":" .. count .. ":" .. table.concat(bonuses, ",")
-end
-
-local function CountKey(s)
-    if Offline.BonusIDsEnabled() then return VariantKey(s) end
-    return ItemID(s)
-end
-
 -------------------------------------------------------------------------------
---  store
+--  revisions: a view repaints only when its list changed
 -------------------------------------------------------------------------------
-local rev = 0          -- goes up on every write so the tooltip index knows to rebuild
 local listeners = {}
-local index, indexRev  -- tooltip index, below
--- per saved list: goes up only when that list changes, so a view of it can
--- tell its own list apart from every other save
 local listRev = setmetatable({}, { __mode = "k" })
 local listGen = 0
 local function Bump(list)
@@ -109,39 +74,16 @@ local function Bump(list)
 end
 function Offline.ListRev(list) return list and listRev[list] or 0 end
 
--- saves from before item strings kept whole colored links
-local function Upgrade(list)
-    if type(list) ~= "table" then return end
-    for _, t in ipairs(list) do
-        if type(t) == "table" and type(t.links) == "table" then
-            local items = {}
-            for slot, link in pairs(t.links) do items[slot] = ItemString(link) end
-            t.items, t.links = items, nil
-        end
-    end
+-- key: the character that changed, "warband", or nil for everyone
+local function Changed(what, key)
+    for _, fn in ipairs(listeners) do fn(what, key) end
 end
+function Offline.OnChange(fn) listeners[#listeners + 1] = fn end
 
-function Offline.Store()
-    local db = _G.EllesmereUIBagsInventoryDB
-    if type(db) ~= "table" then
-        db = { v = 2 }
-        _G.EllesmereUIBagsInventoryDB = db
-    end
-    if type(db.chars) ~= "table" then db.chars = {} end
-    if type(db.warband) ~= "table" then db.warband = { tabs = {} } end
-    if type(db.warband.tabs) ~= "table" then db.warband.tabs = {} end
-    if db.v ~= 2 then
-        for _, c in pairs(db.chars) do
-            if type(c) == "table" then Upgrade(c.bags); Upgrade(c.bank) end
-        end
-        Upgrade(db.warband.tabs)
-        db.v = 2
-    end
-    return db
+function Offline.CurrentKey()
+    local api = API()
+    return api and api.GetCurrentCharacter and api.GetCurrentCharacter() or nil
 end
-
-local function OwnKey() return EUI.CharGUID() end
-Offline.CurrentKey = OwnKey
 
 -- a class's color code, custom class colors included
 local function ClassHex(class)
@@ -150,46 +92,164 @@ local function ClassHex(class)
 end
 Offline.ClassHex = ClassHex
 
-function Offline.Char(key)
-    if not key then return nil end
-    return Offline.Store().chars[key]
-end
-function Offline.Warband() return Offline.Store().warband end
 -- forever has no warband bank
 function Offline.HasWarband() return not EUI.IS_FOREVER end
-function Offline.Rev() return rev end
 
--- something changed, so the viewer and tooltip index catch up. patched: the
--- index was already fixed up in place for this write
-local function Changed(what, patched)
-    local current = patched and index and indexRev == rev
-    rev = rev + 1
-    if current then indexRev = rev end
-    for _, fn in ipairs(listeners) do fn(what) end
+-------------------------------------------------------------------------------
+--  Syndicator containers -> ours
+-------------------------------------------------------------------------------
+local function LinkName(link)
+    return type(link) == "string" and link:match("|h%[(.-)%]|h") or nil
 end
-function Offline.OnChange(fn) listeners[#listeners + 1] = fn end
+
+-- one Syndicator slot list as a container, false when it has no slots
+local function Convert(slots, name, icon, bag)
+    if type(slots) ~= "table" or #slots == 0 then return false end
+    local items, counts = {}, {}
+    for slot, it in ipairs(slots) do
+        local link = it.itemLink
+        if type(link) == "string" then
+            items[slot] = ItemString(link)
+            if (it.itemCount or 1) > 1 then counts[slot] = it.itemCount end
+        end
+    end
+    return { size = #slots, items = items, counts = counts, name = name, icon = icon, bag = bag }
+end
+
+-- true when two containers hold the same items
+local function SameMap(a, b)
+    for k, v in pairs(a) do if b[k] ~= v then return false end end
+    for k in pairs(b) do if a[k] == nil then return false end end
+    return true
+end
+local function Same(x, y)
+    if type(x) ~= type(y) then return false end
+    if type(x) ~= "table" then return x == y end
+    return x.size == y.size and x.name == y.name and x.icon == y.icon and x.bag == y.bag
+        and SameMap(x.items, y.items) and SameMap(x.counts, y.counts)
+end
+
+-- fill list from new containers in place, so its revision only moves when
+-- something in it did
+local function Fill(list, new, n)
+    local changed = false
+    for i = 1, math.max(n, #list) do
+        local v = new[i]
+        if i > n then v = nil end
+        if not Same(list[i], v) then list[i] = v; changed = true end
+    end
+    if changed then Bump(list) end
+end
+
+local BAG_COUNT = 6  -- backpack, bags 1-4, reagent bag
+
+local function BuildBags(src, list)
+    local info = type(src.containerInfo) == "table" and type(src.containerInfo.bags) == "table"
+        and src.containerInfo.bags or _emptyP
+    local new = {}
+    local bags = type(src.bags) == "table" and src.bags or _emptyP
+    for i = 1, BAG_COUNT do
+        -- containerInfo.bags[1-4] are the bags in slots 1-4
+        local bag = (i >= 2 and i <= 5) and info[i - 1] and LinkName(info[i - 1].itemLink) or nil
+        new[i] = Convert(bags[i], nil, nil, bag)
+    end
+    Fill(list, new, BAG_COUNT)
+end
+
+-- retail keeps bank tabs (name, icon, slots); forever a plain list of bank bags
+local function BuildTabs(tabs, list)
+    local new, n = {}, 0
+    if type(tabs) == "table" then
+        for i, t in ipairs(tabs) do
+            n = i
+            if type(t.slots) == "table" then
+                new[i] = Convert(t.slots, t.name, t.iconTexture)
+            else
+                new[i] = Convert(t)
+            end
+        end
+    end
+    Fill(list, new, n)
+end
+
+local function BuildBank(src, list)
+    local tabs = src.bankTabs
+    if EUI.IS_FOREVER or type(tabs) ~= "table" or #tabs == 0 then
+        if type(src.bank) == "table" and #src.bank > 0 then tabs = src.bank end
+    end
+    BuildTabs(tabs, list)
+end
+
+-------------------------------------------------------------------------------
+--  characters
+-------------------------------------------------------------------------------
+local chars = {}        -- key -> our view of that character
+local stale = {}        -- key -> { bags, bank }: parts to rebuild on the next read
+local warband = { tabs = {} }
+local warbandStale = true
+
+local function Source(key)
+    local api = API()
+    if not (api and key and Ready()) then return nil end
+    local ok, src = pcall(api.GetByCharacterFullName, key)
+    return ok and type(src) == "table" and src or nil
+end
+
+function Offline.Char(key)
+    local src = Source(key)
+    if not src then return nil end
+    local c, s = chars[key], stale[key]
+    if c and c.src == src and not s then return c end
+    -- a new character or a new table from Syndicator: everything
+    if not c or c.src ~= src then s = nil end
+    local d = type(src.details) == "table" and src.details or _emptyP
+    if not c then c = { key = key, bags = {}, bank = {} }; chars[key] = c end
+    c.src = src
+    c.name = d.character or key:match("^(.-)%-") or key
+    c.realm = d.realm or d.realmNormalized or ""
+    c.class = d.className
+    c.money = src.money
+    if not s or s.bags then BuildBags(src, c.bags) end
+    if not s or s.bank then BuildBank(src, c.bank) end
+    stale[key] = nil
+    return c
+end
+
+function Offline.Warband()
+    local api = API()
+    if warbandStale and api and api.GetWarband and Ready() then
+        local ok, w = pcall(api.GetWarband, 1)
+        if ok and type(w) == "table" then
+            BuildTabs(w.bank, warband.tabs)
+            warband.money = w.money
+            warbandStale = false
+        end
+    end
+    return warband
+end
 
 function Offline.CanForget(key)
-    return key ~= nil and key ~= OwnKey()
+    return key ~= nil and key ~= Offline.CurrentKey()
 end
 
+-- removes the character from Syndicator (asked first, in the view)
 function Offline.Forget(key)
-    if not Offline.CanForget(key) then return end
-    local c = Offline.Store().chars[key]
-    if type(c) == "table" then
-        if type(c.bags) == "table" then Bump(c.bags) end
-        if type(c.bank) == "table" then Bump(c.bank) end
-    end
-    Offline.Store().chars[key] = nil
-    Changed("forget")
+    local api = API()
+    if not (api and api.DeleteCharacter and Offline.CanForget(key)) then return end
+    pcall(api.DeleteCharacter, key)
 end
 
--- characters for the picker, by realm then name, current one flagged
+-- characters for the picker, by realm then name, current one flagged.
+-- characters hidden in Syndicator stay out
 function Offline.Characters()
-    local list, me = {}, OwnKey()
-    for key, c in pairs(Offline.Store().chars) do
-        if type(c) == "table" then
-            list[#list + 1] = { key = key, name = c.name or key, realm = c.realm or "", class = c.class, current = key == me }
+    local list, api, me = {}, API(), Offline.CurrentKey()
+    if not (api and api.GetAllCharacters and Ready()) then return list end
+    for _, key in ipairs(api.GetAllCharacters() or _emptyP) do
+        local src = Source(key)
+        local d = src and type(src.details) == "table" and src.details
+        local hidden = d and type(d.show) == "table" and d.show.inventory == false
+        if d and (key == me or not hidden) then
+            list[#list + 1] = { key = key, name = d.character or key, realm = d.realm or "", class = d.className, current = key == me }
         end
     end
     table.sort(list, function(a, b)
@@ -199,602 +259,110 @@ function Offline.Characters()
     return list
 end
 
-local function MyEntry()
-    local key = OwnKey()
-    if not key then return nil end
-    local chars = Offline.Store().chars
-    local c = chars[key]
-    if not c then c = {}; chars[key] = c end
-    local _, class = UnitClass("player")
-    local name = UnitName("player")
-    if EUI.IS_FOREVER then
-        -- the full name whatever the show-surname preference, as the gold ledger keeps it
-        local first, surname = (UnitNameUnmodified or UnitName)("player")
-        name = EUI.WithSurname(first, surname, true)
-    end
-    local oldLevel = c.level
-    c.name, c.realm, c.class, c.level = name, EUI.RealmGroupName(), class, UnitLevel("player")
-    if oldLevel ~= c.level then Changed("level") end
-    -- a rename keeps the guid: its old entry goes and the bank moves over (the
-    -- bags save again at once). a new character under a reused name has another
-    -- guid and starts empty. a realm transfer gets a new guid too, so its old
-    -- entry stays until it's deleted from the picker.
-    local guid = UnitGUID("player")
-    if guid and c.guid ~= guid then
-        local moved = c.guid ~= nil
-        if moved then c.bags, c.bank, c.equipment, c.bagsTime, c.bankTime = nil, nil, nil, nil, nil end
-        c.guid = guid
-        for k, o in pairs(chars) do
-            if k ~= key and type(o) == "table" and o.guid == guid then
-                if c.bank == nil then c.bank, c.bankTime = o.bank, o.bankTime end
-                chars[k] = nil
-                moved = true
-            end
-        end
-        if moved then Changed("forget") end
-    end
-    return c
-end
-
--- one container's stuff, nil if the game says it has no slots
-local function ReadContainer(bagID)
-    local size = C_Container.GetContainerNumSlots(bagID) or 0
-    if size <= 0 then return nil end
-    local items, counts = {}, {}
-    for slot = 1, size do
-        local info = C_Container.GetContainerItemInfo(bagID, slot)
-        local link = info and (info.hyperlink or C_Container.GetContainerItemLink(bagID, slot))
-        if link then
-            items[slot] = ItemString(link)
-            if (info.stackCount or 1) > 1 then counts[slot] = info.stackCount end
-        end
-    end
-    return { size = size, items = items, counts = counts }
-end
-
--- true when two saved containers hold the same items
-local function SameMap(a, b)
-    for k, v in pairs(a) do if b[k] ~= v then return false end end
-    for k in pairs(b) do if a[k] == nil then return false end end
-    return true
-end
-local function Same(x, y)
-    if type(x) ~= type(y) then return false end
-    if type(x) ~= "table" then return x == y end
-    return x.size == y.size and x.name == y.name and x.icon == y.icon
-        and SameMap(x.items, y.items) and SameMap(x.counts, y.counts)
-end
-
-local Patch  -- below, with the tooltip index
-
--- Equipped slots are a separate account-wide snapshot. This preserves the
--- existing bags/bank data and also counts gear worn by offline characters.
-local EQUIPMENT_SLOTS = 19
-local function ReadEquipment()
-    local items = {}
-    for slot = 1, EQUIPMENT_SLOTS do
-        local link = GetInventoryItemLink("player", slot)
-        if not (issecretvalue and issecretvalue(link)) and type(link) == "string" then
-            items[slot] = ItemString(link)
-        end
-    end
-    return { size = EQUIPMENT_SLOTS, items = items, counts = {} }
-end
-
 -------------------------------------------------------------------------------
---  snapshots: only the containers that changed get read again
+--  Syndicator's callbacks (registered while Syndicator's there and the option's on)
 -------------------------------------------------------------------------------
-local BAGS = { 0, 1, 2, 3, 4, 5 }
-local CHAR_BANK, WARBAND_BANK = {}, {}
-for i = 1, EUI.IS_FOREVER and 9 or 6 do
-    local id = Enum.BagIndex["CharacterBankTab_" .. i]
-    if id then CHAR_BANK[#CHAR_BANK + 1] = id end
-end
-for i = 1, 9 do
-    local id = Enum.BagIndex["AccountBankTab_" .. i]
-    if id then WARBAND_BANK[#WARBAND_BANK + 1] = id end
-end
--- bag id -> its spot in the saved list
-local BAG_POS, CHAR_POS, WARBAND_POS = {}, {}, {}
-for i, id in ipairs(BAGS) do BAG_POS[id] = i end
-for i, id in ipairs(CHAR_BANK) do CHAR_POS[id] = i end
-for i, id in ipairs(WARBAND_BANK) do WARBAND_POS[id] = i end
-
-local dirty = {}  -- bag ids to read on the next save
-
-local function MarkAll(ids) for _, id in ipairs(ids) do dirty[id] = true end end
-
--- read the dirty ones of ids into list; true if anything changed
-local function SaveList(list, ids, pos, field, owner, meta)
-    local changed = false
-    for _, id in ipairs(ids) do
-        if dirty[id] then
-            dirty[id] = nil
-            local i = pos[id]
-            local new = ReadContainer(id)
-            if new and meta then
-                local m = meta[i]
-                new.name, new.icon = m and m.name, m and m.icon
-            end
-            -- bag slots can be empty (false), so can a bought forever tab with
-            -- no bag in it. unbought bank tabs just stay unsaved
-            if not new and (not meta or (EUI.IS_FOREVER and meta[i])) then new = false end
-            if new ~= nil and not Same(list[i], new) then
-                Patch(list[i], new, field, owner)
-                list[i] = new
-                changed = true
-            end
+-- which parts a BagCacheUpdate touched: anything that isn't the bags counts
+-- as the bank, and no payload means both
+local function Parts(updates)
+    if type(updates) ~= "table" then return true, true end
+    local bags, bank = false, false
+    for k, v in pairs(updates) do
+        if type(v) ~= "table" or next(v) ~= nil then
+            if k == "bags" then bags = true else bank = true end
         end
     end
-    if changed then Bump(list) end
-    return changed
+    return bags, bank
 end
 
-local function SaveEquipment()
-    local c = MyEntry()
-    if not c then return end
-    local fresh = ReadEquipment()
-    if not Same(c.equipment, fresh) then
-        Patch(c.equipment, fresh, "equipment", OwnKey())
-        c.equipment = fresh
-        Changed("equipment", true)
-    end
-end
-
-local function SaveBags()
-    local c = MyEntry()
-    if not c then return end
-    c.bagsTime = time()
-    if type(c.bags) ~= "table" then c.bags = {} end
-    -- most bag updates move nothing we keep (cooldowns, locks): no change then
-    if SaveList(c.bags, BAGS, BAG_POS, "bags", OwnKey()) then Changed("bags", true) end
-end
-
-local function Meta(bankType)
-    return C_Bank and C_Bank.FetchPurchasedBankTabData and C_Bank.FetchPurchasedBankTabData(bankType)
-end
-
-local atBank, atCharBank = false, false
-
-local function SaveBanks()
-    if not atBank then return end
-    local changed = false
-    if atCharBank then
-        local c = MyEntry()
-        if c then
-            c.bankTime = time()
-            if type(c.bank) ~= "table" then c.bank = {} end
-            changed = SaveList(c.bank, CHAR_BANK, CHAR_POS, "bank", OwnKey(), Meta(Enum.BankType.Character) or {})
+local handlers = {
+    BagCacheUpdate = function(_, key, updates)
+        if type(key) ~= "string" then key = Offline.CurrentKey() end
+        if not key then return end
+        local bags, bank = Parts(updates)
+        if not (bags or bank) then return end
+        -- only a character that's been read has lists to rebuild
+        if chars[key] then
+            local s = stale[key] or {}
+            s.bags, s.bank = s.bags or bags, s.bank or bank
+            stale[key] = s
         end
-    end
-    local locked = C_Bank and C_Bank.FetchBankLockedReason and C_Bank.FetchBankLockedReason(Enum.BankType.Account)
-    if locked == nil and Offline.HasWarband() then
-        local w = Offline.Store().warband
-        w.time = time()
-        if SaveList(w.tabs, WARBAND_BANK, WARBAND_POS, nil, nil, Meta(Enum.BankType.Account) or {}) then changed = true end
-    end
-    if changed then Changed("bank", true) end
-end
+        -- this character's own bags are live, never drawn from here
+        if bank or key ~= Offline.CurrentKey() then Changed("items", key) end
+    end,
+    WarbandBankCacheUpdate = function()
+        warbandStale = true
+        Changed("items", "warband")
+    end,
+    CharacterDeleted = function(_, key)
+        if key then chars[key], stale[key] = nil, nil else wipe(chars); wipe(stale) end
+        Changed("forget")
+    end,
+    Ready = function()
+        wipe(chars); wipe(stale); warbandStale = true
+        Changed("forget")
+        if Offline.SyncButton then Offline.SyncButton() end
+    end,
+}
 
--- a burst of updates only saves once
-local pendingBags, pendingBank, pendingEquipment = false, false, false
-local function Flush()
-    -- a save queued just before both switches went off (the Bags reset) is dropped
-    if not Active() then pendingBags, pendingBank, pendingEquipment = false, false, false; return end
-    if pendingBags then pendingBags = false; SaveBags() end
-    if pendingBank then pendingBank = false; SaveBanks() end
-    if pendingEquipment then pendingEquipment = false; SaveEquipment() end
-end
-local flushQueued = false
-local function FlushQueued() flushQueued = false; Flush() end
-local function Queue(bags, bank, equipment)
-    if bags then pendingBags = true end
-    if bank then pendingBank = true end
-    if equipment then pendingEquipment = true end
-    if flushQueued then return end
-    flushQueued = true
-    C_Timer.After(0.5, FlushQueued)
-end
-
--------------------------------------------------------------------------------
---  events (only registered while an option needs them)
--------------------------------------------------------------------------------
-local PIT = Enum.PlayerInteractionType
--- banker types: true for a character bank. some bankers open it as
--- CharacterBanker (67) rather than Banker
-local BANKERS = {}
-if PIT.Banker then BANKERS[PIT.Banker] = true end
-if PIT.CharacterBanker then BANKERS[PIT.CharacterBanker] = true end
-if PIT.AccountBanker then BANKERS[PIT.AccountBanker] = false end
-local ev = CreateFrame("Frame")
-ev:SetScript("OnEvent", function(_, event, arg)
-    if event == "BAG_UPDATE" then
-        if BAG_POS[arg] then
-            dirty[arg] = true
-        elseif atBank and (CHAR_POS[arg] or WARBAND_POS[arg]) then
-            dirty[arg] = true
-            Queue(false, true)
-        end
-    elseif event == "BAG_UPDATE_DELAYED" then
-        Queue(true, false)
-    elseif event == "PLAYER_EQUIPMENT_CHANGED" then
-        Queue(false, false, true)
-    elseif event == "PLAYER_LEVEL_UP" then
-        -- Keep saved character metadata current without reading any containers.
-        local c = Offline.Store().chars[OwnKey()]
-        if c and type(arg) == "number" and c.level ~= arg then
-            c.level = arg
-            Changed("level")
-        end
-    elseif event == "BAG_CONTAINER_UPDATE" then
-        MarkAll(BAGS)
-        Queue(true, false)
-        -- forever: a bag went in or out of a bank tab
-        if atCharBank and EUI.IS_FOREVER then
-            MarkAll(CHAR_BANK)
-            Queue(false, true)
-        end
-    elseif event == "PLAYER_INTERACTION_MANAGER_FRAME_SHOW" then
-        if BANKERS[arg] ~= nil then
-            atBank, atCharBank = true, BANKERS[arg]
-            MarkAll(CHAR_BANK); MarkAll(WARBAND_BANK)
-            Queue(false, true)
-        end
-    elseif event == "PLAYER_INTERACTION_MANAGER_FRAME_HIDE" then
-        if BANKERS[arg] ~= nil then
-            Flush()  -- save before the contents go unreadable
-            atBank, atCharBank = false, false
-        end
-    elseif atBank then
-        -- a tab bought or renamed (BANK_TABS_CHANGED / BANK_TAB_SETTINGS_UPDATED,
-        -- arg = its bank type): that bank's tabs, for their names and icons.
-        -- slot changes come through BAG_UPDATE with the tab's bag id
-        if arg == Enum.BankType.Account then
-            MarkAll(WARBAND_BANK)
-            Queue(false, true)
-        elseif arg == Enum.BankType.Character then
-            MarkAll(CHAR_BANK)
-            Queue(false, true)
-        end
-    end
-end)
-local EVENTS = { "BAG_UPDATE_DELAYED", "BAG_UPDATE", "BAG_CONTAINER_UPDATE",
-    "PLAYER_INTERACTION_MANAGER_FRAME_SHOW", "PLAYER_INTERACTION_MANAGER_FRAME_HIDE",
-    "BANK_TABS_CHANGED", "BANK_TAB_SETTINGS_UPDATED" }
-
-local listening, levelListening = false, false
-local IndexSoon  -- below
+local hooked = false
 function Offline.Sync()
-    local on = Active()
-    -- Track level changes only while item counts are enabled, even when the
-    -- independent offline bank viewer keeps the inventory watcher running.
-    local counts = Offline.CountsEnabled()
-    local countsNewlyEnabled = counts and not levelListening
-    if counts ~= levelListening then
-        levelListening = counts
-        if counts then
-            ev:RegisterEvent("PLAYER_LEVEL_UP")
-            ev:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
+    local reg = _G.Syndicator and _G.Syndicator.CallbackRegistry
+    if not (reg and reg.RegisterCallback) then return end
+    local on = Offline.Enabled()
+    if on == hooked then return end
+    -- a registry that can't take them back keeps them; they bail while off
+    if not on and not reg.UnregisterCallback then return end
+    hooked = on
+    for event, fn in pairs(handlers) do
+        if on then
+            reg:RegisterCallback(event, function(...)
+                if Offline.Enabled() then fn(...) end
+            end, Offline)
         else
-            ev:UnregisterEvent("PLAYER_LEVEL_UP")
-            ev:UnregisterEvent("PLAYER_EQUIPMENT_CHANGED")
-            pendingEquipment = false
+            reg:UnregisterCallback(event, Offline)
         end
     end
-    if on == listening then
-        if countsNewlyEnabled then Queue(false, false, true) end
-        return
-    end
-    listening = on
-    for _, e in ipairs(EVENTS) do
-        if on then pcall(ev.RegisterEvent, ev, e) else ev:UnregisterEvent(e) end
-    end
-    if on then
-        MarkAll(BAGS)
-        Queue(true, false, counts)
-    end
+    -- nothing tracked it while off, so read it all fresh next time
+    if not on then wipe(chars); wipe(stale); warbandStale = true end
 end
 
--- the bags module reset: every saved inventory goes
-function Offline.Wipe()
-    _G.EllesmereUIBagsInventoryDB = nil
-    index = nil
-    wipe(listRev)
-    listGen = listGen + 1
-    Changed("forget")
-    -- this character saves again right away
-    MarkAll(BAGS)
-    if listening then Queue(true, false, Offline.CountsEnabled()) end
-end
-
--- an options toggle: key is bagOfflineBank or bagTooltipCounts
-function Offline.SetBonusIDs(on)
-    if not _G.EllesmereUIDB then return end
-    _G.EllesmereUIDB.bagTooltipBonusIDs = on and true or nil
-    index = nil
-    Changed("tooltip")
-end
-
+-- an options toggle (bagOfflineBank)
 function Offline.Set(key, on)
     if not _G.EllesmereUIDB then return end
     _G.EllesmereUIDB[key] = on and true or nil
     Offline.Sync()
-    Offline.SyncTooltip()
-    Offline.SyncCurrency()
-    Offline.SyncButton()
+    if Offline.SyncButton then Offline.SyncButton() end
 end
 
--------------------------------------------------------------------------------
---  tooltip item counts
--------------------------------------------------------------------------------
--- index: chars[countKey][key] = { bags, bank, equipment }, warband[countKey].n
--- sign -1 takes a container back out (rows that hit zero go away)
-local function AddContainer(t, into, field, owner, sign, getKey)
-    if type(t) ~= "table" or type(t.items) ~= "table" then return end
-    for slot, s in pairs(t.items) do
-        local id = (getKey or CountKey)(s)
-        if id then
-            local n = ((t.counts and t.counts[slot]) or 1) * sign
-            local row = into[id]
-            if not row then row = {}; into[id] = row end
-            if owner then
-                local e = row[owner]
-                if not e then e = { bags = 0, bank = 0, equipment = 0 }; row[owner] = e end
-                e[field] = e[field] + n
-                if e.bags + e.bank + e.equipment <= 0 then row[owner] = nil end
-            else
-                row.n = (row.n or 0) + n
-                if row.n <= 0 then row.n = nil end
+
+-- Currency tooltips retain only currency balances from the old Bags saved variable.
+local function MigrateCurrencies()
+    local legacy = _G.EllesmereUIBagsInventoryDB
+    local chars = EUI.Chars()
+    if type(legacy) ~= "table" or not chars then return end
+    for key, character in pairs(type(legacy.chars) == "table" and legacy.chars or {}) do
+        if type(character) == "table" and type(character.currencies) == "table" then
+            local entry = chars[key]
+            if type(entry) ~= "table" then
+                entry = { name = character.name, realm = character.realm, class = character.class }
+                chars[key] = entry
             end
-            if next(row) == nil then into[id] = nil end
+            if not entry.bagCurrencyBalances then entry.bagCurrencyBalances = character.currencies end
         end
     end
+    local warband = legacy.warband
+    if type(warband) == "table" and type(warband.currencies) == "table"
+        and not EllesmereUIDB.bagWarbandCurrency then
+        EllesmereUIDB.bagWarbandCurrency = warband.currencies
+    end
+    _G.EllesmereUIBagsInventoryDB = nil
 end
 
-local function Index()
-    if index and indexRev == rev then return index end
-    local chars, war = {}, {}
-    local idChars, idWar = chars, war
-    if Offline.BonusIDsEnabled() then idChars, idWar = {}, {} end
-    local db = Offline.Store()
-    for key, c in pairs(db.chars) do
-        if type(c) == "table" then
-            for _, t in pairs(type(c.bags) == "table" and c.bags or _emptyP) do
-                AddContainer(t, chars, "bags", key, 1)
-                if idChars ~= chars then AddContainer(t, idChars, "bags", key, 1, ItemID) end
-            end
-            for _, t in pairs(type(c.bank) == "table" and c.bank or _emptyP) do
-                AddContainer(t, chars, "bank", key, 1)
-                if idChars ~= chars then AddContainer(t, idChars, "bank", key, 1, ItemID) end
-            end
-            AddContainer(c.equipment, chars, "equipment", key, 1)
-            if idChars ~= chars then AddContainer(c.equipment, idChars, "equipment", key, 1, ItemID) end
-        end
-    end
-    for _, t in pairs(db.warband.tabs) do
-        AddContainer(t, war, nil, nil, 1)
-        if idWar ~= war then AddContainer(t, idWar, nil, nil, 1, ItemID) end
-    end
-    index, indexRev = { chars = chars, warband = war, idChars = idChars, idWarband = idWar }, rev
-    return index
-end
+function Offline.CurrencyCountsEnabled() return Acct().bagTooltipCurrencyCounts == true end
 
--- one container swapped for another: fix the index up in place instead of a
--- full rebuild on the next hover (Changed keeps it current). no owner = warband
-Patch = function(old, new, field, owner)
-    if not (index and indexRev == rev) then return end
-    local into = owner and index.chars or index.warband
-    AddContainer(old, into, field, owner, -1)
-    AddContainer(new, into, field, owner, 1)
-    if index.idChars ~= index.chars then
-        local byID = owner and index.idChars or index.idWarband
-        AddContainer(old, byID, field, owner, -1, ItemID)
-        AddContainer(new, byID, field, owner, 1, ItemID)
-    end
-end
-
--- built a moment after login, not inside the first hover
-IndexSoon = function()
-    C_Timer.After(3, function() if listening and Offline.CountsEnabled() then Index() end end)
-end
-
--- Finished lines per item key, until the next write. All saved characters
--- contribute, including lower-level alts. Warband bank is counted once.
-local lineCache, lineRev = {}, -1
-local sameName = {}
-local function BuildLines(itemKey)
-    local idx = Index()
-    local rows = type(itemKey) == "number" and idx.idChars or idx.chars
-    local banks = type(itemKey) == "number" and idx.idWarband or idx.warband
-    local row, war = rows[itemKey], banks[itemKey]
-    if not row and not (war and war.n) then return false end
-    local db, lines, total = Offline.Store(), {}, 0
-    -- Two characters of one name (other realms) get their realm added.
-    wipe(sameName)
-    for key in pairs(row or _emptyP) do
-        local c = db.chars[key]
-        if c and c.name then sameName[c.name] = (sameName[c.name] or 0) + 1 end
-    end
-    for key, e in pairs(row or _emptyP) do
-        local c = db.chars[key]
-        local n = e.bags + e.bank + e.equipment
-        if c and n > 0 then
-            local parts = {}
-            if e.bags > 0 then parts[#parts + 1] = EllesmereUI.Lf("Bags %1$d", e.bags) end
-            if e.bank > 0 then parts[#parts + 1] = EllesmereUI.Lf("Bank %1$d", e.bank) end
-            if e.equipment > 0 then parts[#parts + 1] = (EQUIPPED or "Equipped") .. " " .. e.equipment end
-            local name = c.name or "?"
-            if (sameName[name] or 0) > 1 and c.realm and c.realm ~= "" then name = name .. "-" .. c.realm end
-            lines[#lines + 1] = { ClassHex(c.class) .. name .. "|r", table.concat(parts, "  "), 1, 1, 1, n = n }
-            total = total + n
-        end
-    end
-    table.sort(lines, function(a, b) return a.n > b.n end)
-    if war and war.n then
-        total = total + war.n
-        lines[#lines + 1] = { EllesmereUI.L("Warband Bank"), war.n, 0.4, 0.78, 1 }
-    end
-    if #lines == 0 then return false end
-    if #lines > 1 then lines[#lines + 1] = { EllesmereUI.L("Total"), total, 1, 0.82, 0, total = true } end
-    return lines
-end
-
--- The AH uses SetItemKey without an exact item hyperlink. Count by item ID
--- in that context, even when Match Bonus IDs is enabled, since a complete
--- variant cannot reliably be reconstructed from an AH item key.
-local shown = setmetatable({}, { __mode = "k" })
--- The normal Item post-call is the primary tooltip path. Resolve a character
--- equipment slot from its owner when available, but never suppress that path
--- merely because a slot hook did not run.
-local function CharacterItemLink(tooltip)
-    if tooltip ~= GameTooltip or not tooltip.GetOwner or not GetInventoryItemLink then return nil end
-    local owner = tooltip:GetOwner()
-    for _ = 1, 16 do
-        if not owner or (issecretvalue and issecretvalue(owner)) then break end
-        if owner.GetName and owner.GetID then
-            local name = owner:GetName()
-            if not (issecretvalue and issecretvalue(name)) and type(name) == "string"
-                and name:match("^Character[%w]+Slot$") then
-                local slot = owner:GetID()
-                if not (issecretvalue and issecretvalue(slot)) and type(slot) == "number"
-                    and slot >= 1 and slot <= EQUIPMENT_SLOTS then
-                    local ok, link = pcall(GetInventoryItemLink, "player", slot)
-                    if ok and not (issecretvalue and issecretvalue(link))
-                        and type(link) == "string" then return link end
-                end
-                break
-            end
-        end
-        if not owner.GetParent then break end
-        owner = owner:GetParent()
-    end
-    return nil
-end
-local function IsAuctionTooltip(tooltip)
-    local frame = _G.AuctionHouseFrame
-    if not frame or not tooltip.GetOwner then return false end
-    local owner = tooltip:GetOwner()
-    for _ = 1, 12 do
-        if owner == frame then return true end
-        if not owner or (issecretvalue and issecretvalue(owner)) or not owner.GetParent then break end
-        owner = owner:GetParent()
-    end
-    return false
-end
-local function OnItemTooltip(tooltip, data)
-    if not (listening and Offline.CountsEnabled()) then return end
-    if not (tooltip and tooltip.AddLine and tooltip.AddDoubleLine) then return end
-    if tooltip.IsForbidden and tooltip:IsForbidden() then return end
-    local id = data and data.id
-    if issecretvalue and issecretvalue(id) then return end
-    local bonusIDs = Offline.BonusIDsEnabled()
-    -- Prefer the item actually equipped on a known Character slot; Blizzard
-    -- may pass a normalized or incomplete hyperlink to the generic post-call.
-    local link = CharacterItemLink(tooltip)
-    if link then id = ItemID(link) end
-    if not link and (type(id) ~= "number" or (bonusIDs and not (data and data.useItemID))) then
-        link = data and data.hyperlink
-        if (issecretvalue and issecretvalue(link)) or type(link) ~= "string" then
-            local ok, _, itemLink = pcall(tooltip.GetItem, tooltip)
-            link = ok and itemLink or nil
-        end
-        if issecretvalue and issecretvalue(link) then return end
-        if type(id) ~= "number" then id = ItemID(link or "") end
-    end
-    if type(id) ~= "number" or id <= 0 then return end
-    local key = id
-    if bonusIDs and not (data and data.useItemID) and type(link) == "string"
-        and not IsAuctionTooltip(tooltip) then
-        local variant = VariantKey(link)
-        if variant and ItemID(link) == id then key = variant end
-    end
-    if tooltip == GameTooltip and shown[tooltip] == id then return end
-    if lineRev ~= rev then wipe(lineCache); lineRev = rev end
-    local lines = lineCache[key]
-    if lines == nil then lines = BuildLines(key); lineCache[key] = lines end
-    if not lines then return end
-    tooltip:AddLine(" ")
-    for _, l in ipairs(lines) do
-        if l.total then
-            tooltip:AddDoubleLine(l[1], l[2], l[3], l[4], l[5], 1, 1, 1)
-        else
-            tooltip:AddDoubleLine(l[1], l[2], l[3], l[4], l[5], 0.8, 0.8, 0.8)
-        end
-    end
-    if tooltip == GameTooltip then shown[tooltip] = id end
-end
-
--- AH browse-result tooltips call SetItemKey; some client builds do not
--- dispatch those through the regular Item post-call. Use a guarded fallback
--- without replacing Blizzard scripts or adding duplicate count rows.
-local auctionHooked = false
-local function SyncAuctionTooltip()
-    if auctionHooked or not (listening and Offline.CountsEnabled()) then return end
-    if not (GameTooltip and GameTooltip.SetItemKey and hooksecurefunc) then return end
-    auctionHooked = true
-    if GameTooltip.SetOwner then
-        hooksecurefunc(GameTooltip, "SetOwner", function(tooltip)
-            if Offline.CountsEnabled() then shown[tooltip] = nil end
-        end)
-    end
-    if GameTooltip.ClearLines then
-        hooksecurefunc(GameTooltip, "ClearLines", function(tooltip)
-            if Offline.CountsEnabled() then shown[tooltip] = nil end
-        end)
-    end
-    hooksecurefunc(GameTooltip, "SetItemKey", function(tooltip, id)
-        if not (listening and Offline.CountsEnabled()) then return end
-        if issecretvalue and issecretvalue(id) then return end
-        if type(id) == "number" then OnItemTooltip(tooltip, { id = id, useItemID = true }) end
-    end)
-end
-
--- Secondary fallback for clients that do not dispatch the regular Item
--- post-call on a character equipment slot. Its failure cannot disable the
--- normal post-call, and shown[] prevents duplicate lines if both callbacks run.
-local characterHooked = false
-local function SyncCharacterTooltip()
-    if characterHooked or not (listening and Offline.CountsEnabled()) then return end
-    if not (GameTooltip and GameTooltip.SetInventoryItem and hooksecurefunc and GetInventoryItemLink) then return end
-    local ok = pcall(hooksecurefunc, GameTooltip, "SetInventoryItem", function(tooltip, unit, slot)
-        if not (listening and Offline.CountsEnabled()) then return end
-        if (issecretvalue and (issecretvalue(unit) or issecretvalue(slot)))
-            or unit ~= "player" or type(slot) ~= "number" then return end
-        local link = GetInventoryItemLink("player", slot)
-        if (issecretvalue and issecretvalue(link)) or type(link) ~= "string" then return end
-        OnItemTooltip(tooltip, { id = ItemID(link), hyperlink = link, inventorySlot = true })
-    end)
-    characterHooked = ok
-end
-
--- the post call can't be unhooked, so it just bails while off
-local hooked = false
-function Offline.SyncTooltip()
-    if GameTooltip then shown[GameTooltip] = nil end
-    if not (listening and Offline.CountsEnabled()) then return end
-    IndexSoon()
-    -- Register the primary callback first. Optional, client-specific widget
-    -- hooks must never prevent character item counts from being registered.
-    if not hooked and TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall then
-        TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, OnItemTooltip)
-        hooked = true
-    end
-    SyncAuctionTooltip()
-    SyncCharacterTooltip()
-end
-
--------------------------------------------------------------------------------
---  Tooltip Currency Count: character snapshots + account-wide balance
---  Shares the existing offline inventory store and character GUIDs. The
---  currency watcher is inert while the independent option is off.
--------------------------------------------------------------------------------
 local currencyListening, currencyHooked = false, false
 local currencyRev = 0
--- Forgetting an alt or resetting the offline store also invalidates every
--- cached tooltip total, not only the item's inventory view.
-Offline.OnChange(function(what)
-    if what == "forget" then currencyRev = currencyRev + 1 end
-end)
 local currencyLines, currencyLineRev = {}, -1
 local currencyFrame = CreateFrame("Frame")
 local currencyQueued = false
@@ -815,18 +383,15 @@ end
 local function SnapshotCurrency(id)
     local info = CurrencyInfo(id)
     if not info then return end
-    local db = Offline.Store()
-    local shared = info.isAccountWide == true
     local target
-    if shared then
-        db.warband.currencies = db.warband.currencies or {}
-        target = db.warband.currencies
+    if info.isAccountWide == true then
+        if not EllesmereUIDB then return end
+        EllesmereUIDB.bagWarbandCurrency = EllesmereUIDB.bagWarbandCurrency or {}
+        target = EllesmereUIDB.bagWarbandCurrency
     else
-        local c = MyEntry()
-        if not c then return end
-        c.currencies = c.currencies or {}
-        target = c.currencies
+        target = EUI.CharData("bagCurrencyBalances", true)
     end
+    if not target then return end
     local count = info.quantity
     if target[id] ~= count then
         target[id] = count
@@ -853,14 +418,9 @@ local function SnapshotCurrencies()
     end
     -- Also refresh previously saved currencies, including ones hidden in the
     -- currency list or moved under a collapsed category.
-    local db = Offline.Store()
-    local me = Offline.Char(OwnKey())
-    if me and type(me.currencies) == "table" then
-        for id in pairs(me.currencies) do ids[id] = true end
-    end
-    if type(db.warband.currencies) == "table" then
-        for id in pairs(db.warband.currencies) do ids[id] = true end
-    end
+    local mine = EUI.CharData("bagCurrencyBalances")
+    for id in pairs(mine or _emptyP) do ids[id] = true end
+    for id in pairs(Acct().bagWarbandCurrency or _emptyP) do ids[id] = true end
     for id in pairs(ids) do SnapshotCurrency(id) end
 end
 
@@ -883,12 +443,10 @@ end)
 
 local currencyNameCounts = {}
 local function BuildCurrencyLines(id)
-    local db = Offline.Store()
     local info = CurrencyInfo(id)
     local shared = (info and info.isAccountWide == true)
     if shared then
-        local saved = db.warband.currencies and db.warband.currencies[id]
-        local n = info and info.quantity or saved
+        local n = info.quantity
         if not n or n <= 0 then return false end
         return {
             { EUI.L("Warband"), n, 0.4, 0.78, 1 },
@@ -897,20 +455,21 @@ local function BuildCurrencyLines(id)
     end
     local lines, total = {}, 0
     wipe(currencyNameCounts)
-    for _, c in pairs(db.chars) do
-        if type(c) == "table" and type(c.currencies) == "table"
-            and type(c.currencies[id]) == "number" and c.currencies[id] > 0 and c.name then
+    local chars = EUI.Chars() or _emptyP
+    for _, c in pairs(chars) do
+        if type(c) == "table" and type(c.bagCurrencyBalances) == "table"
+            and type(c.bagCurrencyBalances[id]) == "number" and c.bagCurrencyBalances[id] > 0 and c.name then
             currencyNameCounts[c.name] = (currencyNameCounts[c.name] or 0) + 1
         end
     end
-    for _, c in pairs(db.chars) do
-        local n = type(c) == "table" and type(c.currencies) == "table" and c.currencies[id]
+    for _, c in pairs(chars) do
+        local n = type(c) == "table" and type(c.bagCurrencyBalances) == "table" and c.bagCurrencyBalances[id]
         if type(n) == "number" and n > 0 then
             local name = c.name or "?"
             if (currencyNameCounts[name] or 0) > 1 and c.realm and c.realm ~= "" then
                 name = name .. "-" .. c.realm
             end
-            lines[#lines + 1] = { ClassHex(c.class) .. name .. "|r", n, 1, 1, 1, n = n }
+            lines[#lines + 1] = { Offline.ClassHex(c.class) .. name .. "|r", n, 1, 1, 1, n = n }
             total = total + n
         end
     end
@@ -961,6 +520,21 @@ function Offline.SyncCurrency()
     end
 end
 
+
+function Offline.SetCurrencyCounts(on)
+    if not EllesmereUIDB then return end
+    EllesmereUIDB.bagTooltipCurrencyCounts = on and true or nil
+    Offline.SyncCurrency()
+end
+
+function Offline.ResetCurrencies()
+    if not EllesmereUIDB then return end
+    EUI.ClearCharField("bagCurrencyBalances")
+    EllesmereUIDB.bagWarbandCurrency = nil
+    currencyRev = currencyRev + 1
+    Offline.SetCurrencyCounts(false)
+end
+
 -------------------------------------------------------------------------------
 --  login
 -------------------------------------------------------------------------------
@@ -968,9 +542,7 @@ local boot = CreateFrame("Frame")
 boot:RegisterEvent("PLAYER_LOGIN")
 boot:SetScript("OnEvent", function(self)
     self:UnregisterEvent("PLAYER_LOGIN")
-    -- old saves upgrade once; nothing is created for a player who never turned a switch on
-    if Active() or _G.EllesmereUIBagsInventoryDB ~= nil then Offline.Store() end
+    MigrateCurrencies()
     Offline.Sync()
-    Offline.SyncTooltip()
     Offline.SyncCurrency()
 end)

@@ -349,10 +349,10 @@ EllesmereUI._WHATSNEW_PATCHES = {
         thanks = true,
         heroes = {
             {
-                -- The Offline (Alt) Bags & Bank row, last in LAYOUT on the Bags page (both clients; PR #3803).
+                -- The Offline (Alt) Bags & Bank toggle closes the Layout section on the Bags page.
                 module = "Bags",
                 title  = "Offline (Alt) Bags & Bank",
-                desc   = "See saved bags, banks and Warband bank tabs from anywhere with the updated offline views. The fork keeps its own inventory snapshots, Tooltip Item Counts and Currency Count.",
+                desc   = "With the Syndicator addon, see other characters' bags, banks and gold, and the warband bank, from anywhere, gold tooltips included. Bags no longer keeps its own copy of your inventories, and Tooltip Item Counts is removed.",
                 nav    = { module = "EllesmereUIBags", page = "Bags", section = "LAYOUT", highlight = "Offline (Alt) Bags & Bank" },
             },
         },

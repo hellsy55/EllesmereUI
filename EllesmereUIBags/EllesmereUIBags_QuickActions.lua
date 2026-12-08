@@ -52,7 +52,8 @@ local function TooltipHas(bag, slot, text)
     local tip = C_TooltipInfo.GetBagItem(bag, slot)
     if not (tip and tip.lines) then return false end
     for _, line in ipairs(tip.lines) do
-        if line.leftText == text then return true end
+        local label = line.leftText
+        if not issecretvalue(label) and label == text then return true end
     end
     return false
 end
@@ -60,7 +61,9 @@ end
 -- TooltipHas for a line that never changes for a given item, cached while the
 -- mode paints every slot.
 local function ItemTooltipHas(bag, slot, link, text)
-    if not (link and active) then return TooltipHas(bag, slot, text) end
+    if not active or type(link) ~= "string" or issecretvalue(link) then
+        return TooltipHas(bag, slot, text)
+    end
     local v = tipCache[link]
     if v == nil then
         v = TooltipHas(bag, slot, text)
@@ -284,9 +287,14 @@ end
 function SetActive(on)
     on = on and true or false
     if on == (active or false) or (on and InCombatLockdown()) then return end
+    if on then
+        if ns.OfflineUp and ns.OfflineUp() then return end
+        local internals = ns._bagsInternals
+        if EUI_Bags._pinSelectMode then internals.ExitPinSelectMode() end
+        if EUI_Bags._assignSelectMode then internals.ExitAssignSelectMode() end
+        if ns.ProtectModeOff then ns.ProtectModeOff() end
+    end
     active = on or nil
-    -- One mode at a time: Protected Items' catcher would cover the same slots.
-    if on and ns.ProtectModeOff then ns.ProtectModeOff() end
     StopHover()
     HideCast()
     if on then

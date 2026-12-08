@@ -507,12 +507,48 @@ local function SyncIconLook()
     end
 end
 
+-- Use the same dim as Junk Marker, immediately below the pinned item
+-- slots (window level + 9). Keep the scroll frame in its normal strata.
+local modeDim, iconLevel
+local function SyncModeDim()
+    local button = EUI_Bags._protectBtn
+    if active then
+        if not modeDim then
+            modeDim = CreateFrame("Frame", nil, EUI_Bags)
+            modeDim:SetAllPoints(EUI_Bags)
+            local shade = modeDim:CreateTexture(nil, "BACKGROUND")
+            shade:SetAllPoints()
+            shade:SetColorTexture(0, 0, 0, 0.6)
+        end
+        modeDim:SetFrameLevel(EUI_Bags:GetFrameLevel() + 8)
+        if button then
+            iconLevel = button:GetFrameLevel()
+            button:SetFrameLevel(modeDim:GetFrameLevel() + 1)
+            button:SetAlpha(1)
+        end
+        modeDim:Show()
+    elseif modeDim then
+        modeDim:Hide()
+        if button and iconLevel then
+            button:SetFrameLevel(iconLevel)
+            button:SetAlpha(button:IsMouseOver() and 1 or 0.9)
+        end
+        iconLevel = nil
+    end
+end
+
 function SetActive(on)
     on = on and true or false
     if on == (active or false) or (on and InCombatLockdown()) then return end
+    if on then
+        if ns.OfflineUp and ns.OfflineUp() then return end
+        local internals = ns._bagsInternals
+        if EUI_Bags._pinSelectMode then internals.ExitPinSelectMode() end
+        if EUI_Bags._assignSelectMode then internals.ExitAssignSelectMode() end
+        if ns.QuickActionsModeOff then ns.QuickActionsModeOff() end
+    end
     active = on or nil
-    -- One mode at a time: Quick Actions' catcher would cover the same slots.
-    if on and ns.QuickActionsModeOff then ns.QuickActionsModeOff() end
+    SyncModeDim()
     HideCatcher()
     SyncEvents()
     SyncIconLook()
@@ -549,7 +585,7 @@ local function BuildIcon()
             or EllesmereUI.L("Protects items from being sold, destroyed, traded or mailed by mistake: click items while this mode is on, or Ctrl-right-click them."))
     end)
     b:SetScript("OnLeave", function(self)
-        self:SetAlpha(0.9)
+        self:SetAlpha(active and 1 or 0.9)
         EUI.HideWidgetTooltip()
     end)
     b:SetScript("OnClick", function()
