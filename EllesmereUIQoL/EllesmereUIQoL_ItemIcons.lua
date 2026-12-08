@@ -707,8 +707,9 @@ function II.Paint(button, ctx, frameKey)
         overlay:ClearAllPoints()
         overlay:SetAllPoints(anchor)
     end
-    -- Above the cooldown swipe and EUI Bags' text overlay, under its warband dim
-    local level = button:GetFrameLevel() + 4
+    -- Merchant quality borders use +6; keep its item marks above them.
+    -- Elsewhere stay above the cooldown swipe and EUI Bags' text overlay, under its warband dim.
+    local level = button:GetFrameLevel() + (frameKey == "merchant" and 8 or 4)
     if overlay:GetFrameLevel() ~= level then overlay:SetFrameLevel(level) end
     local alpha = ctx.alpha or 1
     if st.alpha ~= alpha then
