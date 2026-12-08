@@ -20,32 +20,31 @@ create an independent signature from GitHub, and it does not defend a Windows
 session whose scripts, process arguments or approved local trust store are
 already under another user's control.
 
-For a manually delivered protected EUI PTR ZIP, the proposed SendTo rollout
-uses an independently approved delivery record containing repository, project,
-file name, artifact kind, branch, Git base and ZIP SHA-256. Import approval
-from an authorized delivery report into the local user's approval store. A
-comment or sidecar supplied with an unverified ZIP cannot grant approval.
-Internal file hashes validate payload integrity after approval. Protected
-commit ZIPs continue to use their Git branch, ancestry and clean-tree checks
-for authorized development. The approval store and import method require
-review before operational activation.
+A [protected incremental XPTR installer](../../.agents/references/incremental-zip-delivery.md#protected-incremental-xptr-installers)
+uses schema v2 and is applied through `SendTo > 01-Instalar ZIP no WoW`.
+The applicator checks the embedded manifest, payload hashes, protected
+inventory, TOCs and branch against the applicable local Git base and policy.
+The ZIP is the only required download. Internal file hashes establish
+consistency with the manifest and provide no independent authentication of
+origin. Protected commit ZIPs continue to use their Git branch, ancestry and
+clean-tree checks for authorized development.
 
 Portable EllesmereUI exports publish a UTF-8 ZIP comment containing exactly
 `eui_snapshot_export` (version 1), `repository`, `branch` and the full
 `revision`. There are no metadata files inside the archive. The marker
-selects snapshot verification. It carries no authority. The receiver resolves
-the configured fork and target, verifies any historical revision against the
-current branch and both policies, downloads the pinned tree, and rebuilds
-the official payload. The receiver compares every file name, length and
-SHA-256 while holding the received ZIP open for reading. A protected
-delivery uses its separate manifest, approval and integrity checks, including
-the policy-mapped TOC entries in that delivery. A failed route is terminal.
+selects snapshot verification. It carries no authority. In SendTo, the
+applicator uses the trusted local clone of `hellsy55/EllesmereUI` and its last
+fetched reference for the target branch. It verifies the pinned revision and
+the applicable policies, reconstructs and packages the published tree from
+local Git, and compares the complete inventory, file lengths and SHA-256
+hashes while holding the received ZIP open for reading. It checks the local
+reference again before writing. A failed verification blocks installation.
 
-Stock exports require a fresh archive download during SendTo verification.
-Export preparation and the elevated installer keep independent reference
-downloads for byte continuity. Different ZIP transports can produce different
-archive bytes. The source check fails closed when this occurs, or when the
-network cannot provide the required pinned revision.
+Export preparation and the elevated portable installer retain independent
+reference downloads for byte continuity. Different ZIP transports can
+produce different archive bytes. This download-based check fails closed on
+a digest mismatch or if the network cannot provide the required pinned
+revision.
 
 Keep the pending entry until the actual PTR build and Interface ID have been
 confirmed. Then update the PTR Interface and affected TOCs, remove the entry
