@@ -8602,6 +8602,21 @@ local function PaintMerchantItemQuality(row, icon, quality, restricted)
     local border = WSkin.QualityBorder(row.ItemButton, icon, r, g, b)
     if not border then return end
     local d = GetFFD(border)
+    -- Keep Blizzard's crafting-quality mark above the separate border frame.
+    local button = row.ItemButton
+    local qualityOverlay = button.ProfessionQualityOverlay
+    if qualityOverlay and not button:IsForbidden() and not button:IsProtected()
+        and not (qualityOverlay.IsForbidden and qualityOverlay:IsForbidden()) then
+        local host = d.merchantQualityOverlay
+        if not host then
+            host = CreateFrame("Frame", nil, button)
+            host:SetAllPoints(button)
+            d.merchantQualityOverlay = host
+        end
+        local level = border:GetFrameLevel() + 1
+        if host:GetFrameLevel() ~= level then host:SetFrameLevel(level) end
+        if qualityOverlay:GetParent() ~= host then qualityOverlay:SetParent(host) end
+    end
     local tint = d.merchantItemTint
     if not tint then
         tint = { r = r, g = g, b = b }

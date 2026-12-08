@@ -15,7 +15,7 @@ local UnregisterEvents = ns.Reporting.UnregisterEvents
 local RegisterChatEvents = ns.Reporting.RegisterChatEvents
 local UnregisterChatEvents = ns.Reporting.UnregisterChatEvents
 local EnsureLootRollHook = ns.Reporting.EnsureLootRollHook
-local SetSyntheticSelfRollHandler = ns.Reporting.SetSyntheticSelfRollHandler
+local SetSyntheticResultHandler = ns.Reporting.SetSyntheticResultHandler
 local CreateOutputHandler = ns.Output.CreateOutputHandler
 local ChattynatorUtil = ns.Utils.ChattynatorUtil
 local GetChatFrames = ns.Utils.GetChatFrames
@@ -45,7 +45,7 @@ local frame = CreateFrame("Frame")
 
 local output = CreateOutputHandler()
 
-SetSyntheticSelfRollHandler(function(result, message)
+SetSyntheticResultHandler(function(result, message)
     output:Add({ result = result, message = message })
 end)
 

@@ -33,7 +33,7 @@ local SyntheticSelfRollMessage = {
 
 local rollOnLootHooked = false
 local confirmLootRollHooked = false
-local syntheticSelfRollHandler = nil
+local syntheticResultHandler = nil
 local suppressRawTransmogMessages = 0
 local suppressRawTransmogUntil = 0
 
@@ -79,7 +79,7 @@ local function PrunePendingSelfRolls()
     end
 end
 
-local function CanOutputSyntheticSelfRoll(result, message)
+local function CanOutputSyntheticResult(result, message)
     if not db.Enabled then
         return false
     end
@@ -106,8 +106,8 @@ local function EmitPendingTransmogRoll(rollID)
                 Type = "YouTransmog",
                 Link = link,
             }
-            if syntheticSelfRollHandler and CanOutputSyntheticSelfRoll(result, SyntheticSelfRollMessage) then
-                syntheticSelfRollHandler(result, SyntheticSelfRollMessage)
+            if syntheticResultHandler and CanOutputSyntheticResult(result, SyntheticSelfRollMessage) then
+                syntheticResultHandler(result, SyntheticSelfRollMessage)
                 suppressRawTransmogMessages = suppressRawTransmogMessages + 1
                 suppressRawTransmogUntil = GetTime() + 2
             end
@@ -254,6 +254,27 @@ end
 ---@type LootFeedNSEventCallbackResult
 local ProcessChatEvent
 
+local QuestExperienceMessage = {
+    group = LootFeedMessageGroup.Experience,
+    events = { "QUEST_TURNED_IN" },
+    formats = {},
+}
+local QuestMoneyMessage = {
+    group = LootFeedMessageGroup.Money,
+    events = { "QUEST_TURNED_IN" },
+    formats = {},
+}
+
+local function EmitQuestReward(rewardType, amount, message)
+    if not syntheticResultHandler or type(amount) ~= "number" or not IsSafeValue(amount) or amount <= 0 then
+        return
+    end
+    local result = { Type = rewardType, Value = amount }
+    if CanOutputSyntheticResult(result, message) then
+        syntheticResultHandler(result, message)
+    end
+end
+
 ---@type table<WowEvent, LootFeedNSEventCallbackResult>
 local EventHandlers = {
     START_LOOT_ROLL = function(event, rollID)
@@ -273,12 +294,10 @@ local EventHandlers = {
     QUEST_TURNED_IN = function(event, ...)
         ---@type number?, number?, number?
         local questID, xp, money = ...
-        if xp and xp > 0 then
-            return ProcessChatEvent("CHAT_MSG_COMBAT_XP_GAIN", format(COMBATLOG_XPGAIN_FIRSTPERSON_UNNAMED, xp))
-        end
-        if money and money > 0 then
-            return ProcessChatEvent("CHAT_MSG_MONEY", format(YOU_LOOT_MONEY, C_CurrencyInfo.GetCoinText(money)))
-        end
+        -- A turn-in may award both XP and money. Send each through the normal
+        -- output buffer independently, using the event's numeric rewards.
+        EmitQuestReward("Experience", xp, QuestExperienceMessage)
+        EmitQuestReward("Money", money, QuestMoneyMessage)
     end,
 }
 
@@ -371,8 +390,8 @@ function ProcessChatEvent(event, ...)
 end
 
 ---@class LootFeedNSReporting
-local function SetSyntheticSelfRollHandler(handler)
-    syntheticSelfRollHandler = handler
+local function SetSyntheticResultHandler(handler)
+    syntheticResultHandler = handler
 end
 
 ns.Reporting = {
@@ -384,5 +403,5 @@ ns.Reporting = {
     UnregisterChatEvents = UnregisterChatEvents,
     ProcessChatEvent = ProcessChatEvent,
     EnsureLootRollHook = EnsureLootRollHook,
-    SetSyntheticSelfRollHandler = SetSyntheticSelfRollHandler,
+    SetSyntheticResultHandler = SetSyntheticResultHandler,
 }
