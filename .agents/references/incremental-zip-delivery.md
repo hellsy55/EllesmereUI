@@ -14,7 +14,8 @@ normal updates, Upstream Testing, PR Sandbox Testing and portable exports.
 | `12.1.7-PTR-features` | reserved `_ptr_` | `_PTR_installer.zip` after explicit activation and compatibility validation |
 
 Use the exact branch from the protected manifest or verified snapshot locator.
-The suffix is a destination hint and must agree with independent evidence.
+The suffix is a destination hint and must agree with the manifest branch or
+the independently verified snapshot branch.
 Installable aliases are accepted by compatible consumers; authors emit
 `installer`. The reserved route remains disabled; withhold its ZIPs and never
 rename a protected artifact to obtain acceptance. Do not use v3 or downgrade
@@ -70,18 +71,16 @@ On local Windows, inspect the current copies of `ApplyAddonInstaller.ps1`,
 `%USERPROFILE%\Desktop\Addon Update Script` (or the verified operational
 location). Compare naming, routing, schema, deletion behavior, hashes and path
 rules against the scripts actually used. Report missing paths or incompatible
-versions. Keep the tools external and leave existing approval, backup and
-rollback behavior with the operational scripts.
+versions. The external applicators enforce their existing destination,
+confirmation, backup and rollback checks.
 
 Both formats store compact UTF-8 JSON in the native ZIP/EOCD comment. Include
 `repository: "EllesmereUI"`, `deleted_files` and `installer_deleted_files`
 arrays (empty when no applicable removals) on manifest-based deliveries. Retail
 independent installers use `schema_version: 1` and apply only the installer
-deletion array. XPTR requires the existing protected v2 approval path for
-manifest-based deliveries, or the independently verified published snapshot
-locator for a complete payload with no removals. Withhold any XPTR delta if
-the available producer cannot supply the required protection and independent
-receipt. Follow the approval checkpoint below for a verified delta.
+deletion array. Incremental XPTR installers require the protected v2 contract
+below. A complete XPTR payload with no removals may instead use the
+independently verified published snapshot locator.
 The Apply installer rechecks branch and destination before applying changes.
 No branch may fall back to another client. The installer previews the changes,
 uses its existing confirmation for effective deletions and preserves its
@@ -104,39 +103,39 @@ independently. If the 65,535-byte comment limit is exceeded, report it and
 reconcile the delivery scope without stripping protection. An unproven base
 blocks protected commit delivery; never invent a base or silently downgrade.
 
-## Incremental XPTR installer receipt and approval
+## Protected incremental XPTR installers
 
-Apply this checkpoint to every incremental installer for `12.2-PTR-features`
-(`_xptr_`), including installer-only packages for in-game testing before commit.
-Use the verified Git base required by the installer. Test changes may remain
-uncommitted and unpublished.
+Deliver one `EllesmereUI_<description>_XPTR_installer.zip` for the applicable
+incremental installer scope. The package must use `schema_version: 2` and
+`repository: "EllesmereUI"` in its UTF-8 EOCD manifest. Use
+`file_protection` version 1 with `hash_mode: "sha256-raw-v1"`,
+`target_branch: "12.2-PTR-features"` and the verified full lowercase
+40-character `base_commit`. Protect every payload file and every path in
+`deleted_files` exactly once. Use the raw SHA-256 fields and add, replace and
+delete records already defined by v2. Record runtime removals separately in
+`installer_deleted_files` and validate the two deletion arrays against their
+respective scopes. Keep both arrays present, including when empty. Withhold
+the ZIP if its inventory, base, paths, TOC policy, exact removals or protected
+manifest cannot be verified within the 65,535-byte comment limit. Schema v1
+and schema v3 are unsupported for an XPTR delta.
 
-After verifying the final ZIP, create a separate JSON receipt in the existing
-`ImportEuiDelivery.py` format. Use the recorded generation evidence for
-`repository` (`hellsy55/EllesmereUI`), `project` (`EllesmereUI`), `branch`,
-`base_commit`, `kind`, and the exact final filename in `artifact`. Record the
-SHA-256 of the exact final ZIP bytes in `sha256` and verify the pair before
-delivery. Publish both files together through the authorized delivery channel,
-preferably in the same folder. For `EllesmereUI_<description>_XPTR_installer.zip`,
-name the receipt `EllesmereUI_<description>_XPTR_delivery_receipt.json`.
-Require independent review against that channel before approval. The ZIP and
-its embedded metadata alone cannot authorize a receipt or a ledger entry.
+The ZIP is the only required download. Send it to
+`SendTo > 01-Instalar ZIP no WoW`. Do not generate or ship an
+`*_XPTR_delivery_receipt.json` for normal incremental delivery. The
+applicator requires no ledger entry, receipt import, manually supplied ZIP
+SHA-256 or additional approval prompt. Earlier XPTR v2 installers remain
+eligible when they satisfy the same checks, regardless of whether an old
+receipt is present. A producer may record a ZIP SHA-256 as verification
+evidence without making it an installation prerequisite.
 
-In Codex Local and Codex Cloud, tell the user to keep both files together in one
-Windows folder and send the ZIP to `SendTo > 01-Instalar ZIP no WoW`. When
-approval is missing, Apply Addon Installer invokes the importer to find the
-matching receipt or prompt for its selection. The user compares the displayed
-fields with the independent delivery report and explicitly confirms before
-installation can continue.
-
-Open the standalone `ImportEuiDelivery.py` workflow only as a manual fallback.
-Have the user select the receipt and ZIP, review the same fields, and confirm
-through the importer before retrying SendTo 01.
-
-Report **Validated ZIP, local approval pending** until the matching operational
-approval is confirmed. Report **Ready for installation** only after confirmation
-of that approval and the required compatibility checks. Apply Addon Installer
-retains its existing ZIP, branch, destination, backup, and deletion checks.
+The applicator verifies the manifest and payload and uses the trusted local
+clone of `hellsy55/EllesmereUI` and its last fetched XPTR reference to verify
+the Git base and TOC policy. It repeats the Git and policy checks immediately
+before writing to `_xptr_`. The preview, explicit confirmation of effective
+deletions, backup and rollback remain required. Internal hashes establish
+consistency with the embedded manifest. They provide no independent
+authentication of origin. Complete published snapshots still require their
+separate independent verification.
 
 ## Commit ZIP summary
 
@@ -162,11 +161,11 @@ protections and the full summary for the delivered scope.
 
 Reopen the final ZIP and require exact string equality between the decoded
 `commit_summary` and the text to be shown. Complete the existing archive
-verification, then compute the final size, SHA-256, and any delivery receipt
-from those bytes before publishing. If the user edits the summary, regenerate
+verification, then compute the final size and SHA-256 from those bytes before
+publishing. If the user edits the summary, regenerate
 the corresponding commit ZIP with the revised text and the same batch, branch,
 base, name, payload, deletions, and protection metadata. Recheck equality and
-archive integrity, recalculate the final hashes and receipts, and deliver the
+archive integrity, recalculate the final hashes, and deliver the
 corrected ZIP with the revised summary and fresh verification evidence.
 
 ## Verify and report

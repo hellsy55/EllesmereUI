@@ -78,10 +78,12 @@ unverified preparation. Record exactly `eui_snapshot_export: 1`,
 must independently reproduce the inventory and bytes from that published
 snapshot. Compare final packaged bytes after the required normalization.
 
-The snapshot locator carries no authorized removals. A protected v2 installer
-requires a record for every payload file, plus deletion records and independent
-approval. Its native ZIP comment is limited to 65,535 UTF-8 bytes, and the
-current full XPTR inventory alone exceeds that limit. The v2 TOC guard also
+The snapshot locator carries no authorized removals. The
+[protected incremental XPTR installer contract](incremental-zip-delivery.md#protected-incremental-xptr-installers)
+requires v2 records for every payload file and the protected deletions. That
+contract uses the ZIP alone with the required local Git verification. Its
+native ZIP comment is limited to 65,535 UTF-8 bytes, and the current full XPTR
+inventory alone exceeds that limit. The v2 TOC guard also
 refuses TOC removals. Withhold the complete XPTR delivery when the delta has
 removals and no compatible protected complete format can be verified.
 Never deliver an unprotected v1 XPTR ZIP, strip removals, substitute a delta
