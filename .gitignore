@@ -67,3 +67,8 @@ __pycache__/
 !/.tools/tests/test_official_patch_dates.py
 !/.tools/tests/test_portable_provenance.py
 !/.tools/tests/test_snapshot_provenance.ps1
+
+# Wisp & Ruin: the game's own addon folder stays on the maintainer's PC until it is
+# ready. Its resident file and options page are tracked; they stand down wherever the
+# client has no such addon (EllesmereUI.HELD_BACK_ADDONS in EllesmereUI.lua).
+/EllesmereUIWispAndRuin/

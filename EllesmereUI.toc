@@ -2,7 +2,7 @@
 ## Title: |cff0cd29fEllesmereUI|r
 ## Notes: Shared framework for the EllesmereUI addon suite
 ## Author: Ellesmere
-## Version: 10.0.9
+## Version: 10.1
 ## SavedVariables: EllesmereUIDB
 ## IconTexture: Interface\AddOns\EllesmereUI\media\eg-logo.tga
 ## X-Curse-Project-ID: 1477613
@@ -86,6 +86,7 @@ EllesmereUI_Profiles.lua
 EllesmereUI_PartyMode.lua
 # Addon Manager: optional, account defaults and per-character overrides
 EllesmereUI_AddonManager.lua
+EllesmereUI_WispAndRuin.lua
 EUI_MacroFactory.lua
 EUI_UnlockMode_PointAnchors.lua
 EUI_UnlockMode.lua

@@ -705,6 +705,71 @@ do
     end
 end
 
+-- The normal window height; a content fit never goes under it, but for WoW Forever and the Compact display.
+local FIXED_H = 650
+
+-- Apply one height policy to the visible content, whether live or offline.
+local function FitWindowHeight(contentH, headerH, currencyFooterH, sidebarW)
+    local userH = BP().bagHeight
+    local autoSize = EUI_Bags.AutoSizeOn()
+    local expandHeight = EUI_Bags.ExpandHeightOn()
+    local roomH
+    if BP().bagAnchor then roomH = select(2, ns.BagAnchor.Room()) end
+
+    -- A grip-set height overrides WoW Forever's grow-only content fit (Auto-Size hides the grip)
+    if autoSize or expandHeight or (EUI.IS_FOREVER and not userH) then
+        local maxH, userCap = EUI_Bags.AutoSizeMaxH(not autoSize)
+        if roomH then maxH = math.min(maxH, roomH) end
+        if (autoSize or expandHeight) and not roomH then
+            -- Leave a small top margin and keep BOTTOMRIGHT fixed. Content
+            -- beyond this budget continues to use the existing scroll frame.
+            local bottom = EUI_Bags:GetBottom()
+            if bottom then
+                local top = UIParent:GetTop() * UIParent:GetEffectiveScale() / EUI_Bags:GetEffectiveScale()
+                maxH = math.max(1, math.min(maxH, top - bottom - 8))
+            end
+        end
+        local fitH = contentH + headerH + currencyFooterH + 2
+        local neededH
+        if expandHeight then
+            -- Preserve the current user/base height as a minimum, but grow to
+            -- show every rendered row. Shrink to that minimum as items leave
+            -- or categories collapse; cap at the usable screen height.
+            local baseH = userH or (FIXED_H + currencyFooterH - FOOTER_H)
+            neededH = math.min(maxH, math.max(baseH, fitH))
+        elseif EUI.IS_FOREVER or EUI_Bags.IsCompactMode() then
+            -- Fit the content instead of flooring at FIXED_H (WoW Forever bags hold far fewer slots, and the Compact
+            -- display packs them tight), never shorter than the category list; on WoW Forever without Auto-Size the
+            -- normal height stays the cap (taller content scrolls).
+            if not autoSize then maxH = math.min(maxH, FIXED_H + currencyFooterH - FOOTER_H) end
+            local sbHdr, sbChild = EUI_Bags._sidebarHdr, EUI_Bags._sidebarChild
+            local sbH = headerH + currencyFooterH + (sbHdr and sbHdr:GetHeight() or 0) + (sbChild and sbChild:GetHeight() or 0)
+            -- A hidden sidebar (collapsed, no icon strip) sets no floor
+            if sidebarW == 0 then sbH = 0 end
+            neededH = math.min(math.max(fitH, sbH), maxH)
+        else
+            -- Cap at the screen first, then floor at FIXED_H so the window is never smaller than normal (even on short screens).
+            -- A Max Height the player set wins over that floor.
+            neededH = math.max(FIXED_H, math.min(fitH, maxH))
+            if userCap then neededH = math.min(neededH, maxH) end
+        end
+        if not expandHeight then
+            EUI_Bags._asMaxH = math.min(maxH, EUI_Bags.AutoSizeNext(neededH, EUI_Bags._asMaxH))
+        end
+        local h = expandHeight and neededH or EUI_Bags._asMaxH
+        EUI_Bags:SetHeight(roomH and math.min(h, roomH) or h)
+    else
+        local h = userH or (FIXED_H + currencyFooterH - FOOTER_H)
+        EUI_Bags:SetHeight(roomH and math.min(h, roomH) or h)
+    end
+end
+
+-- The offline panel's items took another height between refreshes (item data that landed, a change of the
+-- character it shows): the window follows.
+function ns.FitBagsToOffline(offlineH)
+    FitWindowHeight(offlineH, EUI_Bags.Header:GetHeight(), EUI_Bags._footerH or FOOTER_H, GetSidebarWidth())
+end
+
 local function FinishRefresh(curY, gridContentW, sidebarW, regularUsed, regularTotal, reagentUsed, reagentTotal, totalCount)
     -- In combat the sort button's lock depends on the view just painted.
     if InCombatLockdown() and EUI_Bags._applySortEnabled then EUI_Bags._applySortEnabled() end
@@ -731,16 +796,12 @@ local function FinishRefresh(curY, gridContentW, sidebarW, regularUsed, regularT
 
     -- 6. Size frame. Default: fixed height, dynamic width. Auto-size: height grows to fit content
     -- (no vertical scroll), width follows column count; both track a running max while open (never shrink mid-session, unless Auto-Size's Shrink is on), floored at FIXED_H and capped at the screen (or Auto-Size's Max Height).
-    -- WoW Forever, and Auto-Size with the Compact display: height fits the content on that running max, with no FIXED_H floor (see below).
-    local FIXED_H = 650
+    -- WoW Forever, and Auto-Size with the Compact display: height fits the content on that running max, with no FIXED_H floor (FitWindowHeight).
     -- Resize grip height: the whole window, footer inside it (so a footer
     -- re-wrap never moves the bottom edge)
-    local userH = BP().bagHeight
     local totalW = sidebarW + gridContentW
     local autoSize = EUI_Bags.AutoSizeOn()
-    local expandHeight = EUI_Bags.ExpandHeightOn()
-    local roomW, roomH
-    if BP().bagAnchor then roomW, roomH = ns.BagAnchor.Room() end
+    local roomW = BP().bagAnchor and ns.BagAnchor.Room()
     if autoSize then
         EUI_Bags._asMaxGridW = EUI_Bags.AutoSizeNext(gridContentW, EUI_Bags._asMaxGridW)
         if roomW then
@@ -785,54 +846,9 @@ local function FinishRefresh(curY, gridContentW, sidebarW, regularUsed, regularT
 
     local currencyFooterH = UpdateCurrencyDisplays(totalW) or FOOTER_H
 
-    -- A grip-set height overrides WoW Forever's grow-only content fit (Auto-Size hides the grip)
-    if autoSize or expandHeight or (EUI.IS_FOREVER and not userH) then
-        local maxH, userCap = EUI_Bags.AutoSizeMaxH(not autoSize)
-        if roomH then maxH = math.min(maxH, roomH) end
-        if (autoSize or expandHeight) and not roomH then
-            -- Leave a small top margin and keep BOTTOMRIGHT fixed. Content
-            -- beyond this budget continues to use the existing scroll frame.
-            local bottom = EUI_Bags:GetBottom()
-            if bottom then
-                local top = UIParent:GetTop() * UIParent:GetEffectiveScale() / EUI_Bags:GetEffectiveScale()
-                maxH = math.max(1, math.min(maxH, top - bottom - 8))
-            end
-        end
-        local fitH = contentH + headerH + currencyFooterH + 2
-        local neededH
-        if expandHeight then
-            -- Preserve the current user/base height as a minimum, but grow to
-            -- show every rendered row. Shrink to that minimum as items leave
-            -- or categories collapse; cap at the usable screen height.
-            local baseH = userH or (FIXED_H + currencyFooterH - FOOTER_H)
-            neededH = math.min(maxH, math.max(baseH, fitH))
-        elseif EUI.IS_FOREVER or EUI_Bags.IsCompactMode() then
-            -- Fit the content instead of flooring at FIXED_H (WoW Forever bags hold far fewer slots, and the Compact
-            -- display packs them tight), never shorter than the category list; on WoW Forever without Auto-Size the
-            -- normal height stays the cap (taller content scrolls).
-            if not autoSize then maxH = math.min(maxH, FIXED_H + currencyFooterH - FOOTER_H) end
-            local sbHdr, sbChild = EUI_Bags._sidebarHdr, EUI_Bags._sidebarChild
-            local sbH = headerH + currencyFooterH + (sbHdr and sbHdr:GetHeight() or 0) + (sbChild and sbChild:GetHeight() or 0)
-            -- A hidden sidebar (collapsed, no icon strip) sets no floor
-            if sidebarW == 0 then sbH = 0 end
-            neededH = math.min(math.max(fitH, sbH), maxH)
-        else
-            -- Cap at the screen first, then floor at FIXED_H so the window is never smaller than normal (even on short screens).
-            -- A Max Height the player set wins over that floor.
-            neededH = math.max(FIXED_H, math.min(fitH, maxH))
-            if userCap then neededH = math.min(neededH, maxH) end
-        end
-        if not expandHeight then
-            EUI_Bags._asMaxH = math.min(maxH, EUI_Bags.AutoSizeNext(neededH, EUI_Bags._asMaxH))
-        end
-        EUI_Bags:SetWidth(totalW)
-        local h = expandHeight and neededH or EUI_Bags._asMaxH
-        EUI_Bags:SetHeight(roomH and math.min(h, roomH) or h)
-    else
-        local h = userH or (FIXED_H + currencyFooterH - FOOTER_H)
-        EUI_Bags:SetWidth(totalW)
-        EUI_Bags:SetHeight(roomH and math.min(h, roomH) or h)
-    end
+    EUI_Bags:SetWidth(totalW)
+    local offlineH = ns.OfflinePanel and ns.OfflinePanel(sidebarW)
+    FitWindowHeight(offlineH or contentH, headerH, currencyFooterH, sidebarW)
 
     UpdateBagMoneyDisplay()
     ns.ApplyWindowBackground(EUI_Bags.bg, EUI_Bags.bgOverlay)
@@ -840,8 +856,6 @@ local function FinishRefresh(curY, gridContentW, sidebarW, regularUsed, regularT
     if EUI_Bags._syncDropTarget and GetCursorInfo() == "item" then EUI_Bags._syncDropTarget() end
     if ns.BagAnchor.pending then ns.BagAnchor.Laid() end
     ns.UpdateResizeGrip(EUI_Bags, EUI_Bags.IsListMode() and _bagListGripCfg or _bagGripCfg)
-    -- the offline bank panel goes over the items (bank picked, or an alt)
-    if ns.OfflinePanel then ns.OfflinePanel(sidebarW) end
     -- Relaxed Animations: the bags just showed, so their slots wave in
     if ns._motion and EUI_Bags._waveAt == GetTime() then WaveSlots(EUI_Bags) end
 end

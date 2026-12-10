@@ -688,9 +688,9 @@ local GetTime = GetTime
                 -- no subType at all): `id` from GetActionInfo is NOT a
                 -- reliable macro index here (verified live: it can point at
                 -- a completely unrelated macro). GetActionText -> the
-                -- macro's own NAME -> GetMacroIndexByName is the reliable path.
+                -- macro's own name and slot icon identify the macro.
                 local macroName = GetActionText(slot)
-                local macroIndex = macroName and GetMacroIndexByName(macroName)
+                local macroIndex = macroName and ns.ResolveMacroIndexForSlot(slot, macroName)
                 if macroIndex and macroIndex > 0 then
                     -- GetMacroItem returns the item's NAME (a string), not a
                     -- numeric itemID, and only ever resolves ONE item even
