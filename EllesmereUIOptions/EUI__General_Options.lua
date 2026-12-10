@@ -345,6 +345,27 @@ end
 EllesmereUI._WHATSNEW_PATCHES = {
     {
         -- A mini patch: no hero cards and no thank-you line.
+        version = "10.1.1",
+        releaseDate = "10/12/2026",
+        mini = true,
+        features = {
+            {
+                module = "Raid & Party Frames",
+                title  = "Heal Prediction on Pets",
+                desc   = "Heal Prediction can now show on pet frames too: pick Players, Pets or both",
+                nav    = { module = "EllesmereUIRaidFrames", page = "Frames", section = "HEALTH BAR", highlight = "Heal Prediction" },
+            },
+        },
+        fixes = {
+            { module = "Blizzard Skins+", forever = true, text = "The World Refresh Timer no longer shows Blizzard's backdrop when it is already up at login." },
+            { module = "Blizzard Skins+", forever = true, text = "The Equipment Manager's icon picker no longer crops its icons to the center and follows the character sheet's Icon Zoom." },
+            { module = "Cooldown Manager", retail = true, text = "Buff durations no longer disappear in combat outside instances on the 12.2 PTR." },
+            { module = "Cooldown Manager", forever = true, text = "Frigid Power Glow now explains when Show Glows Only in Combat keeps it hidden outside combat." },
+            { module = "Localization", text = "Brazilian Portuguese, Spanish and Traditional Chinese translations updated." },
+        },
+    },
+    {
+        -- A mini patch: no hero cards and no thank-you line.
         version = "10.1",
         releaseDate = "10/12/2026",
         mini = true,
