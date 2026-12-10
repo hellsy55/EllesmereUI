@@ -326,7 +326,9 @@ function EUI_Bags:SetItemCount(text)
         if not footer.itemCount then
             local count = footer:CreateFontString(nil, "OVERLAY")
             SetBagFont(count, 11)
-            count:SetTextColor(header.itemCount:GetTextColor())
+            local r, g, b = header.itemCount:GetTextColor()
+            count:SetTextColor(r, g, b, 1)
+            count:SetAlpha(1)
             count:SetJustifyH("LEFT")
             count:SetWordWrap(true)
             footer.itemCount = count
@@ -499,25 +501,18 @@ local function UpdateCurrencyDisplays(footerWidth, live)
     local rightMargin = 180
     footerWidth = footerWidth or footer:GetWidth() or EUI_Bags:GetWidth() or 0
     if footerWidth <= 0 then footerWidth = EUI_Bags:GetWidth() or 400 end
-    local availableWidth = math.max(40, footerWidth - leftOffset - rightMargin)
     local count = footer.itemCount
-    local countHeight, currencyOffset = 0, 0
+    local countHeight, countX = 0, leftOffset
     if count and count:IsShown() then
-        local countX = leftOffset
         local place = EUI_Bags._padPlaceBtn
         if place and place:IsShown() then countX = math.max(countX, place:GetWidth() + 16) end
         count:SetWidth(math.max(1, footerWidth - countX - rightMargin))
-        count:ClearAllPoints()
-        if coinBox then
-            count:SetPoint("BOTTOMLEFT", coinBox, "LEFT", countX, -rowHeight / 2)
-        else
-            count:SetPoint("BOTTOMLEFT", footer, "BOTTOMLEFT", countX, bottomPad)
-        end
         countHeight = math.max(rowHeight, count:GetStringHeight())
-        currencyOffset = countHeight + rowGap
     end
+    local currencyLeft = countX
+    local availableWidth = math.max(40, footerWidth - currencyLeft - rightMargin)
     local currentRow = 0
-    local currentX = leftOffset
+    local currentX = currencyLeft
     local currencyLayout = {}
 
     for i, info in ipairs(tracked) do
@@ -535,9 +530,9 @@ local function UpdateCurrencyDisplays(footerWidth, live)
                 display:SetText("|T" .. tostring(icon) .. ":17:17:0:0:64:64:5:59:5:59|t " .. quantity)
                 itemWidth = display:GetStringWidth() + padding
             end
-            if currentX + itemWidth > leftOffset + availableWidth and currentX > leftOffset then
+            if currentX + itemWidth > currencyLeft + availableWidth and currentX > currencyLeft then
                 currentRow = currentRow + 1
-                currentX = leftOffset
+                currentX = currencyLeft
             end
             currencyLayout[#currencyLayout + 1] = {
                 idx = i, row = currentRow, x = currentX, currencyID = info.currencyTypesID,
@@ -554,11 +549,21 @@ local function UpdateCurrencyDisplays(footerWidth, live)
             + countHeight + (countHeight > 0 and numRows > 0 and rowGap or 0)
     )
 
+    if countHeight > 0 then
+        local yPos = numRows * (rowHeight + rowGap)
+        count:ClearAllPoints()
+        if coinBox then
+            count:SetPoint("BOTTOMLEFT", coinBox, "LEFT", countX, yPos - rowHeight / 2)
+        else
+            count:SetPoint("BOTTOMLEFT", footer, "BOTTOMLEFT", countX, bottomPad + yPos)
+        end
+    end
+
     for _, layout in ipairs(currencyLayout) do
         local display = pool.displays[layout.idx]
         display:ClearAllPoints()
         local rowFromBottom = numRows - 1 - layout.row
-        local yPos = rowFromBottom * (rowHeight + rowGap) + currencyOffset
+        local yPos = rowFromBottom * (rowHeight + rowGap)
         if coinBox then
             display:SetPoint("LEFT", coinBox, "LEFT", layout.x, yPos)
         else
