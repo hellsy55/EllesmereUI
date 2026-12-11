@@ -386,6 +386,84 @@ local function BuildSelfCombatTextSection(parent, y)
     return y
 end
 
+-------------------------------------------------------------------------------
+--  PET STATUS TEXT (Retail only)
+-------------------------------------------------------------------------------
+local function BuildPetStatusTextSection(parent, y)
+    local W = EllesmereUI.Widgets
+    local qns = EllesmereUI._ModuleNS["EllesmereUIQoL"]
+    local Get, Set = qns.PST_Get, qns.PST_Set
+    local hdr, h = W:SectionHeader(parent, "PET STATUS TEXT", y); y = y - h
+    local function off() return not Get("enabled") end
+    EllesmereUI.BuildSectionUnlockJump(hdr, { key = "EUI_PetStatusText", disabled = off, disabledTooltip = "Pet Status Text" })
+
+    local _
+    _, h = W:DualRow(parent, y,
+        { type="toggle", text="Pet Status Text",
+          getValue=function() return not off() end,
+          setValue=EllesmereUI.SectionToggleSetValue(function(v) Set("enabled", v) end) },
+        { type="slider", text="Text Size", min=10, max=48, step=1,
+          disabled=off, disabledTooltip="Pet Status Text",
+          getValue=function() return Get("size") end,
+          setValue=function(v) Set("size", v) end }); y = y - h
+    if off() then return y end
+
+    local fontValues, fontOrder = EllesmereUI.BuildFontDropdownData()
+    _, h = W:DualRow(parent, y,
+        { type="toggle", text="Text Shadow",
+          getValue=function() return Get("shadow") end,
+          setValue=function(v) Set("shadow", v) end },
+        { type="dropdown", text="Font", values=fontValues, order=fontOrder,
+          getValue=function() return Get("font") end,
+          setValue=function(v) Set("font", v) end }); y = y - h
+
+    local function statusToggle(label, key)
+        return { type="toggle", text=label,
+          getValue=function() return Get(key) end,
+          setValue=function(v) Set(key, v); EllesmereUI:RefreshPage() end }
+    end
+    local function statusEditLook(region, label, key)
+        local opts = {
+            title=label,
+            rows={
+                { type="input", label="Text", inputWidth=130,
+                  get=function() return Get(key .. "Text") end,
+                  set=function(v) Set(key .. "Text", v) end },
+                { type="colorpicker", label="Color",
+                  get=function() local c = Get(key .. "Color"); return c.r, c.g, c.b end,
+                  set=function(r, g, b) Set(key .. "Color", { r=r, g=g, b=b }) end },
+            },
+        }
+        -- Keep popup rows discoverable during the global search prebuild.
+        local searchKey = EllesmereUI._RegisterCogSearch and EllesmereUI._RegisterCogSearch(region, opts)
+        if EllesmereUI._prebuilding then return end
+        local _, show = EllesmereUI.BuildCogPopup(opts)
+        local button
+        button = EllesmereUI.BuildInlineButton(region, "Edit Look", function()
+            show(button)
+        end, { width=84, disabled=function() return not Get(key) end, disabledTooltip=label })
+        if button then button._euiSearchKey = searchKey end
+    end
+    local row
+    row, h = W:DualRow(parent, y,
+        { type="dropdown", text="Outline",
+          values={ NONE="None", OUTLINE="Outline", THICKOUTLINE="Thick Outline" },
+          order={ "NONE", "OUTLINE", "THICKOUTLINE" },
+          getValue=function() return Get("outline") end,
+          setValue=function(v) Set("outline", v) end },
+        statusToggle("Pet Missing", "missing")); y = y - h
+    statusEditLook(row._rightRegion, "Pet Missing", "missing")
+    row, h = W:DualRow(parent, y,
+        statusToggle("Pet Dead", "dead"), statusToggle("Pet Passive", "passive")); y = y - h
+    statusEditLook(row._leftRegion, "Pet Dead", "dead")
+    statusEditLook(row._rightRegion, "Pet Passive", "passive")
+    row, h = W:DualRow(parent, y,
+        statusToggle("Sacrifice Pet", "sacrifice"), statusToggle("Wrong Pet", "wrong")); y = y - h
+    statusEditLook(row._leftRegion, "Sacrifice Pet", "sacrifice")
+    statusEditLook(row._rightRegion, "Wrong Pet", "wrong")
+    return y
+end
+
 local initFrame = CreateFrame("Frame")
 initFrame:RegisterEvent("PLAYER_LOGIN")
 initFrame:SetScript("OnEvent", function(self)
@@ -2311,6 +2389,10 @@ initFrame:SetScript("OnEvent", function(self)
 
         y = BuildSelfCombatTextSection(parent, y)
         _, h = W:Spacer(parent, y, 20);  y = y - h
+        if not EllesmereUI.IS_FOREVER and EllesmereUI._ModuleNS["EllesmereUIQoL"].PST_Get then
+            y = BuildPetStatusTextSection(parent, y)
+            _, h = W:Spacer(parent, y, 20); y = y - h
+        end
 
         ---------------------------------------------------------------------------
         --  GROUP FINDER (INSTANCES on WoW Forever)
@@ -2554,11 +2636,13 @@ initFrame:SetScript("OnEvent", function(self)
             if alH then y = y - alH end
         end
 
-        _, h = W:Spacer(parent, y, 20); y = y - h
-
+        -- Auto Logging already includes the Bloodlust section's trailing spacer.
+        -- Preserve the original fallback gap when that section is unavailable.
+        local hasBloodlustGap = _G._EUI_BuildAutoLoggingPage and _G._EUI_BuildBloodlustSection and not EllesmereUI.IS_FOREVER
+        if not hasBloodlustGap then _, h = W:Spacer(parent, y, 20); y = y - h end
         -- Failed Cast Alert section just above the bottom.
         if _G._EUI_BuildFailedCastAlertSection then
-            _, h = W:Spacer(parent, y, 16);  y = y - h
+            if not hasBloodlustGap then _, h = W:Spacer(parent, y, 16); y = y - h end
             local fcH = _G._EUI_BuildFailedCastAlertSection(parent, y, W, EllesmereUI.PP)
             if fcH then y = y - fcH end
         end
@@ -2571,6 +2655,12 @@ initFrame:SetScript("OnEvent", function(self)
     -- (its resident file returns at load, so the page builder never exists either).
     if not EllesmereUI.IS_FOREVER then pages[#pages + 1] = PAGE_UPGCALC end
     local searchTerms = { "brez", "bres", "battle res", "combat res", "cursor", "macro", "fps", "logging", "combat log", "warcraft logs", "upgrade", "ilvl", "item level", "crest", "upgrade calculator", "upgrade tooltips", "tooltip", "shifter", "move", "drag", "position", "demodal", "drift", "combat alert", "enter combat", "leave combat", "in combat", "combat text", "combat notification", "transform", "transforms", "costume", "disguise", "chef's hat", "noggenfogger", "target distance", "distance to target", "range text", "yard", "yards", "movement", "mobility", "gap closer", "blink", "gateway", "warlock gateway", "control shard", "time spiral", "free movement", "raid tools", "raid", "pull timer", "pull", "ready check", "role check", "raid marker", "target marker", "world marker", "flare", "disband", "convert to raid", "countdown", "item icons", "transmog", "appearance", "upgrade track", "pip", "stack count", "boe", "warbound", "set name", "junk", "keystone", "crafting quality", "overlay", "upgrade arrow" }
+    if not EllesmereUI.IS_FOREVER then
+        searchTerms[#searchTerms + 1] = "pet status text"
+        searchTerms[#searchTerms + 1] = "grimoire of sacrifice"
+        searchTerms[#searchTerms + 1] = "wrong pet"
+        searchTerms[#searchTerms + 1] = "summon felguard"
+    end
     -- Terms for features WoW Forever does not have (the Battle Res indicator,
     -- upgrade tracks, crafting quality) are dropped there,
     -- so a sidebar search for them does not list this module; retail keeps the
@@ -2828,6 +2918,8 @@ initFrame:SetScript("OnEvent", function(self)
             if EllesmereUI._ShutdownShifter then EllesmereUI._ShutdownShifter() end
             if _G._EUI_AutoLogging_Check then _G._EUI_AutoLogging_Check() end
             EllesmereUI._ModuleNS["EllesmereUIQoL"].SCT_Reset()
+            local qns = EllesmereUI._ModuleNS["EllesmereUIQoL"]
+            if qns.PST_Reset then qns.PST_Reset() end
             EllesmereUI.ItemIcons.Reset()
             EllesmereUI:InvalidatePageCache()
         end,

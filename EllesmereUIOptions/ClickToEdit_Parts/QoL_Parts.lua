@@ -319,6 +319,7 @@ CTE.Register(FOLDER, {
         { key = "EUI_Bloodlust", nav = Nav(P_QOL, "BLOODLUST TRACKER", "Enable Bloodlust Icon") },
         -- An empty box the rising texts start from: never offered.
         { key = "EUI_SelfCombatText", nav = Nav(P_QOL) },
+        { key = "EUI_PetStatusText", nav = Nav(P_QOL, "PET STATUS TEXT", "Pet Status Text") },
         { key = "ECL_GCD", nav = Nav(P_CURSOR, "GLOBAL COOLDOWN", "Enable GCD Circle") },
         { key = "ECL_Cast", nav = Nav(P_CURSOR, "CAST BAR", "Enable Cast Bar Circle") },
         { key = "EUI_LootRolls", nav = Nav(P_LOOT, "LOOT ROLLS", "Enable Loot Roll Frame") },

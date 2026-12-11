@@ -1401,6 +1401,7 @@ local REFRESH_ADDON_STEPS = {
         if _G._ECL_ApplyCastCircle then _G._ECL_ApplyCastCircle() end
         if EllesmereUI._applyCrosshair then EllesmereUI._applyCrosshair() end
         if EllesmereUI._applySelfCombatText then EllesmereUI._applySelfCombatText() end
+        if EllesmereUI._applyPetStatusText then EllesmereUI._applyPetStatusText() end
         if EllesmereUI._applyUpgradeTooltips then EllesmereUI._applyUpgradeTooltips() end
         if EllesmereUI._applyItemIcons then EllesmereUI._applyItemIcons() end
         if EllesmereUI._applyFPSDisplay then

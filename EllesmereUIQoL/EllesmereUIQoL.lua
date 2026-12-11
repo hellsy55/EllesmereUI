@@ -220,6 +220,7 @@ qolFrame:SetScript("OnEvent", function(self)
     if EllesmereUIDB.mapSidebarsClear and EllesmereUI._applyMapSidebars then EllesmereUI._applyMapSidebars() end
     -- Self Combat Text (EllesmereUIQoL_SelfCombatText.lua): nothing is built while off.
     ns.SCT_Refresh()
+    if ns.PST_Refresh then ns.PST_Refresh() end
     if EllesmereUI._applyUpgradeTooltips then EllesmereUI._applyUpgradeTooltips() end
     -- Item Icons (EllesmereUIQoL_ItemIcons.lua): nothing is hooked while off.
     ns.ItemIcons_Apply()

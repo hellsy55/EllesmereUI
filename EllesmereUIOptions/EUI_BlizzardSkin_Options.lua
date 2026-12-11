@@ -4379,7 +4379,11 @@ initFrame:SetScript("OnEvent", function(self)
                 local kids = { parent:GetChildren() }
                 for i = 1, #kids do
                     local k = kids[i]
-                    if not before[k] and not IsIdle(k) then k._undoCard = win.key end
+                    if not before[k] and not IsIdle(k) then
+                        k._undoCard = win.key
+                        -- Inline search keeps every nested section and row with its card.
+                        k._inlineSearchCardHeader = hdr
+                    end
                 end
             end
             y = y - 8
@@ -4399,6 +4403,9 @@ initFrame:SetScript("OnEvent", function(self)
         -- children, and as a header child the bg is never collected as a row, follows
         -- the header wherever the search re-flows it, and hides/shows with it for free.
         -- Explicitly sized because the header's own rect is the only anchor left.
+        -- The header's own height excludes the settings and the card gap.
+        -- The inline filter must reserve the entire card, not just the header.
+        hdr._inlineSearchCardHeight = cardTop - y + WS_CARD_GAP
         local bg = CreateFrame("Frame", nil, hdr)
         bg:SetFrameLevel(parent:GetFrameLevel())
         PP.Size(bg, cardW, cardTop - y)
