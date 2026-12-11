@@ -4071,7 +4071,7 @@ EllesmereUI.GetSearchHighlight = GetSearchHighlight
 -- Collect a wrapper's direct children sorted by original Y (top to bottom) into sections
 -- { header=frame, members={frame,...} }: each child belongs to the nearest section header above
 -- it, children before any header become leading orphans. Split column containers (_leftCol/_rightCol) are single blocks -- searched inside, never re-anchored per child.
-local function CollectAllChildren(wrapper)
+local function CollectAllChildren(wrapper, groupCards)
     local children = { wrapper:GetChildren() }
     -- Objects the page pool parked (idle, hidden) are not part of the page.
     local isIdle = EUI_NS.PoolIsIdle
@@ -4122,18 +4122,32 @@ local function CollectAllChildren(wrapper)
     local sections = {}       -- { { header=frame, members={frame,...} }, ... }
     local orphans  = {}       -- children before any section header
     local current  = nil      -- current section entry
+    local cards = groupCards and {} or nil
 
     for _, child in ipairs(children) do
         if child._searchIgnore then
             -- Managed outside the inline search (e.g. party sync overlays); never
             -- collect it so the search can't re-anchor or hide/show it.
+        elseif cards and child._inlineSearchCardHeader then
+            -- Nested card sections are not independent search results.
+            -- Attach them to their owner after all headers have been collected.
         elseif child._isSectionHeader then
             current = { header = child, members = {} }
             sections[#sections + 1] = current
+            if cards and child._inlineSearchCardHeight then cards[child] = current end
         elseif current then
             current.members[#current.members + 1] = child
         else
             orphans[#orphans + 1] = child
+        end
+    end
+    if cards then
+        for _, child in ipairs(children) do
+            local owner = child._inlineSearchCardHeader
+            local card = owner and cards[owner]
+            if card and not child._searchIgnore then
+                card.members[#card.members + 1] = child
+            end
         end
     end
     return sections, orphans
@@ -4469,7 +4483,7 @@ function EllesmereUI:ApplyInlineSearch(query, skipHighlights)
     if EllesmereUI._ClearInlineCogHits then EllesmereUI._ClearInlineCogHits() end
     local CogMatch = EllesmereUI._InlineCogMatch
 
-    local sections, orphans = CollectAllChildren(cached.wrapper)
+    local sections, orphans = CollectAllChildren(cached.wrapper, query and query ~= "")
 
     -- Empty query: restore everything
     if not query or query == "" then
@@ -4726,16 +4740,31 @@ function EllesmereUI:ApplyInlineSearch(query, skipHighlights)
         sec.header:ClearAllPoints()
         PanelPP.Point(sec.header, "TOPLEFT", cached.wrapper, "TOPLEFT", hdrX, y)
         sec.header:Show()
-        y = y - sec.header:GetHeight()
+        local cardHeight = sec.header._inlineSearchCardHeight
+        local cardTop = y
+        local cardOffset = cardHeight and sec.header._origAnchor
+            and cardTop - sec.header._origAnchor[5] or 0
+        y = y - (cardHeight or sec.header:GetHeight())
 
         for _, m in ipairs(sec.members) do
-            -- Hide spacers during search -- they're just empty gaps
-            if m._isSpacer then
+            local inCard = cardHeight and m._inlineSearchCardHeader == sec.header
+            -- Preserve a card's original internal layout and padding, including
+            -- its nested section headers. Other sections still compact normally.
+            if m._isSpacer and not inCard then
                 m:Hide()
             else
-            local mx = m._origAnchor and m._origAnchor[4] or CONTENT_PAD
-            m:ClearAllPoints()
-            PanelPP.Point(m, "TOPLEFT", cached.wrapper, "TOPLEFT", mx, y)
+            if inCard then
+                local a = m._origAnchor
+                if a then
+                    m:ClearAllPoints()
+                    PanelPP.Point(m, a[1], a[2], a[3], a[4],
+                        a[5] + (a[2] == cached.wrapper and cardOffset or 0))
+                end
+            else
+                local mx = m._origAnchor and m._origAnchor[4] or CONTENT_PAD
+                m:ClearAllPoints()
+                PanelPP.Point(m, "TOPLEFT", cached.wrapper, "TOPLEFT", mx, y)
+            end
             m:Show()
 
             if not suppressHighlights and not skipHighlights then
@@ -4759,7 +4788,7 @@ function EllesmereUI:ApplyInlineSearch(query, skipHighlights)
                 end
             end
 
-            y = y - m:GetHeight()
+            if not inCard then y = y - m:GetHeight() end
             end -- _isSpacer else
         end
     end
