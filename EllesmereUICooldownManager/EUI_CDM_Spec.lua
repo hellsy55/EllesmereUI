@@ -90,6 +90,54 @@ if EllesmereUI.IS_FOREVER then
     end
 end
 
+-- Row layout is shared by default. Opted-in bars keep independent snapshots
+-- keyed by the same spec IDs used by the spell store. Reads never allocate;
+-- an unedited spec inherits the shared layout until its first edit.
+local ROW_LAYOUT_FIELDS = {
+    "numRows", "rowGrowDirection", "customTopRowEnabled", "topRowCount",
+    "customBottomRowEnabled", "bottomRowCount", "customTopRowSizeEnabled",
+    "topRowSizeOffset", "customBottomRowSizeEnabled", "bottomRowSizeOffset",
+}
+
+function ns.GetCDMRowSettings(barData, forWrite)
+    if not barData or not barData.rowsPerSpec then return barData end
+    local key = ns.GetActiveSpecKey()
+    if not key then
+        if forWrite then return nil end
+        return barData
+    end
+    local layouts = barData.specRowSettings
+    local layout = layouts and layouts[key]
+    if layout then return layout end
+    if not forWrite then return barData end
+    layout = {}
+    for _, field in ipairs(ROW_LAYOUT_FIELDS) do
+        layout[field] = barData[field]
+    end
+    if not layouts then
+        layouts = {}
+        barData.specRowSettings = layouts
+    end
+    layouts[key] = layout
+    return layout
+end
+
+function ns.ClearCDMRowGrowth(barData)
+    barData.rowGrowDirection = nil
+    for _, layout in pairs(barData.specRowSettings or {}) do
+        layout.rowGrowDirection = nil
+        layout.rowAnchor = nil
+    end
+end
+
+function ns.InvalidateCDMRowMatch(barData)
+    barData._matchIconPhys = nil
+    barData._matchExtraPixels = nil
+    barData._matchStride = nil
+    barData._matchExtraPixelsH = nil
+    barData._matchStrideH = nil
+end
+
 local function EnsureSpec(profile, key)
     profile.spec[key] = profile.spec[key] or { mappings = {}, selectedMapping = 1 }
     return profile.spec[key]
@@ -262,6 +310,11 @@ local function ProcessSpecChange(newSpecKey)
     _cachedSpecKey = newSpecKey
     ns._cachedSpecProfiles = nil
     ns._cdmStoreMemo = nil
+
+    local profile = ECME.db.profile
+    for _, barData in ipairs(profile.cdmBars.bars) do
+        if barData.rowsPerSpec then ns.InvalidateCDMRowMatch(barData) end
+    end
 
     -- Suppress the _ECME_Apply rebuild the profile system fires via RefreshAllAddons: the talent_reconcile rebuild below is strictly stronger.
     ns._specChangeJustRan = true

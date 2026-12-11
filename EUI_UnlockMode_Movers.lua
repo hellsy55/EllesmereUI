@@ -2137,6 +2137,10 @@ local function CreateMover(barKey)
                     exX, exY = exX * cRatio, exY * cRatio
                     cL, cR = cL - exX, cR - exX
                     cT, cB = cT - exY, cB - exY
+                    if childBar and childBar._cdmRowAnchorDir then
+                        local dx, dy = EllesmereUI._CDMRowSideShift(childBar, ai.side, cR - cL, cT - cB, cRatio)
+                        cL, cR, cT, cB = cL - dx, cR - dx, cT - dy, cB - dy
+                    end
                     local cCX = (cL + cR) / 2
                     local cCY = (cT + cB) / 2
                     local sd = ai.side

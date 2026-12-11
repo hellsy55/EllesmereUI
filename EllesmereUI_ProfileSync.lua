@@ -463,6 +463,8 @@ EllesmereUI.RegisterSyncExclusions("EllesmereUICooldownManager", {
     "cdmBarPositions",
     "cdmBars.bars.*.iconSize",
     "cdmBars.bars.*.numRows",
+    "cdmBars.bars.*.rowsPerSpec",
+    "cdmBars.bars.*.specRowSettings",
     "cdmBars.bars.*.anchorFirstRow",
     "cdmBars.bars.*.rowGrowDirection",
     "cdmBars.bars.*.spacing",
