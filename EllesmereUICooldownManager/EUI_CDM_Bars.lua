@@ -53,7 +53,7 @@ function ns.ResolveGrowAnchorPoint(barData, ignoreRowGrow)
     elseif grow == "UP" then
         vert = "BOTTOM"
     end
-    local rowGrow = barData and barData.rowGrowDirection
+    local rowGrow = barData and ns.GetCDMRowSettings(barData).rowGrowDirection
     if rowGrow and not ignoreRowGrow then
         -- Same opposite-edge mapping applied to the perpendicular axis. The orientation guards keep a value left stale by an orientation flip from clobbering the main-axis component.
         if barData.verticalOrientation then
@@ -138,13 +138,25 @@ local function ApplyBarPositionCentered(frame, pos, barKey)
     -- Corner-capable re-derivation, taken ONLY when a row growth direction is in play (or the
     -- stored point is a leftover corner): recover the frame center from the stored anchor coord,
     -- then re-project onto the anchor resolved from the bar's CURRENT growth + row growth.
-    -- Lossless round-trip -- the bar does not move, only the pinned edge/corner changes. Bars without a row growth direction take the conversion below. No persistence: positions are only saved by unlock mode's Save & Exit.
+    -- Lossless round-trip for shared layouts. Per-spec layouts cache their derived pin against the shared position so subsequent resizes keep that pin stable.
     local storedIsCorner = (anchor:find("TOP", 1, true) or anchor:find("BOTTOM", 1, true))
         and (anchor:find("LEFT", 1, true) or anchor:find("RIGHT", 1, true))
-    if (bd and bd.rowGrowDirection) or storedIsCorner then
+    if (bd and (ns.GetCDMRowSettings(bd).rowGrowDirection or bd.rowsPerSpec)) or storedIsCorner then
         local cx, cy = ns.AnchorCoordToCenter(anchor, px, py, fw, fh)
         anchor = ns.ResolveGrowAnchorPoint(bd)
-        px, py = ns.CenterToAnchorCoord(anchor, cx, cy, fw, fh)
+        local rows = ns.GetCDMRowSettings(bd)
+        local pin = rows and rows ~= bd and rows.rowAnchor
+        if pin and pin.point == anchor and pin.sourcePoint == pos.point
+            and pin.sourceRelPoint == pos.relPoint and pin.sourceX == pos.x and pin.sourceY == pos.y then
+            px, py = pin.x, pin.y
+        else
+            px, py = ns.CenterToAnchorCoord(anchor, cx, cy, fw, fh)
+            if rows and rows ~= bd and anchor ~= pos.point then
+                rows.rowAnchor = { point = anchor, x = px, y = py,
+                    sourcePoint = pos.point, sourceRelPoint = pos.relPoint,
+                    sourceX = pos.x, sourceY = pos.y }
+            end
+        end
     elseif anchor == "CENTER" and barKey then
         -- Runtime conversion: a non-CENTER-grow bar with a CENTER position (legacy data,
         -- Blizzard import) converts to edge format for SetPoint so it grows from the correct edge.
@@ -195,7 +207,7 @@ local function ApplyBarPositionCentered(frame, pos, barKey)
     frame:SetPoint(anchor, UIParent, pos.relPoint or anchor, px, py)
 end
 
-local function SaveCDMBarPosition(barKey, frame)
+local function SaveCDMBarPosition(barKey, frame, rowEdit)
     if not frame then return end
     local p = ECME.db.profile
     local scale = frame:GetScale() or 1
@@ -242,11 +254,28 @@ local function SaveCDMBarPosition(barKey, frame)
     -- by one offset per edit). In unlock mode both terms are already base:
     -- the frame carries no offset and CDMAddOffset returns 0.
     local aox, aoy = ns.CDMAddOffset(bd)
-    p.cdmBarPositions[barKey] = {
+    local saved = {
         point = pt, relPoint = "CENTER",
         x = (ax - uiW / 2) / scale - aox,
         y = (ay - uiH / 2) / scale - aoy,
     }
+    local rows = ns.GetCDMRowSettings(bd)
+    local shared = p.cdmBarPositions[barKey]
+    if rowEdit and rows and rows ~= bd and shared then
+        -- This recapture is an edit of row growth, not an unlock move.
+        -- Preserve the shared position and keep this spec's pin separately.
+        -- The native recapture uses UIParent CENTER; only use its coordinates
+        -- when the shared position is in the same reference space.
+        if shared.relPoint == "CENTER" then
+            rows.rowAnchor = { point = pt, x = saved.x, y = saved.y,
+                sourcePoint = shared.point, sourceRelPoint = shared.relPoint,
+                sourceX = shared.x, sourceY = shared.y }
+        else
+            rows.rowAnchor = nil
+        end
+        return
+    end
+    p.cdmBarPositions[barKey] = saved
 end
 
 -- Re-persist a bar's saved position in its CURRENT anchor format from live geometry. Needed
@@ -262,7 +291,7 @@ function ns.RecaptureBarAnchor(barKey)
     if bd and bd.anchorTo and bd.anchorTo ~= "none" then return end
     if EllesmereUI.IsUnlockAnchored and EllesmereUI.IsUnlockAnchored("CDM_" .. barKey) then return end
     if not frame:GetLeft() then return end
-    SaveCDMBarPosition(barKey, frame)
+    SaveCDMBarPosition(barKey, frame, true)
 end
 
 -------------------------------------------------------------------------------
@@ -277,6 +306,35 @@ local function CDMFrameAnchorPoint(anchorSide, grow, centered)
     if grow == "UP"    then return "BOTTOM" end
     if grow == "CENTER" then return "CENTER" end
     return "CENTER"
+end
+
+-- Direct module anchors use the same base-row reference as unlock links.
+function ns.SetCDMModuleAnchor(frame, point, target, relPoint, x, y, barData)
+    local rows = ns.GetCDMRowSettings(barData)
+    if rows.numRows ~= 2 or not rows.rowGrowDirection then
+        frame:SetPoint(point, target, relPoint, x, y)
+        return
+    end
+    local a = frame._cdmModuleAnchor
+    if not a then a = {}; frame._cdmModuleAnchor = a end
+    a.point, a.target, a.relPoint, a.x, a.y = point, target, relPoint, x, y
+    local dx, dy = EllesmereUI._CDMRowAnchorShift(frame, point, frame:GetWidth(), frame:GetHeight(), 1)
+    frame:SetPoint(point, target, relPoint, x + dx, y + dy)
+    a.appliedX, a.appliedY = x + dx, y + dy
+end
+
+function ns.RefreshCDMModuleRowAnchor(frame)
+    local a = frame._cdmModuleAnchor
+    if not a then return end
+    local dx, dy = EllesmereUI._CDMRowAnchorShift(frame, a.point, frame:GetWidth(), frame:GetHeight(), 1)
+    local x, y = a.x + dx, a.y + dy
+    if a.appliedX == x and a.appliedY == y then return end
+    if InCombatLockdown() and frame:IsProtected() then return end
+    local ok = pcall(function()
+        frame:ClearAllPoints()
+        frame:SetPoint(a.point, a.target, a.relPoint, x, y)
+    end)
+    if ok then a.appliedX, a.appliedY = x, y end
 end
 
 -------------------------------------------------------------------------------
@@ -396,6 +454,7 @@ BuildCDMBar = function(barIndex)
     end
 
     -- Position
+    frame._cdmModuleAnchor = nil
     local anchorKey = barData.anchorTo
     if anchorKey == "mouse" then
         -- Stash saved position for restore on unanchor
@@ -560,13 +619,13 @@ BuildCDMBar = function(barIndex)
             local fp = CDMFrameAnchorPoint(side, grow, centered)
             frame._anchorSide = side:upper()
             if side == "LEFT" then
-                frame:SetPoint(fp, partyFrame, "LEFT", oX, oY)
+                ns.SetCDMModuleAnchor(frame, fp, partyFrame, "LEFT", oX, oY, barData)
             elseif side == "RIGHT" then
-                frame:SetPoint(fp, partyFrame, "RIGHT", oX, oY)
+                ns.SetCDMModuleAnchor(frame, fp, partyFrame, "RIGHT", oX, oY, barData)
             elseif side == "TOP" then
-                frame:SetPoint(fp, partyFrame, "TOP", oX, oY)
+                ns.SetCDMModuleAnchor(frame, fp, partyFrame, "TOP", oX, oY, barData)
             elseif side == "BOTTOM" then
-                frame:SetPoint(fp, partyFrame, "BOTTOM", oX, oY)
+                ns.SetCDMModuleAnchor(frame, fp, partyFrame, "BOTTOM", oX, oY, barData)
             end
         else
             -- No party frame: fall back to saved position
@@ -600,13 +659,13 @@ BuildCDMBar = function(barIndex)
             local fp = CDMFrameAnchorPoint(side, grow, centered)
             frame._anchorSide = side:upper()
             if side == "LEFT" then
-                frame:SetPoint(fp, playerFrame, "LEFT", oX, oY)
+                ns.SetCDMModuleAnchor(frame, fp, playerFrame, "LEFT", oX, oY, barData)
             elseif side == "RIGHT" then
-                frame:SetPoint(fp, playerFrame, "RIGHT", oX, oY)
+                ns.SetCDMModuleAnchor(frame, fp, playerFrame, "RIGHT", oX, oY, barData)
             elseif side == "TOP" then
-                frame:SetPoint(fp, playerFrame, "TOP", oX, oY)
+                ns.SetCDMModuleAnchor(frame, fp, playerFrame, "TOP", oX, oY, barData)
             elseif side == "BOTTOM" then
-                frame:SetPoint(fp, playerFrame, "BOTTOM", oX, oY)
+                ns.SetCDMModuleAnchor(frame, fp, playerFrame, "BOTTOM", oX, oY, barData)
             end
         else
             -- No player frame: fall back to saved position
@@ -649,16 +708,17 @@ BuildCDMBar = function(barIndex)
             frame._anchorSide = anchorPos:upper()
             local ok
             if anchorPos == "left" then
-                ok = pcall(frame.SetPoint, frame, fp, erbFrame, "LEFT", -gap + oX, oY)
+                ok = pcall(ns.SetCDMModuleAnchor, frame, fp, erbFrame, "LEFT", -gap + oX, oY, barData)
             elseif anchorPos == "right" then
-                ok = pcall(frame.SetPoint, frame, fp, erbFrame, "RIGHT", gap + oX, oY)
+                ok = pcall(ns.SetCDMModuleAnchor, frame, fp, erbFrame, "RIGHT", gap + oX, oY, barData)
             elseif anchorPos == "top" then
-                ok = pcall(frame.SetPoint, frame, fp, erbFrame, "TOP", oX, gap + oY)
+                ok = pcall(ns.SetCDMModuleAnchor, frame, fp, erbFrame, "TOP", oX, gap + oY, barData)
             elseif anchorPos == "bottom" then
-                ok = pcall(frame.SetPoint, frame, fp, erbFrame, "BOTTOM", oX, -gap + oY)
+                ok = pcall(ns.SetCDMModuleAnchor, frame, fp, erbFrame, "BOTTOM", oX, -gap + oY, barData)
             end
             -- Circular anchor: fall back to center
             if not ok then
+                frame._cdmModuleAnchor = nil
                 frame:ClearAllPoints()
                 frame:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
             end
@@ -716,8 +776,9 @@ function ns.CDMRowsReversed(barData)
     local grow = barData.growDirection or "CENTER"
     local isHoriz = (grow == "RIGHT" or grow == "LEFT"
         or (grow == "CENTER" and not barData.verticalOrientation))
-    if isHoriz then return barData.rowGrowDirection == "UP" end
-    return barData.rowGrowDirection == "LEFT"
+    local rows = ns.GetCDMRowSettings(barData)
+    if isHoriz then return rows.rowGrowDirection == "UP" end
+    return rows.rowGrowDirection == "LEFT"
 end
 
 -- Stride respecting the custom row-count override (numRows == 2 only). Two MUTUALLY EXCLUSIVE
@@ -727,14 +788,15 @@ end
 --   * Custom Bottom Row Count (UI removed) -> bottomRowCount icons on the second row; the base row gets the remainder.
 -- Mutual exclusivity is enforced in options; if both are set, base wins.
 local function ComputeTopRowStride(barData, count)
-    local numRows = barData.numRows or 1
+    local rows = ns.GetCDMRowSettings(barData)
+    local numRows = rows.numRows or 1
     if numRows < 1 then numRows = 1 end
     if numRows == 2 then
         local topCount
-        if barData.customTopRowEnabled and barData.topRowCount and barData.topRowCount > 0 then
-            topCount = math.min(barData.topRowCount, count)
-        elseif barData.customBottomRowEnabled and barData.bottomRowCount and barData.bottomRowCount > 0 then
-            topCount = count - math.min(barData.bottomRowCount, count)
+        if rows.customTopRowEnabled and rows.topRowCount and rows.topRowCount > 0 then
+            topCount = math.min(rows.topRowCount, count)
+        elseif rows.customBottomRowEnabled and rows.bottomRowCount and rows.bottomRowCount > 0 then
+            topCount = count - math.min(rows.bottomRowCount, count)
         end
         if topCount then
             if topCount < 0 then topCount = 0 end
@@ -1157,23 +1219,27 @@ LayoutCDMBar = function(barKey)
     local perRowActive = false
     local rowWPx = { iconWPx, iconWPx }   -- [1] = top row, [2] = bottom row
     local rowHPx = { iconHPx, iconHPx }
-    if effRows == 2 and not widthMatchTarget and not heightMatchTarget
-       and customTopCount > 0 and (sizeCount - customTopCount) > 0
-       and (barData.customTopRowSizeEnabled or barData.customBottomRowSizeEnabled) then
-        local base = barData.iconSize or 36
-        local function RowSizePx(sz)
-            if sz < 16 then sz = 16 end          -- clamp to the Icon Scale minimum
-            local wpx = math.floor(sz / onePx + 0.5)
-            local hCoord = (shape == "cropped") and math.floor(sz * ns.CdmCropFactor(barData) + 0.5) or sz
-            local hpx = math.floor(hCoord / onePx + 0.5)
-            return wpx, hpx
+    do
+        local rowSettings = ns.GetCDMRowSettings(barData)
+        if effRows == 2 and not widthMatchTarget and not heightMatchTarget
+           and customTopCount > 0 and (sizeCount - customTopCount) > 0
+           and (rowSettings.customTopRowSizeEnabled or rowSettings.customBottomRowSizeEnabled) then
+            local base = barData.iconSize or 36
+            local function RowSizePx(sz)
+                if sz < 16 then sz = 16 end          -- clamp to the Icon Scale minimum
+                local wpx = math.floor(sz / onePx + 0.5)
+                local hCoord = (shape == "cropped") and math.floor(sz * ns.CdmCropFactor(barData) + 0.5) or sz
+                local hpx = math.floor(hCoord / onePx + 0.5)
+                return wpx, hpx
+            end
+            if rowSettings.customTopRowSizeEnabled then
+                rowWPx[1], rowHPx[1] = RowSizePx(base + (rowSettings.topRowSizeOffset or 0))
+            else
+                rowWPx[2], rowHPx[2] = RowSizePx(base + (rowSettings.bottomRowSizeOffset or 0))
+            end
+            perRowActive = true
         end
-        if barData.customTopRowSizeEnabled then
-            rowWPx[1], rowHPx[1] = RowSizePx(base + (barData.topRowSizeOffset or 0))
-        else
-            rowWPx[2], rowHPx[2] = RowSizePx(base + (barData.bottomRowSizeOffset or 0))
-        end
-        perRowActive = true
+
     end
 
     -- Minimum Bar Size: reserve growth-axis room for at least minSizeIcons icon slots so a bar that
@@ -1519,6 +1585,19 @@ LayoutCDMBar = function(barKey)
                 oldCX, oldCY = c1 * r, c2 * r
             end
         end
+        local oldRowDir, oldRowSize = frame._cdmRowAnchorDir, frame._cdmRowAnchorSize
+        local rows = ns.GetCDMRowSettings(barData)
+        local dir = rows.numRows == 2 and rows.rowGrowDirection
+        if barData.anchorTo == "mouse" or barKey == ns.FOCUSKICK_BAR_KEY then dir = nil end
+        if isHoriz and (dir == "UP" or dir == "DOWN") then
+            frame._cdmRowAnchorDir = dir
+            frame._cdmRowAnchorSize = (rowHPx[1] + ((not perRowActive and extraPixelsH > 0) and 1 or 0)) * onePx
+        elseif not isHoriz and (dir == "LEFT" or dir == "RIGHT") then
+            frame._cdmRowAnchorDir = dir
+            frame._cdmRowAnchorSize = (rowWPx[1] + ((not perRowActive and extraPixels > 0) and 1 or 0)) * onePx
+        else
+            frame._cdmRowAnchorDir, frame._cdmRowAnchorSize = nil, nil
+        end
         EllesmereUI._layoutBarResizing = unlockKey
         pcall(frame.SetSize, frame, totalW, totalH)
         EllesmereUI._layoutBarResizing = nil
@@ -1583,6 +1662,15 @@ LayoutCDMBar = function(barKey)
                     end
                     if PPo and uiES then ai.offsetY = PPo.SnapForES(ai.offsetY, uiES) end
                 end
+            end
+        end
+        if oldRowDir ~= frame._cdmRowAnchorDir or oldRowSize ~= frame._cdmRowAnchorSize
+           or (frame._cdmRowAnchorDir and not (issecretvalue(oldW) or issecretvalue(oldH))
+               and (totalW ~= oldW or totalH ~= oldH)) then
+            if frame._cdmModuleAnchor then
+                ns.RefreshCDMModuleRowAnchor(frame)
+            elseif EllesmereUI.IsUnlockAnchored(unlockKey) and not EllesmereUI.IsPointAnchored(unlockKey) then
+                EllesmereUI.ReapplyOwnAnchor(unlockKey)
             end
         end
     end

@@ -154,8 +154,12 @@ function PA.Center(childKey, child, info, target, w, h)
     if not l then return end
     l, r, t, b = -w / 2 + l * ratio, w / 2 - r * ratio, h / 2 - t * ratio, -h / 2 + b * ratio
     local p = POINTS[info.sourcePoint]
-    return tx + info.offsetX - (l + (r - l) * p[1]),
-        ty + info.offsetY - (b + (t - b) * p[2])
+    local dx, dy = 0, 0
+    if child._cdmRowAnchorDir then
+        dx, dy = EllesmereUI._CDMRowAnchorShift(child, info.sourcePoint, w, h, ratio)
+    end
+    return tx + info.offsetX - (l + (r - l) * p[1]) + dx,
+        ty + info.offsetY - (b + (t - b) * p[2]) + dy
 end
 
 local function WritePoint(frame, point, rel, rp, x, y)
@@ -172,6 +176,12 @@ function PA.Capture(childKey, info, child, target)
     local ex, ey = 0, 0
     if EllesmereUI._ExtraAnchorOffset then ex, ey = EllesmereUI._ExtraAnchorOffset(childKey) end
     local ratio = child:GetEffectiveScale() / UIParent:GetEffectiveScale()
+    if child._cdmRowAnchorDir then
+        local ok, w, h = pcall(Dimensions, child)
+        if not ok or not (Number(w) and Number(h)) then return end
+        local dx, dy = EllesmereUI._CDMRowAnchorShift(child, info.sourcePoint, w * ratio, h * ratio, ratio)
+        cx, cy = cx - dx, cy - dy
+    end
     return cx - tx - ex * ratio, cy - ty - ey * ratio
 end
 

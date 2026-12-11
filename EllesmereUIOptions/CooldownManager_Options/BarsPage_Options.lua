@@ -1264,15 +1264,27 @@ local function BuildCDMBarsPage(pageName, parent, yOffset)
                             for _, k in ipairs(destinations) do wanted[k] = true end
                             for _, dest in ipairs(DB().cdmBars.bars) do
                                 if wanted[dest.key] and dest ~= src and Eligible(dest) then
-                                    for _, field in ipairs(fields) do
-                                        local v = src[field]
-                                        dest[field] = type(v) == "table" and EllesmereUI.Lite.DeepCopy(v) or v
+                                    local srcStore, destStore = src, dest
+                                    if label == "Number of Rows" then
+                                        srcStore = ns.GetCDMRowSettings(src)
+                                        destStore = ns.GetCDMRowSettings(dest, true)
+                                    end
+                                    if destStore then
+                                        for _, field in ipairs(fields) do
+                                            local v = srcStore[field]
+                                            destStore[field] = type(v) == "table" and EllesmereUI.Lite.DeepCopy(v) or v
+                                        end
+                                        if label == "Number of Rows" and destStore.numRows ~= 2 and destStore.rowGrowDirection then
+                                            destStore.rowGrowDirection = nil
+                                            if destStore ~= dest then destStore.rowAnchor = nil end
+                                            if ns.RecaptureBarAnchor then ns.RecaptureBarAnchor(dest.key) end
+                                        end
                                     end
                                     -- Reproduce native per-row invariants instead of blindly
                                     -- copying mutually exclusive buff visibility modes.
                                     if label == "Vertical Orientation" then
                                         dest.growDirection = src.verticalOrientation and "DOWN" or "RIGHT"
-                                        dest.rowGrowDirection = nil
+                                        ns.ClearCDMRowGrowth(dest)
                                     elseif label == "Always Show Buffs" and src.showInactiveBuffIcons then
                                         dest.hidePlaceholderIcon = false
                                     elseif label == "Keep Buffs in Same Place" and src.hidePlaceholderIcon then
@@ -1296,8 +1308,13 @@ local function BuildCDMBarsPage(pageName, parent, yOffset)
                                 local src = BD()
                                 for _, dest in ipairs(DB().cdmBars.bars) do
                                     if Eligible(dest) then
+                                        local srcStore, destStore = src, dest
+                                        if label == "Number of Rows" then
+                                            srcStore = ns.GetCDMRowSettings(src)
+                                            destStore = ns.GetCDMRowSettings(dest)
+                                        end
                                         for _, field in ipairs(fields) do
-                                            if src[field] ~= dest[field] then return false end
+                                            if srcStore[field] ~= destStore[field] then return false end
                                         end
                                     end
                                 end
@@ -1333,8 +1350,13 @@ local function BuildCDMBarsPage(pageName, parent, yOffset)
                                             if toggleRows[label] then
                                                 return dest[fields[1]] == true
                                             end
+                                            local srcStore, destStore = src, dest
+                                            if label == "Number of Rows" then
+                                                srcStore = ns.GetCDMRowSettings(src)
+                                                destStore = ns.GetCDMRowSettings(dest)
+                                            end
                                             for _, field in ipairs(fields) do
-                                                local a, b = src[field], dest[field]
+                                                local a, b = srcStore[field], destStore[field]
                                                 if type(a) == "table" or type(b) == "table" then
                                                     if type(a) ~= type(b) then return "Different" end
                                                     for k, value in pairs(a) do
@@ -1388,31 +1410,29 @@ local function BuildCDMBarsPage(pageName, parent, yOffset)
         -- left behind; its Row Icons cog moved with it.
         { type="slider", text="Number of Rows", undoDeep=true,
           min=1, max=6, step=1,
-          getValue=function() return BD().numRows or 1 end,
+          getValue=function() return ns.GetCDMRowSettings(BD()).numRows or 1 end,
           setValue=function(v)
               local bd = BD()
-              bd.numRows = v
+              local rows = ns.GetCDMRowSettings(bd, true)
+              if not rows then return end
+              rows.numRows = v
               if v ~= 2 then
-                  bd.topRowCount = nil; bd.customTopRowEnabled = nil
-                  bd.bottomRowCount = nil; bd.customBottomRowEnabled = nil
-                  bd.topRowSizeOffset = nil; bd.customTopRowSizeEnabled = nil
-                  bd.bottomRowSizeOffset = nil; bd.customBottomRowSizeEnabled = nil
-                  if bd.rowGrowDirection then
+                  rows.topRowCount = nil; rows.customTopRowEnabled = nil
+                  rows.bottomRowCount = nil; rows.customBottomRowEnabled = nil
+                  rows.topRowSizeOffset = nil; rows.customTopRowSizeEnabled = nil
+                  rows.bottomRowSizeOffset = nil; rows.customBottomRowSizeEnabled = nil
+                  if rows.rowGrowDirection then
                       -- The row growth pin rides on the 2-row custom split (the
                       -- only layout whose row count changes at runtime). Clear it
                       -- with the rest of the split settings and re-store the
                       -- position in plain edge format from the bar's current spot.
-                      bd.rowGrowDirection = nil
+                      rows.rowGrowDirection = nil
                       if ns.RecaptureBarAnchor then ns.RecaptureBarAnchor(bd.key) end
                   end
               end
               -- numRows change invalidates cached match dims (rows is one
               -- of the inputs to the matched-axis dim calculation).
-              bd._matchIconPhys = nil
-              bd._matchExtraPixels = nil
-              bd._matchStride = nil
-              bd._matchExtraPixelsH = nil
-              bd._matchStrideH = nil
+              ns.InvalidateCDMRowMatch(bd)
               ns.BuildAllCDMBars(); Refresh(); UpdateCDMPreviewAndResize()
               EllesmereUI:RefreshPage()
           end });  y = y - visH
@@ -1531,10 +1551,10 @@ local function BuildCDMBarsPage(pageName, parent, yOffset)
         local ctrl = leftRgn._control
         local function customTopOff()
             local bd = BD()
-            return not bd or not bd.customTopRowEnabled
+            return not bd or not ns.GetCDMRowSettings(bd).customTopRowEnabled
         end
         local function rowsNotTwo()
-            return (BD().numRows or 1) ~= 2
+            return (ns.GetCDMRowSettings(BD()).numRows or 1) ~= 2
         end
         -- Row-size options are locked while the bar is width/height matched,
         -- exactly like Icon Scale (a per-row size offset can't honor a match).
@@ -1563,32 +1583,38 @@ local function BuildCDMBarsPage(pageName, parent, yOffset)
         EllesmereUI.BuildInlineCog(leftRgn, { anchorTo = ctrl,
             title = "Row Icons",
             rows = {
+                { type="toggle", label="Per-Spec Row Settings",
+                  tooltip="Save the number of rows and row options separately for each specialization. Turn off to use the shared settings again.",
+                  get=function() return BD().rowsPerSpec == true end,
+                  set=function(v)
+                      local bd = BD()
+                      bd.rowsPerSpec = v and true or nil
+                      ns.InvalidateCDMRowMatch(bd)
+                      ns.BuildAllCDMBars(); Refresh(); UpdateCDMPreviewAndResize()
+                      EllesmereUI:RefreshPage()
+                  end },
                 { type="dropdown", label="Row Growth",
                   values=rowGrowValues, order=rowGrowOrder,
                   tooltip=rowGrowTip,
-                  -- Only meaningful with the 2-row custom split (the only
-                  -- layout whose row count changes at runtime). Anchored
-                  -- bars are positioned by their anchor system, which
-                  -- ignores the pin entirely.
                   disabled=function()
-                      if rowsNotTwo() then return true end
-                      local b = BD()
-                      if b.anchorTo and b.anchorTo ~= "none" then return true end
-                      if EllesmereUI.IsUnlockAnchored and EllesmereUI.IsUnlockAnchored("CDM_" .. b.key) then return true end
-                      return false
+                      return rowsNotTwo() or BD().anchorTo == "mouse"
                   end,
                   disabledTooltip=function()
                       if rowsNotTwo() then return "This option requires exactly 2 rows" end
-                      return "Not available while this bar is anchored to another element"
+                      return "Not available while this bar is anchored to the cursor"
                   end,
                   rawTooltip=true,
-                  get=function() return BD().rowGrowDirection or "CENTER" end,
+                  get=function() return ns.GetCDMRowSettings(BD()).rowGrowDirection or "CENTER" end,
                   set=function(v)
                       local bd = BD()
-                      bd.rowGrowDirection = (v ~= "CENTER") and v or nil
+                      local rows = ns.GetCDMRowSettings(bd, true)
+                      if not rows then return end
+                      rows.rowGrowDirection = (v ~= "CENTER") and v or nil
+                      if rows ~= bd then rows.rowAnchor = nil end
                       -- Recapture the corner from the bar's current spot BEFORE
                       -- rebuilding, so the new anchor pins where the bar sits now.
                       if ns.RecaptureBarAnchor then ns.RecaptureBarAnchor(bd.key) end
+                      if BD().rowsPerSpec then ns.InvalidateCDMRowMatch(BD()) end
                       ns.BuildAllCDMBars(); Refresh(); UpdateCDMPreviewAndResize()
                   end },
                 { type="toggle", label="Custom Base Row Count",
@@ -1601,10 +1627,13 @@ local function BuildCDMBarsPage(pageName, parent, yOffset)
                   disabled=rowsNotTwo,
                   disabledTooltip="This option requires exactly 2 rows",
                   rawTooltip=true,
-                  get=function() return BD().customTopRowEnabled end,
+                  get=function() return ns.GetCDMRowSettings(BD()).customTopRowEnabled end,
                   set=function(v)
-                      BD().customTopRowEnabled = v
-                      if v then BD().customBottomRowEnabled = nil end
+                      local rows = ns.GetCDMRowSettings(BD(), true)
+                      if not rows then return end
+                      rows.customTopRowEnabled = v
+                      if v then rows.customBottomRowEnabled = nil end
+                      if BD().rowsPerSpec then ns.InvalidateCDMRowMatch(BD()) end
                       ns.BuildAllCDMBars(); Refresh(); UpdateCDMPreviewAndResize()
                   end },
                 { type="slider", label="Base Row Icons",
@@ -1617,7 +1646,8 @@ local function BuildCDMBarsPage(pageName, parent, yOffset)
                   end,
                   get=function()
                       local bd = BD()
-                      if bd.topRowCount and bd.topRowCount > 0 then return bd.topRowCount end
+                      local rows = ns.GetCDMRowSettings(bd)
+                      if rows.topRowCount and rows.topRowCount > 0 then return rows.topRowCount end
                       local count = 0
                       local sdTR = ns.GetBarSpellData(bd.key)
                       if sdTR and sdTR.assignedSpells then
@@ -1627,72 +1657,87 @@ local function BuildCDMBarsPage(pageName, parent, yOffset)
                       return math.ceil(count / 2)
                   end,
                   set=function(v)
+                      local rows = ns.GetCDMRowSettings(BD(), true)
+                      if not rows then return end
                       if v == 0 then v = nil end
-                      BD().topRowCount = v
+                      rows.topRowCount = v
+                      if BD().rowsPerSpec then ns.InvalidateCDMRowMatch(BD()) end
                       ns.BuildAllCDMBars(); Refresh(); UpdateCDMPreviewAndResize()
                   end },
                 { type="toggle", label="Custom Base Row Size",
                   -- Mutually exclusive with Custom Second Row Size (stored
                   -- in the legacy customBottomRowSize* keys); also locked
                   -- while the bar is width/height matched (same as Icon Scale).
-                  disabled=function() return rowsNotTwo() or rowSizeMatched() or BD().customBottomRowSizeEnabled == true end,
+                  disabled=function() return rowsNotTwo() or rowSizeMatched() or ns.GetCDMRowSettings(BD()).customBottomRowSizeEnabled == true end,
                   disabledTooltip=function()
                       if rowsNotTwo() then return "This option requires exactly 2 rows" end
                       if rowSizeMatched() then return rowSizeMatchTip() end
                       return "Disabled while Custom Second Row Size is enabled"
                   end,
                   rawTooltip=true,
-                  get=function() return BD().customTopRowSizeEnabled end,
+                  get=function() return ns.GetCDMRowSettings(BD()).customTopRowSizeEnabled end,
                   set=function(v)
-                      BD().customTopRowSizeEnabled = v
-                      if v then BD().customBottomRowSizeEnabled = nil end
+                      local rows = ns.GetCDMRowSettings(BD(), true)
+                      if not rows then return end
+                      rows.customTopRowSizeEnabled = v
+                      if v then rows.customBottomRowSizeEnabled = nil end
+                      if BD().rowsPerSpec then ns.InvalidateCDMRowMatch(BD()) end
                       ns.BuildAllCDMBars(); Refresh(); UpdateCDMPreviewAndResize()
                   end },
                 { type="slider", label="Base Icon Size",
                   min=-20, max=20, step=1,
                   tooltip="Pixels added to Icon Scale for this row.",
-                  disabled=function() return rowsNotTwo() or rowSizeMatched() or not BD().customTopRowSizeEnabled end,
+                  disabled=function() return rowsNotTwo() or rowSizeMatched() or not ns.GetCDMRowSettings(BD()).customTopRowSizeEnabled end,
                   disabledTooltip=function()
                       if rowsNotTwo() then return "This option requires exactly 2 rows" end
                       if rowSizeMatched() then return rowSizeMatchTip() end
                       return "Custom Base Row Size"
                   end,
                   rawTooltip=function() return rowSizeMatched() end,
-                  get=function() return BD().topRowSizeOffset or 0 end,
+                  get=function() return ns.GetCDMRowSettings(BD()).topRowSizeOffset or 0 end,
                   set=function(v)
+                      local rows = ns.GetCDMRowSettings(BD(), true)
+                      if not rows then return end
                       if v == 0 then v = nil end
-                      BD().topRowSizeOffset = v
+                      rows.topRowSizeOffset = v
+                      if BD().rowsPerSpec then ns.InvalidateCDMRowMatch(BD()) end
                       ns.BuildAllCDMBars(); Refresh(); UpdateCDMPreviewAndResize()
                   end },
                 { type="toggle", label="Custom Second Row Size",
                   -- Flip of Custom Base Row Size; mutually exclusive with it.
-                  disabled=function() return rowsNotTwo() or rowSizeMatched() or BD().customTopRowSizeEnabled == true end,
+                  disabled=function() return rowsNotTwo() or rowSizeMatched() or ns.GetCDMRowSettings(BD()).customTopRowSizeEnabled == true end,
                   disabledTooltip=function()
                       if rowsNotTwo() then return "This option requires exactly 2 rows" end
                       if rowSizeMatched() then return rowSizeMatchTip() end
                       return "Disabled while Custom Base Row Size is enabled"
                   end,
                   rawTooltip=true,
-                  get=function() return BD().customBottomRowSizeEnabled end,
+                  get=function() return ns.GetCDMRowSettings(BD()).customBottomRowSizeEnabled end,
                   set=function(v)
-                      BD().customBottomRowSizeEnabled = v
-                      if v then BD().customTopRowSizeEnabled = nil end
+                      local rows = ns.GetCDMRowSettings(BD(), true)
+                      if not rows then return end
+                      rows.customBottomRowSizeEnabled = v
+                      if v then rows.customTopRowSizeEnabled = nil end
+                      if BD().rowsPerSpec then ns.InvalidateCDMRowMatch(BD()) end
                       ns.BuildAllCDMBars(); Refresh(); UpdateCDMPreviewAndResize()
                   end },
                 { type="slider", label="Second Row Icon Size",
                   min=-20, max=20, step=1,
                   tooltip="Pixels added to Icon Scale for this row.",
-                  disabled=function() return rowsNotTwo() or rowSizeMatched() or not BD().customBottomRowSizeEnabled end,
+                  disabled=function() return rowsNotTwo() or rowSizeMatched() or not ns.GetCDMRowSettings(BD()).customBottomRowSizeEnabled end,
                   disabledTooltip=function()
                       if rowsNotTwo() then return "This option requires exactly 2 rows" end
                       if rowSizeMatched() then return rowSizeMatchTip() end
                       return "Custom Second Row Size"
                   end,
                   rawTooltip=function() return rowSizeMatched() end,
-                  get=function() return BD().bottomRowSizeOffset or 0 end,
+                  get=function() return ns.GetCDMRowSettings(BD()).bottomRowSizeOffset or 0 end,
                   set=function(v)
+                      local rows = ns.GetCDMRowSettings(BD(), true)
+                      if not rows then return end
                       if v == 0 then v = nil end
-                      BD().bottomRowSizeOffset = v
+                      rows.bottomRowSizeOffset = v
+                      if BD().rowsPerSpec then ns.InvalidateCDMRowMatch(BD()) end
                       ns.BuildAllCDMBars(); Refresh(); UpdateCDMPreviewAndResize()
                   end },
             },
@@ -1858,7 +1903,7 @@ local function BuildCDMBarsPage(pageName, parent, yOffset)
             bd.growDirection = v and "DOWN" or "RIGHT"
             -- Orientation flip invalidates the row growth direction too (UP/DOWN are
             -- horizontal-bar values, LEFT/RIGHT vertical).
-            bd.rowGrowDirection = nil
+            ns.ClearCDMRowGrowth(bd)
             -- Orientation flip swaps the meaning of width-axis vs height-axis, so width/height match caches no longer apply.
             bd._matchIconPhys = nil
             bd._matchExtraPixels = nil

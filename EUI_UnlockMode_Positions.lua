@@ -952,6 +952,10 @@ EllesmereUI._CaptureAnchorOffsets = function(childKey, targetKey, side)
     local cT, cB = child:GetTop() * cS - exY, child:GetBottom() * cS - exY
     local tL, tR = tgt:GetLeft() * tS, tgt:GetRight() * tS
     local tT, tB = tgt:GetTop() * tS, tgt:GetBottom() * tS
+    if child._cdmRowAnchorDir then
+        local dx, dy = EllesmereUI._CDMRowSideShift(child, side, cR - cL, cT - cB, cS)
+        cL, cR, cT, cB = cL - dx, cR - dx, cT - dy, cB - dy
+    end
     local cCX, cCY = (cL + cR) / 2, (cT + cB) / 2
     local tCX, tCY = (tL + tR) / 2, (tT + tB) / 2
     if side == "LEFT" then return cR - tL, cCY - tCY end
@@ -1583,6 +1587,11 @@ UM.ApplyAnchorPosition = function(childKey, targetKey, side, noMark, noMove, fro
         end
     end
 
+    if isCDM and not standIn and not (ai and ai.mode == "POINT") and childBar._cdmRowAnchorDir then
+        local dx, dy = EllesmereUI._CDMRowSideShift(childBar, side, cW, cH, cS / uiS)
+        cx, cy = cx + dx, cy + dy
+    end
+
     -- Cross-axis screen-edge anchor: a screen edge that holds ONE axis while the
     -- primary anchor keeps the other (raid frames on the minimap, but pinned to the
     -- top edge). Authoritative on its axis, so it runs after the growth-edge pin and
@@ -1812,6 +1821,10 @@ UM.ApplyAnchorPosition = function(childKey, targetKey, side, noMark, noMove, fro
         local bR = (childBar:GetRight() or 0) * bS / uiS
         local bT = (childBar:GetTop() or 0) * bS / uiS
         local bB = (childBar:GetBottom() or 0) * bS / uiS
+        if childBar._cdmRowAnchorDir then
+            local dx, dy = EllesmereUI._CDMRowSideShift(childBar, side, bR - bL, bT - bB, bS / uiS)
+            bL, bR, bT, bB = bL - dx, bR - dx, bT - dy, bB - dy
+        end
         local actualCX = (bL + bR) / 2
         local actualCY = (bT + bB) / 2
         -- Skip offset recomputation if valid offsets already exist -- recomputing from live bounds introduces floating point drift.
@@ -1954,7 +1967,9 @@ UM.PropagateAnchorChain = function(parentKey, visited, changedAxis)
                     if parentKey:sub(1, 4) == "CDM_"
                        or (EllesmereUI._abBarKeys and EllesmereUI._abBarKeys[parentKey]) then
                         local tg = GetBarGrowDirActual(parentKey)
-                        if tg == "LEFT" or tg == "RIGHT" then dominated = false end
+                        local parent = UM.GetBarFrame(parentKey)
+                        local rg = parent and parent._cdmRowAnchorDir
+                        if tg == "LEFT" or tg == "RIGHT" or rg == "LEFT" or rg == "RIGHT" then dominated = false end
                     elseif (childKey:sub(1, 4) == "CDM_"
                             or (EllesmereUI._abBarKeys and EllesmereUI._abBarKeys[childKey]))
                            and MatchH.ChainDrivenToBar(parentKey, "width") then
@@ -1972,7 +1987,9 @@ UM.PropagateAnchorChain = function(parentKey, visited, changedAxis)
                     if parentKey:sub(1, 4) == "CDM_"
                        or (EllesmereUI._abBarKeys and EllesmereUI._abBarKeys[parentKey]) then
                         local tg = GetBarGrowDirActual(parentKey)
-                        if tg == "UP" or tg == "DOWN" then dominated = false end
+                        local parent = UM.GetBarFrame(parentKey)
+                        local rg = parent and parent._cdmRowAnchorDir
+                        if tg == "UP" or tg == "DOWN" or rg == "UP" or rg == "DOWN" then dominated = false end
                     elseif (childKey:sub(1, 4) == "CDM_"
                             or (EllesmereUI._abBarKeys and EllesmereUI._abBarKeys[childKey]))
                            and MatchH.ChainDrivenToBar(parentKey, "height") then

@@ -1831,6 +1831,32 @@ end
 
 -- Apply an anchor: place the child on `side` ("LEFT"/"RIGHT"/"TOP"/"BOTTOM") of  -- eui-style: allow comment-budget
 -- the target; offsetX/offsetY, if present, position it from the anchor edge.
+-- A directional CDM row layout keeps its first data row as the anchor
+-- reference; the full rect still owns size matches and downstream anchors.
+-- w/h are in the caller's coordinate space; ratio converts the cached base size.
+function EllesmereUI._CDMRowAnchorShift(frame, point, w, h, ratio)
+    local dir = frame and frame._cdmRowAnchorDir
+    if not dir then return 0, 0 end
+    if issecretvalue and (issecretvalue(w) or issecretvalue(h) or issecretvalue(ratio)) then return 0, 0 end
+    if type(w) ~= "number" or type(h) ~= "number" or type(ratio) ~= "number" then return 0, 0 end
+    local base = frame._cdmRowAnchorSize * ratio
+    if dir == "UP" or dir == "DOWN" then
+        local extra = math.max(0, h - base)
+        local frac = point:find("TOP", 1, true) and 1 or (point:find("BOTTOM", 1, true) and 0 or 0.5)
+        return 0, dir == "UP" and frac * extra or -(1 - frac) * extra
+    end
+    local extra = math.max(0, w - base)
+    local frac = point:find("RIGHT", 1, true) and 1 or (point:find("LEFT", 1, true) and 0 or 0.5)
+    return dir == "RIGHT" and frac * extra or -(1 - frac) * extra, 0
+end
+
+function EllesmereUI._CDMRowSideShift(frame, side, w, h, ratio)
+    if not frame or not frame._cdmRowAnchorDir then return 0, 0 end
+    local point = side == "LEFT" and "RIGHT" or side == "RIGHT" and "LEFT"
+        or side == "TOP" and "BOTTOM" or side == "BOTTOM" and "TOP" or "CENTER"
+    return EllesmereUI._CDMRowAnchorShift(frame, point, w, h, ratio)
+end
+
 -------------------------------------------------------------------------------
 --  Fallback anchors (opt-in, per anchored element): a target that doesn't exist
 --  leaves the child unpositioned -- its saved position is skipped (anchor-linked)
@@ -1864,19 +1890,27 @@ do
     -- e.g. cx = tL - cW/2 keeps the right edge at tL). Zero for center-growth bars
     -- and non-CDM/AB elements (GetBarGrowDirActual returns "CENTER"). cW/cH are UIParent-space dims. Fallback/override anchor code only.
     EllesmereUI._FallbackGrowShift = function(childKey, side, cW, cH)
+        local rowX, rowY = 0, 0
+        if childKey:sub(1, 4) == "CDM_" then
+            local frame = UM.GetBarFrame(childKey)
+            if frame and frame._cdmRowAnchorDir then
+                local ratio = frame:GetEffectiveScale() / UIParent:GetEffectiveScale()
+                rowX, rowY = EllesmereUI._CDMRowSideShift(frame, side, cW, cH, ratio)
+            end
+        end
         local gd = GetBarGrowDirActual(childKey)
-        if not gd or gd == "CENTER" then return 0, 0 end
+        if not gd or gd == "CENTER" then return rowX, rowY end
         local horiz = (gd == "LEFT" or gd == "RIGHT")
         local crossX = (side == "TOP" or side == "BOTTOM" or side == "CENTER" or side == nil)
         local crossY = (side == "LEFT" or side == "RIGHT" or side == "CENTER" or side == nil)
         -- RIGHT/UP fix the near edge (left/bottom) -> center sits +half past it;
         -- LEFT/DOWN fix the far edge (right/top) -> center sits -half before it.
         if horiz and crossX then
-            return (gd == "RIGHT") and (cW / 2) or (-cW / 2), 0
+            rowX = rowX + ((gd == "RIGHT") and (cW / 2) or (-cW / 2))
         elseif (not horiz) and crossY then
-            return 0, (gd == "UP") and (cH / 2) or (-cH / 2)
+            rowY = rowY + ((gd == "UP") and (cH / 2) or (-cH / 2))
         end
-        return 0, 0
+        return rowX, rowY
     end
 
     -- True when this owned positioning for the apply (fallback applied, already in

@@ -1542,7 +1542,7 @@ local function BuildCDMLivePreview(parent, yOff)
         local spacing  = bd.spacing or 2
         local zoom     = bd.iconZoom or 0.08
         local grow     = bd.growDirection or "RIGHT"
-        local numRows  = bd.numRows or 1
+        local numRows  = ns.GetCDMRowSettings(bd).numRows or 1
         if numRows < 1 then numRows = 1 end
 
         local isBuffBar = ns.IsBarBuffFamily(bd)
@@ -1735,10 +1735,11 @@ local function BuildCDMLivePreview(parent, yOff)
         local stride, topRowCount
         local customTop
         if numRows == 2 then
-            if bd.customTopRowEnabled and bd.topRowCount and bd.topRowCount > 0 then
-                customTop = math.min(bd.topRowCount, count)
-            elseif bd.customBottomRowEnabled and bd.bottomRowCount and bd.bottomRowCount > 0 then
-                customTop = count - math.min(bd.bottomRowCount, count)
+            local rows = ns.GetCDMRowSettings(bd)
+            if rows.customTopRowEnabled and rows.topRowCount and rows.topRowCount > 0 then
+                customTop = math.min(rows.topRowCount, count)
+            elseif rows.customBottomRowEnabled and rows.bottomRowCount and rows.bottomRowCount > 0 then
+                customTop = count - math.min(rows.bottomRowCount, count)
             end
         end
         if customTop ~= nil then
