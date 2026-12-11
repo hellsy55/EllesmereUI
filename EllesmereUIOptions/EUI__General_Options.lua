@@ -260,6 +260,7 @@ EllesmereUI._LEGENDS.staff = {
         "grant-shoemaker", "mariusch", "Nialoshaar", "lkshrk", "PeluxGit",
         "tekert", "friberg1991", "steakbbq", "suhteevah", "kk-on-gh",
         "marco-bic", "nizar-zouaoui", "tester617", "Zac", "Delwing",
+        "galaxai",
     } },
     { group = "Multi-language Support Contributors", members = {
         "LoChinAn", "Crazyyoungs", "Barbiero", "Dlarge", "labrie75",
@@ -345,6 +346,44 @@ end
 EllesmereUI._WHATSNEW_PATCHES = {
     {
         -- A mini patch: no hero cards and no thank-you line.
+        version = "10.1.2",
+        releaseDate = "11/12/2026",
+        mini = true,
+        features = {
+            {
+                module  = "Forever Essentials",
+                forever = true,
+                title   = "Hide Blizzard's Leave Button",
+                desc    = "The Flight Timer's early exit can hide Blizzard's leave button while you fly",
+                nav     = EllesmereUI.IS_FOREVER and { module = "EllesmereUIForeverEssentials", page = "Travel", section = "DISPLAY", highlight = "Early Exit Button" } or nil,
+            },
+            {
+                module  = "Forever Essentials",
+                forever = true,
+                title   = "Equip Pole",
+                desc    = "The Fishing Key can leave your pole in your bags instead of equipping it",
+                nav     = EllesmereUI.IS_FOREVER and { module = "EllesmereUIForeverEssentials", page = "General", section = "FISHING", highlight = "Fishing Key" } or nil,
+            },
+            {
+                module  = "Bags",
+                forever = true,
+                title   = "Gold by Faction",
+                desc    = "The gold summaries can list only your current faction's characters",
+                nav     = EllesmereUI.IS_FOREVER and { module = "EllesmereUIBags", page = "Bags", section = "EXTRAS", highlight = "Gold Tracking and History" } or nil,
+            },
+        },
+        fixes = {
+            { module = "Blizzard Skins+", text = "Glow and Shadow borders on the Game Menu, Ready Check, popups and right-click menus now round their corners as set." },
+            { module = "Cooldown Manager", forever = true, text = "Decimals now show on an Arcane Blast Tracking Bar." },
+            { module = "Nameplates", text = "The border and cast bar border now keep the opacity set on their color." },
+            { module = "Player Aura Bars", forever = true, text = "With an imbue and an oil or stone on a weapon, every row of the Buffs bar now starts at the bar's edge." },
+            { module = "Raid & Party Frames", retail = true, ptr = true, text = "The Health Bar Color indicator shows its color again on the 12.2 PTR instead of white." },
+            { module = "Raid & Party Frames", forever = true, text = "Raid frames now show groups 7 and 8, so 40-player raids show in full." },
+            { module = "Localization", text = "Korean translations updated." },
+        },
+    },
+    {
+        -- A mini patch: no hero cards and no thank-you line.
         version = "10.1.1",
         releaseDate = "10/12/2026",
         mini = true,
@@ -359,7 +398,7 @@ EllesmereUI._WHATSNEW_PATCHES = {
         fixes = {
             { module = "Blizzard Skins+", forever = true, text = "The World Refresh Timer no longer shows Blizzard's backdrop when it is already up at login." },
             { module = "Blizzard Skins+", forever = true, text = "The Equipment Manager's icon picker no longer crops its icons to the center and follows the character sheet's Icon Zoom." },
-            { module = "Cooldown Manager", retail = true, text = "Buff durations no longer disappear in combat outside instances on the 12.2 PTR." },
+            { module = "Cooldown Manager", retail = true, ptr = true, text = "Buff durations no longer disappear in combat outside instances on the 12.2 PTR." },
             { module = "Cooldown Manager", forever = true, text = "Frigid Power Glow now explains when Show Glows Only in Combat keeps it hidden outside combat." },
             { module = "Localization", text = "Brazilian Portuguese, Spanish and Traditional Chinese translations updated." },
         },
@@ -374,6 +413,7 @@ EllesmereUI._WHATSNEW_PATCHES = {
                 -- No setting row: the own-drawn icons and bars, 12.2 PTR only (behind EllesmereUI.IS_122).
                 module = "Cooldown Manager",
                 retail = true,
+                ptr    = true,
                 title  = "Now Works on the 12.2 PTR",
                 desc   = "Cooldowns, buffs, Tracking Bars and totems now work on the 12.2 PTR, Mythic+ and raids included, with every per-spell setting kept",
             },
@@ -387,7 +427,7 @@ EllesmereUI._WHATSNEW_PATCHES = {
             { module = "Cooldown Manager", text = "Audio Effect on CD Ready now plays when the cooldown ends, and only once." },
             { module = "Cooldown Manager", text = "Keybinds no longer show another macro's key when two macros share a name." },
             { module = "Forever Essentials", forever = true, text = "Loot Feed amounts no longer run past the frame, and silver and copper line up from row to row." },
-            { module = "General", retail = true, text = "Several errors on the 12.2 PTR are fixed." },
+            { module = "General", retail = true, ptr = true, text = "Several errors on the 12.2 PTR are fixed." },
             { module = "Nameplates", text = "The class resource border's Thickness now works on Circle, Diamond, Hexagon and Shield pips." },
             { module = "Nameplates", forever = true, text = "Units 10 or more levels above you now show their level instead of ?? on nameplates, unit frames, raid frames and tooltips." },
             { module = "Player Aura Bars", forever = true, text = "The Debuffs bar's preview shows real debuff icons instead of question marks." },
