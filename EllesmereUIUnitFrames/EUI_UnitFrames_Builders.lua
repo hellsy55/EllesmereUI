@@ -986,7 +986,12 @@ local function StyleFocusFrame(frame, unit)
             end
             local index = GetRaidTargetIndex("focus")
             if index then
-                SetRaidTargetIconTexture(cbmIcon, index)
+                -- 12.2 UNTAGGED [GetRaidTargetIndex]: once tagged, drop the IS_122 branch.
+                if EllesmereUI.IS_122 == true then
+                    EllesmereUI.SetRaidMarkerTexture(cbmIcon, index)
+                else
+                    SetRaidTargetIconTexture(cbmIcon, index)
+                end
                 cbmIcon:Show()
             else
                 cbmIcon:Hide()
