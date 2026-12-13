@@ -661,8 +661,6 @@ local function BuildFrame()
         ApplyThemeAccentOverlay(theme, true)
         bgFadeTicker:Show()
 
-        -- The sidebar opacity slider's orientation follows the theme.
-        if EllesmereUI._layoutOpacitySlider then EllesmereUI._layoutOpacitySlider() end
     end
 
     -- For tint-only updates (Custom Color picker dragging), update the front layer directly
@@ -1476,28 +1474,23 @@ local function BuildSidebar()
     end)
 
     -- Reserve a short strip below Search Features for the scroll-up arrow.
-    -- Keep the viewport bottom fixed so the lower navigation is unaffected.
     local ADDON_UP_ARROW_RESERVE = 22
     local ADDON_NAV_TOP = ORIG_ADDON_NAV_TOP - SB_TOTAL - ADDON_UP_ARROW_RESERVE
 
     -----------------------------------------------------------------------
     --  Scrollable addon nav container
-    --  The roster exceeds the space between ADDON_NAV_TOP and the class art, so addon
-    --  buttons live in a ScrollFrame with smooth wheel scrolling and a thin right thumb.
+    --  Fill the space between the search area and the sidebar footer, reserving
+    --  room for the lower navigation arrow and the version/opacity/CPU controls.
     -----------------------------------------------------------------------
-    local ADDON_VISIBLE_ROWS    = 10   -- 40px rows; one less per fixed row added (the fifth and sixth), so the viewport still ends at the same spot
-    -- +30 = 20px viewport bonus plus 10px offsetting the SB_TOP_PAD bump, so growing the
-    -- search-bar padding cannot shrink the viewport. ARROW_RESERVE = strip for the arrow.
-    local ADDON_ARROW_RESERVE   = 24
-    local ADDON_SCROLL_H        = ADDON_VISIBLE_ROWS * NAV_ROW_H - SB_TOTAL + 30
-        - ADDON_ARROW_RESERVE - ADDON_UP_ARROW_RESERVE
+    local ADDON_FOOTER_RESERVE  = 64
+    local ADDON_ARROW_RESERVE   = 28
     local ADDON_SCROLL_STEP     = 60   -- match the main content scroll
     local ADDON_SMOOTH_SPEED    = 12   -- match the main content scroll
 
     local addonScrollFrame = CreateFrame("ScrollFrame", nil, sidebar)
     addonScrollFrame:SetWidth(SIDEBAR_W)
-    addonScrollFrame:SetHeight(ADDON_SCROLL_H)
     addonScrollFrame:SetPoint("TOPLEFT", sidebar, "TOPLEFT", 0, ADDON_NAV_TOP)
+    addonScrollFrame:SetPoint("BOTTOMLEFT", sidebar, "BOTTOMLEFT", 0, ADDON_FOOTER_RESERVE + ADDON_ARROW_RESERVE)
     addonScrollFrame:SetFrameLevel(sidebar:GetFrameLevel() + 1)
     addonScrollFrame:EnableMouseWheel(true)
     addonScrollFrame:SetClipsChildren(true)
@@ -1528,7 +1521,7 @@ local function BuildSidebar()
 
     -- Both navigation arrows use the same art as the header's horizontal arrows.
     -- The upper control lives directly below Search Features; the lower one
-    -- retains its existing location. Neither captures input at its endpoint.
+    -- follows the viewport above the footer. Neither captures input at its endpoint.
     local function ScrollArrow(texture, point, relative, relativePoint, y)
         local button = CreateFrame("Button", nil, sidebar)
         button:SetSize(22, 19)
@@ -2172,21 +2165,16 @@ local function BuildSidebar()
     versionText:SetAlpha(0.5)
 
     ---------------------------------------------------------------------------
-    --  Build deferred opacity slider: vertical above versionText in the
-    --  sidebar, or horizontal beside it under the EllesmereUI and EllesmereUI
-    --  Forever themes (their art shares one frame layout).
-    --  The orientation follows the theme live (ApplyThemeBG re-lays it out).
+    --  Horizontal opacity slider beside the version text for every theme.
     ---------------------------------------------------------------------------
     do
-        local SLIDER_H    = 60      -- vertical: track height
-        local SLIDER_W    = 90      -- horizontal: track length
+        local SLIDER_W    = 90      -- track length
         local THUMB_W     = 14      -- thumb size across the track
         local THUMB_H     = 8       -- thumb size along the track (thin bar)
         local TRACK_W     = 2       -- thin track line
         local MIN_ALPHA   = 0.50
         local MAX_ALPHA   = 0.99
         local DEFAULT_A   = 0.99
-        local horizontal  = false
         local currentAlpha = DEFAULT_A
 
         local opacityFrame = CreateFrame("Frame", nil, sidebar)
@@ -2217,8 +2205,8 @@ local function BuildSidebar()
 
         -- Track length along the slider axis (falls back before the first layout pass)
         local function TrackLength()
-            local len = horizontal and track:GetWidth() or track:GetHeight()
-            if not len or len < 1 then len = horizontal and SLIDER_W or SLIDER_H end
+            local len = track:GetWidth()
+            if not len or len < 1 then len = SLIDER_W end
             return len
         end
 
@@ -2226,25 +2214,21 @@ local function BuildSidebar()
             alpha = math.max(MIN_ALPHA, math.min(MAX_ALPHA, alpha))
             currentAlpha = alpha
             mainFrame:SetAlpha(alpha)
-            -- Thumb position: MIN at the bottom / left end, MAX at the top / right end
+            -- Thumb position: MIN at the left end, MAX at the right end
             local frac = (alpha - MIN_ALPHA) / (MAX_ALPHA - MIN_ALPHA)
             local pos = frac * (TrackLength() - THUMB_H)
             thumb:ClearAllPoints()
-            if horizontal then
-                thumb:SetPoint("LEFT", track, "LEFT", pos, 0)
-            else
-                thumb:SetPoint("BOTTOM", track, "BOTTOM", 0, pos)
-            end
+            thumb:SetPoint("LEFT", track, "LEFT", pos, 0)
         end
 
         -- Cursor position along the track as a 0..1 fraction (nil until the track has a size)
         local function CursorFrac()
-            local cx, cy = GetCursorPosition()
-            local len = horizontal and track:GetWidth() or track:GetHeight()
+            local cx = GetCursorPosition()
+            local len = track:GetWidth()
             if not len or len < 1 then return nil end
-            local origin = horizontal and track:GetLeft() or track:GetBottom()
+            local origin = track:GetLeft()
             if not origin then return nil end
-            local cur = (horizontal and cx or cy) / opacityFrame:GetEffectiveScale()
+            local cur = cx / opacityFrame:GetEffectiveScale()
             local frac = (cur - origin - THUMB_H / 2) / (len - THUMB_H)
             return math.max(0, math.min(1, frac))
         end
@@ -2288,39 +2272,16 @@ local function BuildSidebar()
             SetOpacity(cur + delta * 0.05)
         end)
 
-        -- Orientation from the active theme. Sizes resolve a frame after the
-        -- anchors change, so the thumb is re-placed on the next frame.
-        local function Layout()
-            local theme = EllesmereUI.GetActiveTheme()
-            horizontal = (theme == "EllesmereUI" or theme == "EllesmereUI Forever")
-            opacityFrame:ClearAllPoints()
-            track:ClearAllPoints()
-            trackFrame:ClearAllPoints()
-            if horizontal then
-                opacityFrame:SetSize(SLIDER_W, THUMB_W + 4)
-                opacityFrame:SetPoint("LEFT", versionText, "RIGHT", 10, 0)
-                track:SetSize(SLIDER_W, TRACK_W)
-                track:SetPoint("LEFT", opacityFrame, "LEFT", 0, 0)
-                track:SetPoint("RIGHT", opacityFrame, "RIGHT", 0, 0)
-                thumb:SetSize(THUMB_H, THUMB_W)
-                trackFrame:SetPoint("TOPLEFT", track, "TOPLEFT", 0, THUMB_W / 2)
-                trackFrame:SetPoint("BOTTOMRIGHT", track, "BOTTOMRIGHT", 0, -(THUMB_W / 2))
-            else
-                opacityFrame:SetSize(THUMB_W + 12, SLIDER_H + 26)
-                opacityFrame:SetPoint("BOTTOM", versionText, "TOP", 0, 16)
-                track:SetSize(TRACK_W, SLIDER_H)
-                track:SetPoint("TOP", opacityFrame, "TOP", 0, -16)
-                track:SetPoint("BOTTOM", opacityFrame, "BOTTOM", 0, 0)
-                thumb:SetSize(THUMB_W, THUMB_H)
-                trackFrame:SetPoint("TOPLEFT", track, "TOPLEFT", -(THUMB_W / 2), 0)
-                trackFrame:SetPoint("BOTTOMRIGHT", track, "BOTTOMRIGHT", (THUMB_W / 2), 0)
-            end
-            C_Timer.After(0, function() SetOpacity(currentAlpha) end)
-        end
-        EllesmereUI._layoutOpacitySlider = Layout
-
-        -- First layout; its deferred re-place applies DEFAULT_A once the track has a size.
-        Layout()
+        opacityFrame:SetSize(SLIDER_W, THUMB_W + 4)
+        opacityFrame:SetPoint("LEFT", versionText, "RIGHT", 10, 0)
+        track:SetSize(SLIDER_W, TRACK_W)
+        track:SetPoint("LEFT", opacityFrame, "LEFT", 0, 0)
+        track:SetPoint("RIGHT", opacityFrame, "RIGHT", 0, 0)
+        thumb:SetSize(THUMB_H, THUMB_W)
+        trackFrame:SetPoint("TOPLEFT", track, "TOPLEFT", 0, THUMB_W / 2)
+        trackFrame:SetPoint("BOTTOMRIGHT", track, "BOTTOMRIGHT", 0, -(THUMB_W / 2))
+        -- Sizes resolve after the anchors change; place the thumb on the next frame.
+        C_Timer.After(0, function() SetOpacity(currentAlpha) end)
     end
 
     -- CPU metric keys for the sidebar performance tracker

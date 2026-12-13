@@ -4013,87 +4013,6 @@ function ns.UFO_BuildAbsorbsHealsSection(parent, y, ctx)
         })
     end
 
-    -- Max Health Style: same texture palette as Heal Absorb, including the RF stripes.
-    local maxHealthRow
-    maxHealthRow, h = W:DualRow(parent, y,
-        { type="dropdown", text="Max Health Style", values=absorbStyleValues,
-          order=maxHealthStyleOrder,
-          getValue=function() return SValSupported("maxHealthStyle", "none") end,
-          setValue=function(v) SSetSupported("maxHealthStyle", v); EllesmereUI:RefreshPage() end },
-        { type="slider", text="Max Health Opacity", min=5, max=100, step=1,
-          disabled=function() return SValSupported("maxHealthStyle", "none") == "none" end,
-          disabledTooltip="Max Health Style",
-          getValue=function() return SValSupported("maxHealthOpacity", 100) end,
-          setValue=function(v) SSetSupported("maxHealthOpacity", v) end });  y = y - h
-    SApplySupport(maxHealthRow._leftRegion, "maxHealthStyle")
-    SApplySupport(maxHealthRow._rightRegion, "maxHealthOpacity")
-    ns.UFO_AddAbsorbPreviewEye(maxHealthRow._leftRegion, "showMaxHealthPreview", "max health")
-    EllesmereUI.BuildInlineCog(maxHealthRow._leftRegion, {
-        title = "Max Health Rendering",
-        rows = {
-            { type="slider", label="Backing Opacity", min=0, max=100, step=1,
-              get=function() return SValSupported("maxHealthBgOpacity", 100) end,
-              set=function(v) SSetSupported("maxHealthBgOpacity", v) end },
-        },
-    })
-    if not EllesmereUI._prebuilding then
-        local rgn = maxHealthRow._leftRegion
-        local swatch = EllesmereUI.BuildColorSwatch(
-            rgn, maxHealthRow:GetFrameLevel() + 3,
-            function()
-                local c = SGetSupported("maxHealthColor")
-                if c then return c.r or 0.7, c.g or 0.1, c.b or 0.1, 1 end
-                return 0.7, 0.1, 0.1, 1
-            end,
-            function(r, g, b)
-                UNIT_DB_MAP[optState.selectedUnit]().maxHealthColor = { r=r, g=g, b=b }
-                ReloadAndUpdate(); UpdatePreview()
-            end, false, 20)
-        swatch:SetPoint("RIGHT", rgn._lastInline or rgn._control, "LEFT", -8, 0)
-        rgn._lastInline = swatch
-        EllesmereUI.OrderInlineAddon(rgn, swatch, "swatch")
-        local block = CreateFrame("Frame", nil, swatch)
-        block:SetAllPoints(); block:SetFrameLevel(swatch:GetFrameLevel() + 10)
-        block:EnableMouse(true)
-        local function RefreshColor()
-            local style = SValSupported("maxHealthStyle", "none")
-            local off = style == "none" or style == "healBlizzModern" or style == "largeOutlinedStripes" or style == "largeOutlinedStripesR"
-            swatch:SetAlpha(off and 0.3 or 1)
-            if off then block:Show() else block:Hide() end
-        end
-        RegisterWidgetRefresh(RefreshColor)
-        RefreshColor()
-    end
-    -- Sync icon: Max Health Style + color swatch + rendering across all frames
-    if not EllesmereUI._prebuilding then
-        local rgn = maxHealthRow._leftRegion
-        EllesmereUI.BuildSyncIcon({
-            alwaysAvailable = true,
-            region  = rgn,
-            tooltip = "Apply Max Health Style, color and rendering to all Frames",
-            onClick = function()
-                for _, key in ipairs(GROUP_UNIT_ORDER) do CopyAbsorbSync(MAX_HEALTH_SYNC_DEFS, optState.selectedUnit, key) end
-                ReloadAndUpdate(); EllesmereUI:RefreshPage()
-            end,
-            isSynced = function(targetKey)
-                return AbsorbSyncMatches(MAX_HEALTH_SYNC_DEFS, optState.selectedUnit,
-                    targetKey and {targetKey} or GROUP_UNIT_ORDER)
-            end,
-            flashTargets = function() return { rgn } end,
-            multiApply = {
-                compareWithSource = true,
-                getElementState = env.GetUnitApplyState,
-                elementKeys   = GROUP_UNIT_ORDER,
-                elementLabels = SHORT_LABELS,
-                getCurrentKey = function() return optState.selectedUnit end,
-                onApply       = function(checkedKeys)
-                    for _, key in ipairs(checkedKeys) do CopyAbsorbSync(MAX_HEALTH_SYNC_DEFS, optState.selectedUnit, key) end
-                    ReloadAndUpdate(); EllesmereUI:RefreshPage()
-                end,
-            },
-        })
-    end
-
     -- Row 3: Absorb Bar (position dropdown) | Bar Height (+ alpha swatch)
     local absorbBarRow
     absorbBarRow, h = W:DualRow(parent, y,
@@ -4217,11 +4136,11 @@ function ns.UFO_BuildAbsorbsHealsSection(parent, y, ctx)
         sync(maxBarRow._rightRegion, { "maxHealthBarHeight", "maxHealthBarColor" }, "Max Health Bar Height and Color", unit, ReloadAndUpdate)
     end
 
-    -- Max Health Style (+ eyeball, backing cog, swatch) | Max Health Opacity: Raid Frames
-    -- parity; the overlay is always on the bar's far end. Boss frames use Target's.
+    -- Max Health Style: same texture palette as Heal Absorb, including the RF stripes.
     local maxHealthRow
     maxHealthRow, h = W:DualRow(parent, y,
-        { type="dropdown", text="Max Health Style", values=absorbStyleValues, order=maxHealthStyleOrder,
+        { type="dropdown", text="Max Health Style", values=absorbStyleValues,
+          order=maxHealthStyleOrder,
           getValue=function() return SValSupported("maxHealthStyle", "none") end,
           setValue=function(v) SSetSupported("maxHealthStyle", v); EllesmereUI:RefreshPage() end },
         { type="slider", text="Max Health Opacity", min=5, max=100, step=1,
@@ -4231,51 +4150,19 @@ function ns.UFO_BuildAbsorbsHealsSection(parent, y, ctx)
           setValue=function(v) SSetSupported("maxHealthOpacity", v) end });  y = y - h
     SApplySupport(maxHealthRow._leftRegion, "maxHealthStyle")
     SApplySupport(maxHealthRow._rightRegion, "maxHealthOpacity")
-    -- Inline order as on the Heal Absorb row: the eyeball, the cog, then the swatch.
-    do
+    ns.UFO_AddAbsorbPreviewEye(maxHealthRow._leftRegion, "showMaxHealthPreview", "max health")
+    EllesmereUI.BuildInlineCog(maxHealthRow._leftRegion, {
+        title = "Max Health Rendering",
+        disabled = function() return SValSupported("maxHealthStyle", "none") == "none" end,
+        disabledTooltip = "Max Health Style",
+        rows = {
+            { type="slider", label="Backing Opacity", min=0, max=100, step=1,
+              get=function() return SValSupported("maxHealthBgOpacity", 100) end,
+              set=function(v) SSetSupported("maxHealthBgOpacity", v) end },
+        },
+    })
+    if not EllesmereUI._prebuilding then
         local rgn = maxHealthRow._leftRegion
-        if not EllesmereUI._prebuilding then
-        -- Eyeball: shows a reduced maximum on the preview (session-only flag).
-        local EYE_VISIBLE   = EllesmereUI.EYE_VISIBLE_ICON
-        local EYE_INVISIBLE = EllesmereUI.EYE_INVISIBLE_ICON
-        local eyeBtn = CreateFrame("Button", nil, rgn)
-        eyeBtn:SetSize(26, 26)
-        eyeBtn:SetPoint("RIGHT", rgn._lastInline or rgn._control, "LEFT", -8, 0)
-        eyeBtn:SetFrameLevel(rgn:GetFrameLevel() + 5)
-        EllesmereUI.SetGlyphAlpha(eyeBtn, 0.4)
-        rgn._lastInline = eyeBtn
-        local eyeTex = eyeBtn:CreateTexture(nil, "OVERLAY")
-        eyeTex:SetAllPoints()
-        local function RefreshMaxHealthEye()
-            eyeTex:SetTexture(optState.showMaxHealthPreview and EYE_INVISIBLE or EYE_VISIBLE)
-        end
-        RefreshMaxHealthEye()
-        eyeBtn:SetScript("OnClick", function()
-            optState.showMaxHealthPreview = not optState.showMaxHealthPreview
-            RefreshMaxHealthEye()
-            UpdatePreview()
-        end)
-        eyeBtn:SetScript("OnEnter", function(self)
-            EllesmereUI.SetGlyphAlpha(self, 0.7)
-            EllesmereUI.ShowWidgetTooltip(self, optState.showMaxHealthPreview and "Hide max health preview" or "Show max health preview")
-        end)
-        eyeBtn:SetScript("OnLeave", function(self)
-            EllesmereUI.SetGlyphAlpha(self, 0.4)
-            EllesmereUI.HideWidgetTooltip()
-        end)
-        end
-        EllesmereUI.BuildInlineCog(rgn, {
-            title = "Max Health Rendering",
-            disabled = function() return SValSupported("maxHealthStyle", "none") == "none" end,
-            disabledTooltip = "Max Health Style",
-            rows = {
-                { type="slider", label="Backing Opacity", min=0, max=100, step=1,
-                  get=function() return SValSupported("maxHealthBgOpacity", 100) end,
-                  set=function(v) SSetSupported("maxHealthBgOpacity", v) end },
-            },
-        })
-        if not EllesmereUI._prebuilding then
-        -- Swatch tints the texture; blocked for None and the pre-colored styles.
         local swatch = EllesmereUI.BuildColorSwatch(
             rgn, maxHealthRow:GetFrameLevel() + 3,
             function()
@@ -4286,23 +4173,50 @@ function ns.UFO_BuildAbsorbsHealsSection(parent, y, ctx)
             function(r, g, b)
                 UNIT_DB_MAP[optState.selectedUnit]().maxHealthColor = { r=r, g=g, b=b }
                 ReloadAndUpdate(); UpdatePreview()
-            end, false, EllesmereUI.INLINE_SWATCH_SIZE)
+            end, false, 20)
         swatch:SetPoint("RIGHT", rgn._lastInline or rgn._control, "LEFT", -8, 0)
         rgn._lastInline = swatch
-        local swatchBlock = CreateFrame("Frame", nil, swatch)
-        swatchBlock:SetAllPoints()
-        swatchBlock:SetFrameLevel(swatch:GetFrameLevel() + 10)
-        swatchBlock:EnableMouse(true)
-        swatchBlock:Hide()
-        local function UpdateMaxHealthSwatchVis()
-            local st = SValSupported("maxHealthStyle", "none")
-            local off = (st == "none" or st == "largeOutlinedStripes" or st == "largeOutlinedStripesR")
+        EllesmereUI.OrderInlineAddon(rgn, swatch, "swatch")
+        local block = CreateFrame("Frame", nil, swatch)
+        block:SetAllPoints(); block:SetFrameLevel(swatch:GetFrameLevel() + 10)
+        block:EnableMouse(true)
+        local function RefreshColor()
+            local style = SValSupported("maxHealthStyle", "none")
+            local off = style == "none" or style == "healBlizzModern" or style == "largeOutlinedStripes" or style == "largeOutlinedStripesR"
             swatch:SetAlpha(off and 0.3 or 1)
-            swatchBlock:SetShown(off)
+            if off then block:Show() else block:Hide() end
         end
-        RegisterWidgetRefresh(UpdateMaxHealthSwatchVis)
-        UpdateMaxHealthSwatchVis()
-        end
+        RegisterWidgetRefresh(RefreshColor)
+        RefreshColor()
+    end
+    -- Sync icon: Max Health Style + color swatch + rendering across all frames
+    if not EllesmereUI._prebuilding then
+        local rgn = maxHealthRow._leftRegion
+        EllesmereUI.BuildSyncIcon({
+            alwaysAvailable = true,
+            region  = rgn,
+            tooltip = "Apply Max Health Style, color and rendering to all Frames",
+            onClick = function()
+                for _, key in ipairs(GROUP_UNIT_ORDER) do CopyAbsorbSync(MAX_HEALTH_SYNC_DEFS, optState.selectedUnit, key) end
+                ReloadAndUpdate(); EllesmereUI:RefreshPage()
+            end,
+            isSynced = function(targetKey)
+                return AbsorbSyncMatches(MAX_HEALTH_SYNC_DEFS, optState.selectedUnit,
+                    targetKey and {targetKey} or GROUP_UNIT_ORDER)
+            end,
+            flashTargets = function() return { rgn } end,
+            multiApply = {
+                compareWithSource = true,
+                getElementState = env.GetUnitApplyState,
+                elementKeys   = GROUP_UNIT_ORDER,
+                elementLabels = SHORT_LABELS,
+                getCurrentKey = function() return optState.selectedUnit end,
+                onApply       = function(checkedKeys)
+                    for _, key in ipairs(checkedKeys) do CopyAbsorbSync(MAX_HEALTH_SYNC_DEFS, optState.selectedUnit, key) end
+                    ReloadAndUpdate(); EllesmereUI:RefreshPage()
+                end,
+            },
+        })
     end
 
     -- Row 5: Heal Prediction (+ your / others' color swatches) | Prediction Opacity
