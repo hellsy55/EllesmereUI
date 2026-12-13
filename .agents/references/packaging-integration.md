@@ -57,3 +57,9 @@ before the manifest/staged review checkpoints (only when the report has a
 proposed candidate; unchanged/no-op reports need no verification);
 any difference requires renewed semantic review. All existing merge, release,
 library, publication and commit approvals remain in force.
+
+Reuse this report in the [vendored external reconciliation](upstream-feature-impact-review.md#reconcile-vendored-external-dependencies).
+An unchanged addon-folder inventory or exit 0 does not establish that an old
+dependency's files disappeared from that folder. The mandatory semantic audit
+checks affected file inventories and loading independently of the optional
+online library check.
