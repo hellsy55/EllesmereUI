@@ -916,6 +916,7 @@ local function RepointAllDBs(profileName)
         if fontsDB.outlineMode == nil then fontsDB.outlineMode = "shadow"     end
         -- The fonts DB was just rewritten in place; drop the resolution cache.
         EllesmereUI.InvalidateFontCache()
+        EllesmereUI.ApplyMessageTextSettings()
     end
     -- Custom colors: a section with "Apply to All Profiles" ON (default) keeps its
     -- shared palette whatever the active profile, so nothing to re-apply on switch.
@@ -1336,6 +1337,7 @@ function EllesmereUI.ApplyProfileData(profileData)
         if fontsDB.outlineMode == nil then fontsDB.outlineMode = "shadow"     end
         -- The fonts DB was just rewritten in place; drop the resolution cache.
         EllesmereUI.InvalidateFontCache()
+        EllesmereUI.ApplyMessageTextSettings()
     end
     -- Custom colors are GLOBAL appearance, not per-profile: never wipe or restore
     -- EllesmereUIDB.customColors from a profile snapshot. (See the detailed note in the

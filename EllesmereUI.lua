@@ -4511,6 +4511,7 @@ initFrame:SetScript("OnEvent", function(self, event)
     -- Blizzard-UI-Enhanced tooltips to each module's font, so the sub-elements our per-frame
     -- styling misses pick up the right face. Runs after the global pass so the per-module face wins in those three areas.
     EllesmereUI.ApplyModuleFontFailsafe()
+    EllesmereUI.InitMessageTextSettings()
 
     ---------------------------------------------------------------------------
     --  Escape proxy: single UISpecialFrames entry for all EUI frames.
