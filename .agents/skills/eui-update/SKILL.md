@@ -25,7 +25,7 @@ Use `git status --porcelain=v1 -uall` once before mutations, `git branch --show-
 
 Before any checkout or merge, compare ancestry. If the planned sync needs a new merge commit or manifest correction commit, resolve and freeze `lua_runtime` through the shared maintenance context before the first branch mutation of that execution. Read-only checks establish this need; inspect incoming manifests in an isolated copy with the explicit destination when a fast-forward is possible. A clean fast-forward skips compiler discovery only if destination manifest validation also passes. Reuse the pinned compiler for guardrails before each approved commit. If the source is already an ancestor of the destination, skip the merge, but still perform the manifest checkpoint below. Do not run a merge merely to get `Already up to date`. If refs diverge unexpectedly, stop for the applicable human conflict/branch decision; never overwrite commits. Report `main` before Retail, even for a no-op.
 
-After the single successful fetch, retain a compact per-sync record: source/destination refs and SHAs, ancestry, and incoming count. Only if incoming exists, add the merge base, changed paths/name-status, and overlap yes/no. `merge-base --is-ancestor` exit 0 proves ancestry, exit 1 means non-ancestry, and any other exit is an error; missing refs, failed fetches, and failed comparisons must never become no-op results. A no-op skips full integration diffs, semantic review, merge, and sync commits, but still validates manifests before publication and proceeds to the mode's remaining stages and checkpoints. A manifest repair follows the controlled correction path below. Refresh only facts affected by an actual mutation; do not fetch again without a specific reason that invalidates the snapshot.
+After the single successful fetch, retain a compact per-operation record: source/destination refs and SHAs, ancestry, and incoming count. If incoming exists, add the merge bases, changed paths/name-status, and prior source state as required by the semantic audit. `merge-base --is-ancestor` exit 0 proves ancestry, exit 1 means non-ancestry, and any other exit is an error; missing refs, failed fetches, and failed comparisons must never become no-op results. A true no-op skips integration diffs, merge and sync commits, but still validates manifests before publication and proceeds to the mode's remaining stages and checkpoints. A manifest repair follows the controlled correction path below and requires a scoped final semantic check. Refresh only facts affected by an actual mutation; do not fetch again without a specific reason that invalidates the snapshot.
 
 In confirmed Cloud, read [Cloud delivery](../../references/cloud-update-delivery.md)
 and capture the immutable bases of all selected delivery branches before any
@@ -152,9 +152,27 @@ the correction is uncommitted or validation fails. After any accepted library
 stage, recheck manifests before its final review and publication. Finish with a
 second `fix` that reports zero changes and a successful `check`.
 
-## Upstream Feature Impact Review
+## Mandatory semantic audit
 
-Before the incoming integration described in Sync A or Sync B (including a fast-forward), use the compact sync record for Stage A of the [impact review](../../references/upstream-feature-impact-review.md). Load that reference only when an eligible incoming delta exists. This replaces targeted risk triage rather than adding a second semantic review. No-op skips it. Review functional interactions even without Git conflicts; escalate only concrete impact signals to Stage B. Reuse Retail evidence in PTR and Both; investigate only uncovered PTR differences. Report no relevant impact briefly and continue without an A/B choice. Any required impact decision precedes the affected integration; it never replaces conflict choices, complete staged review, commit approval, library approval, or the install menu.
+Load the [impact review](../../references/upstream-feature-impact-review.md) and
+[decision record](../../references/semantic-decisions.md) before an incoming
+integration or correction. Run Stage A before checkout or mutation for each
+incoming Retail or XPTR operation, including a separate origin fast-forward
+when one precedes the planned sync. Apply Stage B whenever there is a material
+functional decision. Keep the packaging gate and textual conflict checkpoint.
+Use the packaging report for the required vendored external reconciliation
+when the eligible delta changes a declaration in `.pkgmeta`, even if the user
+declines the optional online library check.
+
+Run the final semantic checkpoint on each actual integrated candidate after
+approved resolutions and corrections, with the applicable technical checks
+(including the locale check for affected keys or extraction inputs). Finish it
+before staged review, commit approval, or publication, even when a clean merge
+or fast-forward needs no new commit. Recheck candidate changes, including an
+accepted library stage, at its own review gate. A later ancestry no-op does not
+waive the audit of an earlier origin fast-forward. Carry the frozen evidence and
+pending semantic decisions across pauses. Report the semantic outcome and limits
+per destination before completion.
 
 ## Mode sequence and checkpoints
 

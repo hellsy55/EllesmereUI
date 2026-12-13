@@ -1884,10 +1884,10 @@ initFrame:SetScript("OnEvent", function(self)
                 EllesmereUIDB.dataBarsGold = nil
                 EllesmereUIDB.warbandGold = nil
                 EllesmereUI.ClearCharField("bagCurrency")
-                -- The Bags reset also clears saved inventories and currencies.
+                -- Reset Syndicator integration.
                 EllesmereUIDB.bagOfflineBank = nil
+                -- Discard obsolete Item Counts settings only on the Bags reset.
                 EllesmereUIDB.bagTooltipCounts = nil
-                EllesmereUIDB.bagTooltipCurrencyCounts = nil
                 EllesmereUIDB.bagTooltipBonusIDs = nil
                 -- auto deposit/withdraw
                 EllesmereUIDB.bagAutoGold = nil
@@ -1897,7 +1897,6 @@ initFrame:SetScript("OnEvent", function(self)
             local bagsNS = EllesmereUI._ModuleNS and EllesmereUI._ModuleNS["EllesmereUIBags"]
             local Offline = bagsNS and bagsNS.Offline
             if Offline then
-                Offline.ResetCurrencies()
                 Offline.Sync()
                 Offline.SyncButton()
             end

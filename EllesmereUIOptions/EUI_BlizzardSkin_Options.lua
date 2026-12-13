@@ -619,43 +619,19 @@ initFrame:SetScript("OnEvent", function(self)
                 {tooltip="Class Color",hasAlpha=false,getValue=function() local _,k=UnitClass("player"); local c=RAID_CLASS_COLORS[k]; return c.r,c.g,c.b end,setValue=function() end,onClick=function() EllesmereUIDB.popupMenuButtonTextColorMode="class"; PopupPreviewRepaint(); EllesmereUI:RefreshPage() end,refreshAlpha=function() local m=EllesmereUI._getPopupMenuElementMode and EllesmereUI._getPopupMenuElementMode() or "native"; return m=="class" and 1 or .3 end},
             }}); y=y-h
 
-        _, h = W:DualRow(parent, y,
-            { type="slider", text="Font Size Scale",
-              tooltip="Scales the font size of reskinned Blizzard tooltips, menus, and popups.",
-              min=0.7, max=1.5, step=0.05, format="%.0f%%",
-              displayMul=100,
-              getValue=function()
-                  return EllesmereUIDB and EllesmereUIDB.tooltipFontScale or 1.0
-              end,
-              setValue=function(v)
-                  if not EllesmereUIDB then EllesmereUIDB = {} end
-                  EllesmereUIDB.tooltipFontScale = v
-                  TooltipPreviewRepaint()
-              end },
-            { type="toggle", text="Enable Blizzard Pause Menu",
-              tooltip="Reskins the Escape / Game Menu.",
-              getValue=function()
-                  -- Independent, default on (not tied to any master reskin toggle).
-                  return not EllesmereUIDB or EllesmereUIDB.reskinGameMenu ~= false
-              end,
-              setValue=function(v)
-                  if not EllesmereUIDB then EllesmereUIDB = {} end
-                  EllesmereUIDB.reskinGameMenu = v
-                  EllesmereUI:ShowConfirmPopup({
-                      title       = "Reload Required",
-                      message     = "Changing the pause menu reskin requires a UI reload.",
-                      confirmText = "Reload Now",
-                      cancelText  = "Later",
-                      reload      = true,
-                  })
-              end }
-        );  y = y - h
-
         -- Rounded Buttons (roundedButtons, unset = on; owner 2026-12-01): the
         -- window skins' buttons and Blizzard popups' buttons, so the popups'
         -- reskin switch does not grey it. Live: the window buttons at once, the
         -- popups at their next show.
         _, h = W:DualRow(parent, y,
+            {type="toggle",text="Rounded Buttons",
+             tooltip="Rounds the corners of the buttons in skinned windows and Blizzard popups.",
+             getValue=function() return EllesmereUIDB.roundedButtons ~= false end,
+             setValue=function(v)
+                 if v then EllesmereUIDB.roundedButtons = nil else EllesmereUIDB.roundedButtons = false end
+                 if EllesmereUI._RefreshButtonRounding then EllesmereUI._RefreshButtonRounding() end
+                 PopupPreviewRepaint()
+             end},
             { type="toggle", text="Disable Auto-Add Spells",
               tooltip="Stops Blizzard from automatically placing newly learned or talented spells on your action bar, and suppresses the fly-on icon animation that goes with it. Dragonriding and Dracthyr Soar abilities are always exempt. Requires a UI reload.",
               getValue=function()
@@ -673,15 +649,7 @@ initFrame:SetScript("OnEvent", function(self)
                           onConfirm   = function() ReloadUI() end,
                       })
                   end
-              end },
-            {type="toggle",text="Rounded Buttons",
-             tooltip="Rounds the corners of the buttons in skinned windows and Blizzard popups.",
-             getValue=function() return EllesmereUIDB.roundedButtons ~= false end,
-             setValue=function(v)
-                 if v then EllesmereUIDB.roundedButtons = nil else EllesmereUIDB.roundedButtons = false end
-                 if EllesmereUI._RefreshButtonRounding then EllesmereUI._RefreshButtonRounding() end
-                 PopupPreviewRepaint()
-             end}
+              end }
         );  y = y - h
 
         _, h = W:Spacer(parent, y, 20);  y = y - h
@@ -894,33 +862,6 @@ initFrame:SetScript("OnEvent", function(self)
             })
         end
 
-        -- Blizzard 12.1.5 account-wide aura tooltip CVar. Separate from the
-        -- per-icon SetCasterName display in Player Aura Bars and Nameplates.
-        local ttCasterRow
-        ttCasterRow, h = W:DualRow(parent, y,
-            { type="toggle", text="Show Aura Caster Name on Tooltip",
-              tooltip="Show the aura caster's name in Blizzard unit-aura tooltips. This is an account-wide setting, including Player Aura Bars and Nameplates tooltips. Names are supplied by the game, not EUI nicknames.",
-              getValue=function()
-                  return C_CVar and C_CVar.GetCVar and C_CVar.GetCVar("tooltipShowAuraCasterNames") == "1"
-              end,
-              setValue=function(v)
-                  if C_CVar and C_CVar.SetCVar then
-                      C_CVar.SetCVar("tooltipShowAuraCasterNames", v and "1" or "0")
-                  end
-              end },
-            { type="toggle", text="Show Player Buffs",
-              disabled=ttReskinOff, disabledTooltip="Reskin Tooltip",
-              getValue=function()
-                  return EllesmereUIDB and EllesmereUIDB.tooltipShowBuffs or false
-              end,
-              setValue=function(v)
-                  if not EllesmereUIDB then EllesmereUIDB = {} end
-                  EllesmereUIDB.tooltipShowBuffs = v
-                  if EllesmereUI._applyTooltipBuffs then EllesmereUI._applyTooltipBuffs() end
-                  EllesmereUI:RefreshPage()  -- update the position cog disabled state
-              end }
-        ); y = y - h
-
         -- Tooltip Extras | Spell ID on Tooltip
         -- Tooltip Extras (left): the per-line tooltip content as one checklist,
         -- each entry on the key it has always used. It stays active with the
@@ -942,10 +883,6 @@ initFrame:SetScript("OnEvent", function(self)
             { key="tooltipCompactLevel", label="Compact Level Line", lockedFn=ttReskinOff, lockedTooltip=lockTip,
               tooltip="Shows just level and race, like \"90 Tauren\"." },
             { key="tooltipAFKTag", label="Away Tag", lockedFn=ttReskinOff, lockedTooltip=lockTip },
-            { key="bagTooltipCurrencyCounts", label="Currency Count",
-              lockedFn=function() return BagOffline() == nil end,
-              lockedTooltip=EllesmereUI.DisabledTooltip("Bags"),
-              tooltip="Currency tooltips show the last saved balance for each character and the total. Warband-wide currencies appear only once. Character balances update when you log in on them." },
             { key="uber", label="Detailed Tooltips" },
         }
         -- Global search sees row labels and tooltips only, so this row's entry,
@@ -1000,11 +937,6 @@ initFrame:SetScript("OnEvent", function(self)
                 lrgn, 170, lrgn:GetFrameLevel() + 2, ttExtraItems,
                 function(k)
                     if k == "uber" then return GetCVar("UberTooltips") == "1" end
-                    if k == "bagTooltipCurrencyCounts" then
-                        local offline = BagOffline()
-                        if not offline then return false end
-                        return offline.CurrencyCountsEnabled()
-                    end
                     local v = EllesmereUIDB and EllesmereUIDB[k]
                     if v == nil then return EXTRA_DEFAULTS[k] end
                     return v and true or false
@@ -1016,9 +948,6 @@ initFrame:SetScript("OnEvent", function(self)
                         EllesmereUIDB.uberTooltipsManual = true
                         EllesmereUIDB.uberTooltips = v
                         EllesmereUI.SetCVar("UberTooltips", v and "1" or "0", "EllesmereUIBlizzardSkin")
-                    elseif k == "bagTooltipCurrencyCounts" then
-                        local offline = BagOffline()
-                        if offline then offline.SetCurrencyCounts(v) end
                     else
                         EllesmereUIDB[k] = v
                         TooltipPreviewRepaint()
@@ -1071,7 +1000,7 @@ initFrame:SetScript("OnEvent", function(self)
             })
         end
 
-        -- Show Max Stack for Items is the last basic tooltip-content control.
+        -- Show Max Stack for Items | Show Player Buffs
         local ttStackRow
         ttStackRow, h = W:DualRow(parent, y,
             -- Independent of the reskin, so it is NOT gated by "Reskin
@@ -1085,7 +1014,17 @@ initFrame:SetScript("OnEvent", function(self)
                   EllesmereUIDB.showItemMaxStacks = v
                   EllesmereUI:RefreshPage()  -- update the Use Modifier cog disabled state
               end },
-            EllesmereUI.BlankRowCfg()
+            { type="toggle", text="Show Player Buffs",
+              disabled=ttReskinOff, disabledTooltip="Reskin Tooltip",
+              getValue=function()
+                  return EllesmereUIDB and EllesmereUIDB.tooltipShowBuffs or false
+              end,
+              setValue=function(v)
+                  if not EllesmereUIDB then EllesmereUIDB = {} end
+                  EllesmereUIDB.tooltipShowBuffs = v
+                  if EllesmereUI._applyTooltipBuffs then EllesmereUI._applyTooltipBuffs() end
+                  EllesmereUI:RefreshPage()  -- update the position cog disabled state
+              end }
         );  y = y - h
 
         -- "Use Modifier" cog on Show Max Stack for Items (left region): the Max
@@ -1124,7 +1063,7 @@ initFrame:SetScript("OnEvent", function(self)
                 EllesmereUIDB[key] = v
                 if EllesmereUI._applyTooltipBuffs then EllesmereUI._applyTooltipBuffs() end
             end
-            EllesmereUI.BuildInlineCog(ttCasterRow._rightRegion, {
+            EllesmereUI.BuildInlineCog(ttStackRow._rightRegion, {
                 icon = EllesmereUI.DIRECTIONS_ICON, gap = 9,
                 disabled = ttBuffsOff,
                 disabledTooltip = function()
@@ -1278,7 +1217,7 @@ initFrame:SetScript("OnEvent", function(self)
         -- Text Size Scale (tooltipFontScale): the game tooltip's title and body sizes
         -- (_ttFontSpec in EUI_BlizzardSkin_TooltipSkin.lua) and our own tooltips'
         -- (EllesmereUI.TooltipFontScale), both read only under the reskin. Mirrored
-        -- on the Fonts page as Tooltip Font Size Scale. The section's last slot.
+        -- on the Fonts page as Tooltip Font Size Scale.
         local ttTextScaleCfg = { type="slider", text="Text Size Scale",
             min=0.7, max=1.5, step=0.05, format="%.0f%%",
             displayMul=100,
@@ -1295,11 +1234,27 @@ initFrame:SetScript("OnEvent", function(self)
         -- Show Item Level for Items, WoW Forever only: its weapon and armor tooltips
         -- carry no item level line (retail's do). Independent of the reskin, like
         -- Show Max Stack for Items; the hook (EllesmereUI.lua, ItemLevelTooltipHook) is
-        -- registered on first enable. The section's last row, beside Text Size Scale.
+        -- registered on first enable, beside Text Size Scale on WoW Forever.
         -- Not the Tooltip Extras "Item Level", which is a hovered player's average
         -- item level, drawn by the reskin.
+        -- The account-wide Blizzard aura caster CVar may not exist on every client.
+        local function AuraCasterValue()
+            if not (C_CVar and C_CVar.GetCVar and C_CVar.SetCVar) then return nil end
+            local ok, value = pcall(C_CVar.GetCVar, "tooltipShowAuraCasterNames")
+            if ok and (value == "0" or value == "1") then return value end
+        end
+        local auraCasterCfg = { type="toggle", text="Show Aura Caster Name on Tooltip",
+            tooltip="Show the aura caster's name in Blizzard unit-aura tooltips. This is an account-wide setting, including Player Aura Bars and Nameplates tooltips. Names are supplied by the game, not EUI nicknames.",
+            disabled=function() return AuraCasterValue() == nil end,
+            disabledTooltip="This option is not available on this client.",
+            getValue=function() return AuraCasterValue() == "1" end,
+            setValue=function(v)
+                if AuraCasterValue() ~= nil then
+                    pcall(C_CVar.SetCVar, "tooltipShowAuraCasterNames", v and "1" or "0")
+                end
+            end }
         if not EllesmereUI.IS_FOREVER then
-            _, h = W:DualRow(parent, y, ttTextScaleCfg);  y = y - h
+            _, h = W:DualRow(parent, y, ttTextScaleCfg, auraCasterCfg);  y = y - h
         else
             local ilvlRow
             ilvlRow, h = W:DualRow(parent, y,
@@ -1351,6 +1306,7 @@ initFrame:SetScript("OnEvent", function(self)
                       set=function(v) ilvlSet("tooltipItemLevelItemsBags", v) end },
                 },
             })
+            _, h = W:DualRow(parent, y, auraCasterCfg, EllesmereUI.BlankRowCfg());  y = y - h
         end
 
         -----------------------------------------------------------------------
@@ -1894,101 +1850,6 @@ initFrame:SetScript("OnEvent", function(self)
         ---------------------------------------------------------------------------
         _, h = WSCardSection(parent, "CORE OPTIONS", y);  y = y - h
 
-        -- WoW Forever shows neither (no Mythic+, and its slot text carries no
-        -- item level), so the whole row stays off there.
-        if not EllesmereUI.IS_FOREVER then
-        local coreRow1
-        coreRow1, h = W:DualRow(parent, y,
-            { type="toggle", text="Show Mythic+ Rating",
-              tooltip="Display your Mythic+ rating above the item level on the character sheet.",
-              getValue=function() return EllesmereUIDB and EllesmereUIDB.showMythicRating or false end,
-              setValue=function(v)
-                  if not EllesmereUIDB then EllesmereUIDB = {} end
-                  EllesmereUIDB.showMythicRating = v
-                  if EllesmereUI._updateMythicRatingDisplay then EllesmereUI._updateMythicRatingDisplay() end
-              end },
-            { type="toggle", text="Item Level",
-              tooltip="Toggle visibility of item level text on the character sheet.",
-              getValue=function() return EllesmereUIDB and EllesmereUIDB.showItemLevel ~= false end,
-              setValue=function(v)
-                  if not EllesmereUIDB then EllesmereUIDB = {} end
-                  EllesmereUIDB.showItemLevel = v
-                  if EllesmereUI._refreshItemLevelVisibility then EllesmereUI._refreshItemLevelVisibility() end
-              end }
-        );  y = y - h
-        AttachDisabledOverlay(coreRow1)
-
-        -- Inline cog on the Item Level toggle: color-by-rarity override.
-        -- Disabled (grayed, non-interactive) while Item Level is hidden.
-        do
-            local rgn = coreRow1._rightRegion
-            local _, cogShow = EllesmereUI.BuildCogPopup({
-                title = "Item Level Options",
-                rows = {
-                    { type="toggle", label="Color by Rarity",
-                      tooltip="Always color the item level by item rarity instead of its upgrade track.",
-                      get=function() return EllesmereUIDB and EllesmereUIDB.charSheetItemLevelIgnoreTrack or false end,
-                      set=function(v)
-                          if not EllesmereUIDB then EllesmereUIDB = {} end
-                          EllesmereUIDB.charSheetItemLevelIgnoreTrack = v
-                          if EllesmereUI._refreshCharSheetSlotLabels then EllesmereUI._refreshCharSheetSlotLabels() end
-                      end },
-                },
-            })
-            local cogBtn = CreateFrame("Button", nil, rgn)
-            cogBtn:SetSize(26, 26)
-            cogBtn:SetPoint("RIGHT", rgn._lastInline or rgn._control, "LEFT", -8, 0)
-            rgn._lastInline = cogBtn
-            EllesmereUI.OrderInlineIcon(rgn, cogBtn, EllesmereUI.PANEL_MORE_ICON)
-            cogBtn:SetFrameLevel(rgn:GetFrameLevel() + 5)
-            local cogTex = cogBtn:CreateTexture(nil, "OVERLAY"); cogTex:SetAllPoints(); cogTex:SetTexture(EllesmereUI.PANEL_MORE_ICON)
-            local function ilvlOn() return EllesmereUIDB and EllesmereUIDB.showItemLevel ~= false end
-            cogBtn:SetScript("OnEnter", function(s) if ilvlOn() then s:SetAlpha(0.7) end end)
-            cogBtn:SetScript("OnLeave", function(s) s:SetAlpha(ilvlOn() and 0.4 or 0.15) end)
-            cogBtn:SetScript("OnClick", function(s) if ilvlOn() then cogShow(s) end end)
-            local function cogState()
-                local on = ilvlOn()
-                cogBtn:SetAlpha(on and 0.4 or 0.15)
-                cogBtn:EnableMouse(on)
-            end
-            EllesmereUI.RegisterWidgetRefresh(cogState); cogState()
-        end
-        end -- not IS_FOREVER
-
-        -- WoW Forever has no upgrade tracks: the same key shows each item's
-        -- main and secondary stat (or its armor when it has none) and each
-        -- weapon's damage per second there.
-        local function fvGate(cfg)
-            if EllesmereUI.IS_FOREVER and stock then return csGate(cfg) end
-            return cfg
-        end
-        local upgradeTrackCfg = fvGate({ type="toggle", text=EllesmereUI.IS_FOREVER and "Show Item Stats" or "Upgrade Track",
-              tooltip=EllesmereUI.IS_FOREVER and "Show each item's main and secondary stat (or its armor) and each weapon's damage per second beside its slot."
-                  or "Toggle visibility of upgrade track text on the character sheet.",
-              getValue=function() return EllesmereUIDB and EllesmereUIDB.showUpgradeTrack ~= false end,
-              setValue=function(v)
-                  if not EllesmereUIDB then EllesmereUIDB = {} end
-                  EllesmereUIDB.showUpgradeTrack = v
-                  if EllesmereUI._refreshUpgradeTrackVisibility then EllesmereUI._refreshUpgradeTrackVisibility() end
-              end })
-        local showGemsCfg = csGate({ type="toggle", text="Show Gems",
-              tooltip="Toggle visibility of gem icons inside equipment slots.",
-              getValue=function() return EllesmereUIDB and EllesmereUIDB.showGems ~= false end,
-              setValue=function(v)
-                  if not EllesmereUIDB then EllesmereUIDB = {} end
-                  EllesmereUIDB.showGems = v
-                  if EllesmereUI._refreshGemsVisibility then EllesmereUI._refreshGemsVisibility() end
-              end })
-        -- Both looks: under the stock styles the strip hangs below Blizzard's
-        -- sheet in its tab art (EllesmereUIBlizzardSkin_SocketPanel.lua).
-        local socketPanelCfg = { type="toggle", text="Socket Panel",
-              tooltip="Show a panel of equipped-gear sockets on the character sheet; click a socket to gem it.",
-              getValue=function() return EllesmereUIDB and EllesmereUIDB.charSheetSocketPanel ~= false end,
-              setValue=function(v)
-                  if not EllesmereUIDB then EllesmereUIDB = {} end
-                  EllesmereUIDB.charSheetSocketPanel = v
-                  if EllesmereUI._refreshCharSheetSocketPanel then EllesmereUI._refreshCharSheetSocketPanel() end
-              end }
         -- Blizzard's own slot icons under the stock styles (the inspect sheet
         -- keeps its stored zoom).
         local iconZoomDefault = ns.ForeverIconZoomDefault or 0.07
@@ -2066,6 +1927,7 @@ initFrame:SetScript("OnEvent", function(self)
                   end },
                 { type="label", text="Item Details" }
             );  y = y - h
+            local rarityCog
             if not EllesmereUI._prebuilding then
                 local rgn = coreRow1._rightRegion
                 -- Keys are on unless false; an optIn key is off unless true.
@@ -2085,12 +1947,30 @@ initFrame:SetScript("OnEvent", function(self)
                         EllesmereUIDB[key] = v
                         local refresh = EllesmereUI[refreshOf[key]]
                         if refresh then refresh() end
+                        if key == "showItemLevel" and rarityCog and rarityCog._euiCogState then
+                            rarityCog._euiCogState()
+                        end
                     end, nil, nil, nil, nil, nil, { undo = true })
                 PP.Point(cbDD, "RIGHT", rgn, "RIGHT", -20, 0)
                 rgn._control = cbDD
                 rgn._lastInline = nil
                 EllesmereUI.RegisterWidgetRefresh(cbDDRefresh)
             end
+            rarityCog = EllesmereUI.BuildInlineCog(coreRow1._rightRegion, {
+                title = "Item Level Options",
+                disabled = function() return EllesmereUIDB and EllesmereUIDB.showItemLevel == false end,
+                disabledTooltip = "Item Level",
+                rows = {
+                    { type="toggle", label="Color by Rarity",
+                      tooltip="Always color the item level by item rarity instead of its upgrade track.",
+                      get=function() return EllesmereUIDB and EllesmereUIDB.charSheetItemLevelIgnoreTrack or false end,
+                      set=function(v)
+                          if not EllesmereUIDB then EllesmereUIDB = {} end
+                          EllesmereUIDB.charSheetItemLevelIgnoreTrack = v
+                          if EllesmereUI._refreshCharSheetSlotLabels then EllesmereUI._refreshCharSheetSlotLabels() end
+                      end },
+                },
+            })
             AttachDisabledOverlay(coreRow1)
 
             -- Socket Panel | Icon Zoom (greyed under Blizz Default). Both
@@ -5880,12 +5760,6 @@ initFrame:SetScript("OnEvent", function(self)
                 EllesmereUIDB.tooltipGuildmateColor = nil
                 EllesmereUIDB.tooltipCompactLevel = nil
                 EllesmereUIDB.tooltipAFKTag = nil
-                -- Tooltip Extras' Item Counts: the Bags module's account-wide switch.
-                -- Cleared here with its row, but never exported with the tooltip
-                -- settings: turning it on makes Bags save inventories, which a
-                -- shared profile must not switch on for another account.
-                EllesmereUIDB.bagTooltipCounts = nil
-                EllesmereUIDB.bagTooltipBonusIDs = nil
                 EllesmereUIDB.tooltipShowBuffs = nil
                 EllesmereUIDB.tooltipBuffPosition = nil
                 EllesmereUIDB.tooltipBuffSize = nil

@@ -1171,6 +1171,246 @@ function EllesmereUI.ApplyModuleFontFailsafe()
     end
 end
 
+-------------------------------------------------------------------------------
+--  Blizzard message text: independent opt-in overrides, saved with fonts.
+-------------------------------------------------------------------------------
+do
+    local E = EllesmereUI
+    local entries = {
+        { key = "actionStatus", label = "Action Status", size = 14, max = 24, y = -251,
+          action = true, movable = true, hideable = true },
+        { key = "errorText", label = "Error Text", size = 14, max = 24, y = -281,
+          fonts = { "ErrorFont" }, frame = "UIErrorsFrame", movable = true },
+        { key = "pvpZoneText", label = "PvP Zone Text", size = 20, max = 100, y = -240,
+          fonts = { "PVPArenaTextString", "PVPInfoTextString" } },
+        { key = "subZoneText", label = "Sub Zone Text", size = 20, max = 100, y = -260,
+          fonts = { "SubZoneTextFont" } },
+        { key = "zoneText", label = "Zone Text", size = 40, max = 100, y = -200,
+          fonts = { "ZoneTextFont", "WorldMapTextFont" }, frame = "ZoneTextFrame", movable = true, hideable = true },
+    }
+    E.MessageTextEntries = entries
+    local anchors = { TOPLEFT = true, TOP = true, TOPRIGHT = true, LEFT = true,
+        CENTER = true, RIGHT = true, BOTTOMLEFT = true, BOTTOM = true, BOTTOMRIGHT = true }
+    local active, actionEvents, actionQueued, ready
+
+    local function Settings(entry)
+        local db = E.GetFontsDB().messageText
+        local cfg = type(db) == "table" and db[entry.key]
+        return type(cfg) == "table" and cfg or nil
+    end
+
+    function E.GetMessageTextValue(entry, field)
+        local cfg = Settings(entry)
+        local v = cfg and cfg[field]
+        if field == "enabled" then return v == true end
+        if field == "hide" then return entry.hideable == true and v == true end
+        if field == "font" then return type(v) == "string" and v or "__global" end
+        if field == "outline" then
+            return (v == "none" or v == "outline" or v == "thick"
+                or v == "mono" or v == "monoOutline" or v == "monoThick") and v or "__global"
+        end
+        if field == "anchor" then return anchors[v] and v or "TOP" end
+        if field == "size" then
+            return type(v) == "number" and math.max(8, math.min(entry.max, v)) or entry.size
+        end
+        if field == "x" or field == "y" then
+            return type(v) == "number" and math.max(-500, math.min(500, v)) or (field == "x" and 0 or entry.y)
+        end
+    end
+
+    function E.GetMessageTextStyle(entry)
+        local font = E.GetMessageTextValue(entry, "font")
+        local outline = E.GetMessageTextValue(entry, "outline")
+        local path = font == "__global" and E.GetFontPath() or E.ResolveFontName(font)
+        local flags
+        if outline == "mono" then flags = "MONOCHROME"
+        elseif outline == "monoOutline" then flags = "OUTLINE,MONOCHROME"
+        elseif outline == "monoThick" then flags = "THICKOUTLINE,MONOCHROME"
+        elseif outline == "__global" then flags = E.GetFontOutlineFlag()
+        else flags = E.StripSlugFlag(E.OutlineFlagForMode(outline)) end
+        -- Zone text is animated by Blizzard using native font-size scaling.
+        if entry.max == 100 then flags = E.StripSlugFlag(flags) end
+        return path, E.GetMessageTextValue(entry, "size"), flags
+    end
+
+    local function SafeObject(obj)
+        return type(obj) == "table" and not (obj.IsForbidden and obj:IsForbidden())
+            and not (obj.IsProtected and obj:IsProtected())
+    end
+
+    local function ActionText()
+        local frame = _G.ActionStatus
+        if SafeObject(frame) and SafeObject(frame.Text) then return frame.Text end
+    end
+
+    local function FontTargets(entry)
+        if entry.action then return { ActionText() } end
+        local objects = {}
+        for _, name in ipairs(entry.fonts or {}) do
+            local obj = _G[name]
+            if SafeObject(obj) then objects[#objects + 1] = obj end
+        end
+        return objects
+    end
+
+    local function PositionTarget(entry)
+        if entry.action then return ActionText() end
+        local obj = entry.frame and _G[entry.frame]
+        if SafeObject(obj) then return obj end
+    end
+
+    local function RestorePosition(state)
+        local obj, points = state.position, state.points
+        if SafeObject(obj) and points and #points > 0 then
+            obj:ClearAllPoints()
+            for _, point in ipairs(points) do obj:SetPoint(unpack(point, 1, 5)) end
+        end
+        state.position, state.points = nil, nil
+        state.anchor, state.x, state.y = nil, nil, nil
+    end
+
+    local function ApplyPosition(entry, state)
+        local obj = PositionTarget(entry)
+        if not obj or not obj.GetNumPoints or not obj.GetPoint or not obj.SetPoint or not obj.ClearAllPoints then return end
+        if state.position ~= obj then
+            RestorePosition(state)
+            local points = {}
+            for i = 1, obj:GetNumPoints() do points[i] = { obj:GetPoint(i) } end
+            -- Do not relocate a frame whose native anchor cannot be restored.
+            if #points == 0 then return end
+            state.position, state.points = obj, points
+        end
+        local anchor = E.GetMessageTextValue(entry, "anchor")
+        local x, y = E.GetMessageTextValue(entry, "x"), E.GetMessageTextValue(entry, "y")
+        if state.anchor == anchor and state.x == x and state.y == y then return end
+        obj:ClearAllPoints()
+        obj:SetPoint(anchor, UIParent, anchor, x, y)
+        state.anchor, state.x, state.y = anchor, x, y
+    end
+
+    local function RestoreVisibility(state)
+        for obj, alpha in pairs(state.hidden) do
+            if SafeObject(obj) then obj:SetAlpha(alpha) end
+            state.hidden[obj] = nil
+        end
+    end
+
+    local function ApplyVisibility(entry, state)
+        if not E.GetMessageTextValue(entry, "hide") then RestoreVisibility(state); return end
+        local targets = {}
+        if entry.key == "zoneText" then
+            -- Leave Blizzard's zone events and fade animations alone. Hide the
+            -- strings instead of disabling the shared zone event handler.
+            targets = { _G.ZoneTextString, _G.SubZoneTextString, _G.PVPArenaTextString, _G.PVPInfoTextString }
+        else
+            targets[1] = PositionTarget(entry)
+        end
+        for _, obj in pairs(targets) do
+            if SafeObject(obj) and obj.GetAlpha and obj.SetAlpha then
+                if state.hidden[obj] == nil then state.hidden[obj] = obj:GetAlpha() end
+                obj:SetAlpha(0)
+            end
+        end
+    end
+
+    local function Restore(entry)
+        local state = active and active[entry.key]
+        if not state then return end
+        for obj, snap in pairs(state.fonts) do
+            if SafeObject(obj) then E.RestoreFontObject(obj, snap) end
+        end
+        RestorePosition(state)
+        RestoreVisibility(state)
+        active[entry.key] = nil
+    end
+
+    local function Apply(entry)
+        if not E.GetMessageTextValue(entry, "enabled") then Restore(entry); return end
+        active = active or {}
+        local state = active[entry.key]
+        if not state then
+            state = { fonts = {}, hidden = {} }
+            active[entry.key] = state
+        end
+        local path, size, flags = E.GetMessageTextStyle(entry)
+        for _, obj in ipairs(FontTargets(entry)) do
+            if not state.fonts[obj] then
+                local ok, snap = pcall(E.SnapshotFontObject, obj)
+                if ok then state.fonts[obj] = snap end
+            end
+            if state.fonts[obj] then E.SetFontObjectFace(obj, path, size, flags) end
+        end
+        if entry.movable then
+            ApplyPosition(entry, state)
+        end
+        if entry.hideable then ApplyVisibility(entry, state) end
+    end
+
+    local function WatchActionText()
+        local entry = entries[1]
+        local waiting = E.GetMessageTextValue(entry, "enabled") and not ActionText()
+        if not waiting then
+            if actionEvents then actionEvents:UnregisterAllEvents() end
+            return
+        end
+        -- ActionStatus may load after login. Watch only while its override
+        -- is enabled and the target is unavailable.
+        if not actionEvents then
+            actionEvents = CreateFrame("Frame")
+            actionEvents:SetScript("OnEvent", function(_, event, addon)
+                if event == "ADDON_LOADED" and addon ~= "Blizzard_ActionStatus" then return end
+                if actionQueued then return end
+                actionQueued = true
+                C_Timer.After(0, function()
+                    actionQueued = nil
+                    if E.GetMessageTextValue(entry, "enabled") then E.ApplyMessageTextSettings(entry.key) end
+                end)
+            end)
+        end
+        actionEvents:RegisterEvent("ADDON_LOADED")
+        actionEvents:RegisterEvent("SCREENSHOT_SUCCEEDED")
+        actionEvents:RegisterEvent("SCREENSHOT_FAILED")
+    end
+
+    function E.ApplyMessageTextSettings(key)
+        if not ready or E.IS_FOREVER then return end
+        local db = E.GetFontsDB().messageText
+        if not active then
+            if type(db) ~= "table" then return end
+            local enabled
+            for _, entry in ipairs(entries) do
+                if E.GetMessageTextValue(entry, "enabled") then enabled = true; break end
+            end
+            if not enabled then return end
+        end
+        if InCombatLockdown() then
+            -- A profile can switch during combat; coalesce all pending edits.
+            E.CombatQueue.Defer("MessageTextSettings", E.ApplyMessageTextSettings)
+            return
+        end
+        for _, entry in ipairs(entries) do
+            if not key or key == entry.key then Apply(entry) end
+        end
+        if not key or key == entries[1].key then WatchActionText() end
+        if active and not next(active) then active = nil end
+    end
+
+    function E.InitMessageTextSettings()
+        if E.IS_FOREVER then return end
+        ready = true
+        E.ApplyMessageTextSettings()
+    end
+
+    function E.SetMessageTextValue(entry, field, value)
+        if field == "hide" and not entry.hideable then return end
+        local db = E.GetFontsDB()
+        if type(db.messageText) ~= "table" then db.messageText = {} end
+        if type(db.messageText[entry.key]) ~= "table" then db.messageText[entry.key] = {} end
+        db.messageText[entry.key][field] = value
+        E.ApplyMessageTextSettings(entry.key)
+    end
+end
+
 -- Outline flag for icon-overlay text (stack counts, durations, keybinds) on action buttons,
 -- unit/raid auras, CDM icons and bags. Checked "Outline Icon Text" (default) forces crisp
 -- "OUTLINE, SLUG"; unchecked follows the global/per-module outline choice (each of the five modules has its own font key in _addonKeyToFolder).

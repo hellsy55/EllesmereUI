@@ -264,107 +264,6 @@ local function BuildGeneralPage(pageName, parent, yOffset)
             DB().showAuraTooltips = v
             if ns.NPC_ReloadAll then ns.NPC_ReloadAll() end
           end });  y = y - h
-    -- Enemy Buff Filter (replaces the retired Show All Enemy Buffs toggle;
-    -- npEnemyBuffFilter, default "important", "showall" on WoW Forever; the
-    -- old key is an inert orphan). UNION semantics: Important = important OR
-    -- dispellable (two engine groups); Dispellable = dispellable only; Show
-    -- All = every buff; the removed "all" value reads back as important.
-    -- The Dispel Glow never changes the filters -- it is just the style the
-    -- dispellable group wears, so every shown dispellable buff glows when a
-    -- style is set.
-    local buffFilterDropdown = { type="dropdown", text="Enemy Buff Filter",
-        tooltip = "Which enemy buffs show on nameplates. Important shows the buffs Blizzard flags for enemy nameplates plus anything dispellable; Only Dispellable shows just the buffs that can be dispelled, purged or soothed; Show All shows every buff. With a Dispel Glow style set, every dispellable buff shown glows.",
-        values = { important = "Important", dispellable = "Only Dispellable", showall = "Show All" },
-        order = { "important", "dispellable", "showall" },
-        getValue = function()
-            local m = DBVal("npEnemyBuffFilter")
-            if m == "dispellable" or m == "showall" then return m end
-            return "important"
-        end,
-        setValue = function(v)
-            DB().npEnemyBuffFilter = v
-            -- Applies live: RefreshAllAuras drives the container reload;
-            -- its cfg pass re-drives both buff group filter strings and
-            -- parks/unparks the plain remainder group.
-            RefreshAllAuras()
-            UpdatePreview()
-            C_Timer.After(0, function() EllesmereUI:RefreshPage() end)
-        end }
-
-    _, h = W:SectionHeader(parent, "SOURCE NAME SETTINGS", y); y = y - h
-    do
-        local sourceCogBtn, sourceCogShow
-        local sourceRow
-        sourceRow, h = W:DualRow(parent, y,
-            { type="toggle", text="Show Source Name",
-              tooltip="Show the aura caster's name next to nameplate debuff icons. Names come from the game, not EUI nicknames.",
-              getValue=function() return DBVal("debuffShowSourceName") == true end,
-              setValue=function(v)
-                  DB().debuffShowSourceName = v
-                  if ns.NPC_ReloadAll then ns.NPC_ReloadAll() end
-                  if not v and sourceCogShow and sourceCogShow._popupFrame then
-                      sourceCogShow._popupFrame:Hide()
-                  end
-                  if sourceCogBtn and sourceCogBtn._euiCogState then sourceCogBtn._euiCogState() end
-              end },
-            buffFilterDropdown); y = y - h
-        -- "Dispellable By Me" (retail only, off by default): narrows Important and Only Dispellable to your group's dispels.
-        if not EllesmereUI.IS_FOREVER then
-            EllesmereUI.BuildInlineCog(sourceRow._rightRegion, {
-                disabled = function() return DBVal("npEnemyBuffFilter") == "showall" end,
-                disabledTooltip = "Requires Enemy Buff Filter set to Important or Only Dispellable", rawTooltip = true,
-                title = "Enemy Buff Filter",
-                rows = {
-                    { type = "toggle", label = "Dispellable By Me",
-                      tooltip = "With Important or Only Dispellable, count only the buffs you or your group can dispel, purge or soothe as dispellable, instead of every dispellable buff.",
-                      get = function() return DBVal("npEnemyBuffDispelByMe") == true end,
-                      set = function(v)
-                          DB().npEnemyBuffDispelByMe = v or nil
-                          RefreshAllAuras()
-                          UpdatePreview()
-                      end },
-                },
-            })
-        end
-
-        sourceCogBtn, sourceCogShow = EllesmereUI.BuildInlineCog(sourceRow._leftRegion, {
-            title = "Source Name Settings",
-            disabled = function() return DBVal("debuffShowSourceName") ~= true end,
-            disabledTooltip = "Enable Show Source Name to edit its settings.",
-            rows = {
-                { type="dropdown", label="Name Position",
-                  values={ top="Top", bottom="Bottom", left="Left", right="Right",
-                           topleft="Top Left", topright="Top Right", bottomleft="Bottom Left",
-                           bottomright="Bottom Right", center="Center" },
-                  order={ "top", "bottom", "left", "right", "topleft", "topright",
-                          "bottomleft", "bottomright", "center" },
-                  get=function() return DBVal("debuffSourceNamePosition") or "bottom" end,
-                  set=function(v)
-                      DB().debuffSourceNamePosition = v
-                      if ns.NPC_ReloadAll then ns.NPC_ReloadAll() end
-                  end },
-                { type="slider", label="Name Font Size", min=6, max=30, step=1,
-                  get=function() return DBVal("debuffSourceNameFontSize") or 11 end,
-                  set=function(v)
-                      DB().debuffSourceNameFontSize = v
-                      if ns.NPC_ReloadAll then ns.NPC_ReloadAll() end
-                  end },
-                { type="slider", label="Name X-Offset", min=-100, max=100, step=1,
-                  get=function() return DBVal("debuffSourceNameOffsetX") or 0 end,
-                  set=function(v)
-                      DB().debuffSourceNameOffsetX = v
-                      if ns.NPC_ReloadAll then ns.NPC_ReloadAll() end
-                  end },
-                { type="slider", label="Name Y-Offset", min=-100, max=100, step=1,
-                  get=function() return DBVal("debuffSourceNameOffsetY") or 0 end,
-                  set=function(v)
-                      DB().debuffSourceNameOffsetY = v
-                      if ns.NPC_ReloadAll then ns.NPC_ReloadAll() end
-                  end },
-            },
-        })
-    end
-
     local GO = EllesmereUI.GlowOptions
 
     -- --- Pandemic Glow -------------------------------------------------
@@ -441,7 +340,7 @@ local function BuildGeneralPage(pageName, parent, yOffset)
     -- dispellable group wears, so every shown dispellable buff glows when a
     -- style is set.
     local buffFilterDropdown = { type="dropdown", text="Enemy Buff Filter",
-        tooltip = "Important shows buffs Blizzard flags for enemy plates plus dispellable ones.",
+        tooltip = "Which enemy buffs show on nameplates. Important shows the buffs Blizzard flags for enemy nameplates plus anything dispellable; Only Dispellable shows just the buffs that can be dispelled, purged or soothed; Show All shows every buff. With a Dispel Glow style set, every dispellable buff shown glows.",
         values = { important = "Important", dispellable = "Only Dispellable", showall = "Show All" },
         order = { "important", "dispellable", "showall" },
         getValue = function()
@@ -472,7 +371,7 @@ local function BuildGeneralPage(pageName, parent, yOffset)
             title = "Enemy Buff Filter",
             rows = {
                 { type = "toggle", label = "Dispellable By Me",
-                  tooltip = "Counts only buffs you or your group can dispel.",
+                  tooltip = "With Important or Only Dispellable, count only the buffs you or your group can dispel, purge or soothe as dispellable, instead of every dispellable buff.",
                   get = function() return DBVal("npEnemyBuffDispelByMe") == true end,
                   set = function(v)
                       DB().npEnemyBuffDispelByMe = v or nil
@@ -488,6 +387,61 @@ local function BuildGeneralPage(pageName, parent, yOffset)
     -----------------------------------------------------------------------
     --  EXTRAS
     -----------------------------------------------------------------------
+    _, h = W:SectionHeader(parent, "SOURCE NAME SETTINGS", y); y = y - h
+    do
+        local sourceCogBtn, sourceCogShow
+        local sourceRow
+        sourceRow, h = W:DualRow(parent, y,
+            { type="toggle", text="Show Source Name",
+              tooltip="Show the aura caster's name next to nameplate debuff icons. Names come from the game, not EUI nicknames.",
+              getValue=function() return DBVal("debuffShowSourceName") == true end,
+              setValue=function(v)
+                  DB().debuffShowSourceName = v
+                  if ns.NPC_ReloadAll then ns.NPC_ReloadAll() end
+                  if not v and sourceCogShow and sourceCogShow._popupFrame then
+                      sourceCogShow._popupFrame:Hide()
+                  end
+                  if sourceCogBtn and sourceCogBtn._euiCogState then sourceCogBtn._euiCogState() end
+              end },
+            EllesmereUI.BlankRowCfg()); y = y - h
+        sourceCogBtn, sourceCogShow = EllesmereUI.BuildInlineCog(sourceRow._leftRegion, {
+            title = "Source Name Settings",
+            disabled = function() return DBVal("debuffShowSourceName") ~= true end,
+            disabledTooltip = "Enable Show Source Name to edit its settings.",
+            rows = {
+                { type="dropdown", label="Name Position",
+                  values={ top="Top", bottom="Bottom", left="Left", right="Right",
+                           topleft="Top Left", topright="Top Right", bottomleft="Bottom Left",
+                           bottomright="Bottom Right", center="Center" },
+                  order={ "top", "bottom", "left", "right", "topleft", "topright",
+                          "bottomleft", "bottomright", "center" },
+                  get=function() return DBVal("debuffSourceNamePosition") or "bottom" end,
+                  set=function(v)
+                      DB().debuffSourceNamePosition = v
+                      if ns.NPC_ReloadAll then ns.NPC_ReloadAll() end
+                  end },
+                { type="slider", label="Name Font Size", min=6, max=30, step=1,
+                  get=function() return DBVal("debuffSourceNameFontSize") or 11 end,
+                  set=function(v)
+                      DB().debuffSourceNameFontSize = v
+                      if ns.NPC_ReloadAll then ns.NPC_ReloadAll() end
+                  end },
+                { type="slider", label="Name X-Offset", min=-100, max=100, step=1,
+                  get=function() return DBVal("debuffSourceNameOffsetX") or 0 end,
+                  set=function(v)
+                      DB().debuffSourceNameOffsetX = v
+                      if ns.NPC_ReloadAll then ns.NPC_ReloadAll() end
+                  end },
+                { type="slider", label="Name Y-Offset", min=-100, max=100, step=1,
+                  get=function() return DBVal("debuffSourceNameOffsetY") or 0 end,
+                  set=function(v)
+                      DB().debuffSourceNameOffsetY = v
+                      if ns.NPC_ReloadAll then ns.NPC_ReloadAll() end
+                  end },
+            },
+        })
+    end
+
     _, h = W:SectionHeader(parent, SECTION_MISC, y);  y = y - h
 
     -- Row 1: Scale Nameplate on Cast | Hide Enemy Name While Casting

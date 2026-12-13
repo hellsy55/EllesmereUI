@@ -48,11 +48,10 @@
       ]
     },
     "embedded": {
-      "reason": "LibStub and LibDeflate load through explicit Lua entries in EllesmereUI.toc and may be replaced by .pkgmeta externals. The nested oUF manifest is not referenced by the current UnitFrames manifest. These are not installed as top-level addons; preserve vendor Interface values without claiming standalone Forever support.",
+      "reason": "LibStub and LibDeflate load through explicit Lua entries in EllesmereUI.toc and may be replaced by .pkgmeta externals. These are not installed as top-level addons; preserve vendor Interface values without claiming standalone Forever support.",
       "paths": [
         "Libs/LibStub/LibStub.toc",
-        "Libs/LibDeflate/LibDeflate.toc",
-        "EllesmereUIUnitFrames/Libs/oUF/oUF.toc"
+        "Libs/LibDeflate/LibDeflate.toc"
       ]
     }
   }

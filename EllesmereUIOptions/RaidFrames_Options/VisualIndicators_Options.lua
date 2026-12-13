@@ -937,10 +937,11 @@ local function BuildVisualIndicators(parent, y, W, onSection, EYE, CustomBorderO
                 end, true, EllesmereUI.INLINE_SWATCH_SIZE)
             swatch:SetPoint("RIGHT", rgn._lastInline or rgn._control, "LEFT", -8, 0)
             rgn._lastInline = swatch
+            EllesmereUI.OrderInlineAddon(rgn, swatch, "swatch")
         end
         do
             local rgn = gnRow._leftRegion
-            EllesmereUI.BuildInlineCog(rgn, {
+            EllesmereUI.BuildInlineCog(rgn, { icon = EllesmereUI.DIRECTIONS_ICON,
                 title = "Group Number Offset",
                 rows = {
                     { type="slider", label="Offset X", min=-50, max=50, step=1,
@@ -953,7 +954,6 @@ local function BuildVisualIndicators(parent, y, W, onSection, EYE, CustomBorderO
             })
         end
     end
-
     -- Ping Marker | Ping Marker Size (+ offset cog). The mark a group member's ping
     -- puts on the pinged unit's frame, Blizzard's own art. Also needs Blizzard's
     -- "Show Pings on Raid Frames" setting on (same gate as the default frames).
@@ -1007,48 +1007,6 @@ local function BuildVisualIndicators(parent, y, W, onSection, EYE, CustomBorderO
         })
     end
 
-    -- Show Group Numbers | Number Size (+ alpha swatch). Raid only: party has no groups. Size + color also drive the always-on preview group labels; the toggle gates only the real frames.
-    if not optState._partyCtx then
-        local gnRow
-        gnRow, h = W:DualRow(parent, y,
-            { type="toggle", text="Show Group Numbers",
-              getValue=function() return SVal("showGroupNumbers", false) end,
-              setValue=function(v) SSet("showGroupNumbers", v) end },
-            { type="slider", text="Number Size", min=6, max=30, step=1,
-              getValue=function() return SVal("groupNumberSize", 10) end,
-              setValue=function(v) SSet("groupNumberSize", v) end });  y = y - h
-        if not EllesmereUI._prebuilding then
-            local rgn = gnRow._rightRegion
-            local swatch = EllesmereUI.BuildColorSwatch(
-                rgn, gnRow:GetFrameLevel() + 3,
-                function()
-                    local c = SGet("groupNumberColor")
-                    if c then return c.r, c.g, c.b, c.a or 0.75 end
-                    return 1, 1, 1, 0.75
-                end,
-                function(r, g, b, a)
-                    SWrite("groupNumberColor", { r=r, g=g, b=b, a=a })
-                    ReloadAndUpdate()
-                end, true, 20)
-            swatch:SetPoint("RIGHT", rgn._lastInline or rgn._control, "LEFT", -8, 0)
-            rgn._lastInline = swatch
-            EllesmereUI.OrderInlineAddon(rgn, swatch, "swatch")
-        end
-        do
-            local rgn = gnRow._leftRegion
-            EllesmereUI.BuildInlineCog(rgn, { icon = EllesmereUI.DIRECTIONS_ICON,
-                title = "Group Number Offset",
-                rows = {
-                    { type="slider", label="Offset X", min=-50, max=50, step=1,
-                      get=function() return SVal("groupNumberOffsetX", 0) end,
-                      set=function(v) SSet("groupNumberOffsetX", v) end },
-                    { type="slider", label="Offset Y", min=-50, max=50, step=1,
-                      get=function() return SVal("groupNumberOffsetY", 0) end,
-                      set=function(v) SSet("groupNumberOffsetY", v) end },
-                },
-            })
-        end
-    end
     end   -- close the less-common-indicators collapse wrapper
     -- While expanded the shared link re-renders here in its "Hide ..." form; no-op while collapsed or in party ctx.
     if not optState._partyCtx then

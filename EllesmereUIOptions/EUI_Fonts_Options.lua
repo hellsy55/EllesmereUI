@@ -1558,6 +1558,196 @@ end
 --  font cards.
 -------------------------------------------------------------------------------
 
+-------------------------------------------------------------------------------
+--  Independent Blizzard message overrides, between Global Font and Numbers.
+-------------------------------------------------------------------------------
+do
+    local E = EllesmereUI
+    local previewFrame, previewText, previewEntry
+    local function HidePreview()
+        previewEntry = nil
+        if previewFrame then previewFrame:Hide() end
+    end
+    E:RegisterOnHide(HidePreview)
+
+    local function PaintPreview()
+        local entry = previewEntry
+        if not entry then return end
+        if not E.GetMessageTextValue(entry, "enabled") then HidePreview(); return end
+        if not previewFrame then
+            -- Own sample, not a fake Blizzard event or a cleared error queue.
+            previewFrame = _G.CreateFrame("Frame", nil, UIParent)
+            previewFrame:SetAllPoints(UIParent)
+            previewFrame:SetFrameStrata("FULLSCREEN_DIALOG")
+            previewFrame:EnableMouse(false)
+            previewText = previewFrame:CreateFontString(nil, "OVERLAY")
+        end
+        local path, size, flags = E.GetMessageTextStyle(entry)
+        local source
+        if entry.action then source = _G.ActionStatus and _G.ActionStatus.Text
+        else source = entry.fonts and _G[entry.fonts[1]] end
+        local shadow = false
+        if source and source.GetShadowColor and not (source.IsForbidden and source:IsForbidden()) then
+            local ok, _, _, _, alpha = pcall(source.GetShadowColor, source)
+            shadow = ok and type(alpha) == "number" and alpha > 0
+        end
+        E.PrimeFontShadow(previewText, shadow)
+        local ok, valid = pcall(previewText.SetFont, previewText, path, size, flags)
+        if not ok or valid == false then previewText:SetFont(E.GetBlizzardFontPath(), size, flags) end
+        previewText:SetText(E.L(entry.label))
+        if entry.key == "errorText" then previewText:SetTextColor(1, 0.1, 0.1)
+        elseif entry.key == "pvpZoneText" then previewText:SetTextColor(1, 0.7, 0)
+        else previewText:SetTextColor(1, 0.93, 0.76) end
+        local anchor, x, y = "TOP", 0, entry.y
+        if entry.movable then
+            anchor = E.GetMessageTextValue(entry, "anchor")
+            x, y = E.GetMessageTextValue(entry, "x"), E.GetMessageTextValue(entry, "y")
+        else
+            -- The smaller zone lines follow the main zone's placement.
+            local zone = E.MessageTextEntries[5]
+            if E.GetMessageTextValue(zone, "enabled") then
+                anchor = E.GetMessageTextValue(zone, "anchor")
+                x = E.GetMessageTextValue(zone, "x")
+                y = E.GetMessageTextValue(zone, "y") + entry.y - zone.y
+            end
+        end
+        previewText:ClearAllPoints()
+        local target
+        if entry.key == "zoneText" then target = _G.ZoneTextString
+        elseif entry.key == "subZoneText" then target = _G.SubZoneTextString
+        elseif entry.key == "pvpZoneText" then target = _G.PVPInfoTextString
+        elseif entry.key == "errorText" then target = _G.UIErrorsFrame
+        elseif entry.action then target = _G.ActionStatus and _G.ActionStatus.Text end
+        if target and target.GetCenter and not (target.IsForbidden and target:IsForbidden()) then
+            local ok, cx, cy = pcall(target.GetCenter, target)
+            if ok and cx and cy then
+                if entry.key == "errorText" then previewText:SetPoint("TOP", target, "TOP")
+                else previewText:SetPoint("CENTER", target, "CENTER") end
+            else target = nil end
+        else target = nil end
+        if not target then previewText:SetPoint(anchor, previewFrame, anchor, x, y) end
+        previewFrame:Show()
+    end
+
+    local function AddPreviewEye(region, entry)
+        if E._prebuilding then return end
+        local eye = CreateFrame("Button", nil, region)
+        eye:SetSize(26, 26)
+        eye:SetPoint("RIGHT", region._lastInline or region._control, "LEFT", -8, 0)
+        eye:SetFrameLevel(region:GetFrameLevel() + 5)
+        region._lastInline = eye
+        E.OrderInlineAddon(region, eye, "preview")
+        local tex = eye:CreateTexture(nil, "OVERLAY")
+        tex:SetAllPoints()
+        local gen = E._Pool.Gen(eye)
+        local function Refresh()
+            if E._Pool.Gen(eye) ~= gen then return end
+            local enabled = E.GetMessageTextValue(entry, "enabled")
+            tex:SetTexture(previewEntry == entry and E.EYE_INVISIBLE_ICON or E.EYE_VISIBLE_ICON)
+            E.SetGlyphAlpha(eye, enabled and 0.4 or 0.15)
+        end
+        eye:SetScript("OnClick", function()
+            if not E.GetMessageTextValue(entry, "enabled") then return end
+            if previewEntry == entry then HidePreview() else previewEntry = entry; PaintPreview() end
+            E:RefreshPage()
+            E.SetGlyphAlpha(eye, 0.7)
+        end)
+        eye:SetScript("OnEnter", function(self)
+            if not E.GetMessageTextValue(entry, "enabled") then
+                E.ShowWidgetTooltip(self, E.DisabledTooltip(entry.label)); return
+            end
+            E.SetGlyphAlpha(self, 0.7)
+            E.ShowWidgetTooltip(self, previewEntry == entry and "Hide preview" or "Preview on screen")
+        end)
+        eye:SetScript("OnLeave", function() E.HideWidgetTooltip(); Refresh() end)
+        eye:SetScript("OnShow", Refresh)
+        eye:SetScript("OnHide", function() if previewEntry == entry then HidePreview() end end)
+        Refresh()
+        E.RegisterWidgetRefresh(Refresh)
+    end
+
+    local anchors = { TOPLEFT = "Top Left", TOP = "Top", TOPRIGHT = "Top Right",
+        LEFT = "Left", CENTER = "Center", RIGHT = "Right",
+        BOTTOMLEFT = "Bottom Left", BOTTOM = "Bottom", BOTTOMRIGHT = "Bottom Right" }
+    local anchorOrder = { "TOPLEFT", "TOP", "TOPRIGHT", "LEFT", "CENTER", "RIGHT", "BOTTOMLEFT", "BOTTOM", "BOTTOMRIGHT" }
+    local outlines = { ["__global"] = "EUI Global", none = "None", outline = "Outline", thick = "Thick Outline",
+        mono = "Monochrome", monoOutline = "Monochrome Outline", monoThick = "Monochrome Thick Outline" }
+    local outlineOrder = { "__global", "none", "outline", "thick", "mono", "monoOutline", "monoThick" }
+
+    local function Set(entry, field, v)
+        E.SetMessageTextValue(entry, field, v)
+        if previewEntry then PaintPreview() end
+    end
+
+    local function Row(entry)
+        return { type = "toggle", text = entry.label,
+            tooltip = entry.action and "Override the Blizzard action status text. The existing Hide Screenshot Status option still controls screenshot messages."
+                or "Override this Blizzard message font independently of Global Font.",
+            getValue = function() return E.GetMessageTextValue(entry, "enabled") end,
+            setValue = function(v)
+                Set(entry, "enabled", v)
+                E:RefreshPage()
+            end }
+    end
+
+    local function Attach(region, entry, fonts, fontOrder)
+        if not entry then return end
+        local function Get(field) return function() return E.GetMessageTextValue(entry, field) end end
+        local function Setter(field) return function(v) Set(entry, field, v) end end
+        local rows = {
+            { type = "dropdown", label = "Font", values = fonts, order = fontOrder, ddWidth = 185,
+              get = function() local v = E.GetMessageTextValue(entry, "font"); return fonts[v] and v or "__global" end,
+              set = Setter("font") },
+            { type = "dropdown", label = "Outline", values = outlines, order = outlineOrder,
+              get = Get("outline"), set = Setter("outline") },
+            { type = "slider", label = "Font Size", min = 8, max = entry.max, step = 1,
+              get = Get("size"), set = Setter("size") },
+        }
+        if entry.hideable then
+            rows[#rows + 1] = { type = "toggle", label = entry.key == "zoneText" and "Hide Zone Texts"
+                or "Hide Action Status", get = Get("hide"), set = Setter("hide") }
+        end
+        if entry.movable then
+            rows[#rows + 1] = { type = "dropdown", label = "Anchor", values = anchors, order = anchorOrder,
+                get = Get("anchor"), set = Setter("anchor") }
+            rows[#rows + 1] = { type = "slider", label = "X Offset", min = -500, max = 500, step = 1,
+                get = Get("x"), set = Setter("x") }
+            rows[#rows + 1] = { type = "slider", label = "Y Offset", min = -500, max = 500, step = 1,
+                get = Get("y"), set = Setter("y") }
+        end
+        E.BuildInlineCog(region, {
+            title = entry.label,
+            disabled = function() return not E.GetMessageTextValue(entry, "enabled") end,
+            disabledTooltip = entry.label,
+            rows = rows,
+        })
+        AddPreviewEye(region, entry)
+    end
+
+    function EllesmereUI._BuildMessageTextOptions(parent, y, globalValues, globalOrder)
+        if E.IS_FOREVER then return y end
+        local W = E.Widgets
+        local fonts, order = { ["__global"] = { text = "EUI Global Font" }, _menuOpts = E.FONT_MENU_OPTS }, { "__global" }
+        for _, key in ipairs(globalOrder) do
+            order[#order + 1] = key
+            if key ~= "---" then fonts[key] = globalValues[key] end
+        end
+        local _, h = W:SectionHeader(parent, "BLIZZARD MESSAGE TEXT", y); y = y - h
+        local entries = E.MessageTextEntries
+        local row
+        for i = 1, 4, 2 do
+            local left, right = entries[i], entries[i + 1]
+            row, h = W:DualRow(parent, y, Row(left), Row(right)); y = y - h
+            Attach(row._leftRegion, left, fonts, order)
+            Attach(row._rightRegion, right, fonts, order)
+        end
+        row, h = W:DualRow(parent, y, Row(entries[5]), EllesmereUI.BlankRowCfg()); y = y - h
+        Attach(row._leftRegion, entries[5], fonts, order)
+        _, h = W:Spacer(parent, y, 20); y = y - h
+        return y
+    end
+end
+
 function _G._EUI_BuildFontsPage(pageName, parent, yOffset, beforeModuleFonts)
     local W = EllesmereUI.Widgets
     local y = yOffset
@@ -1839,6 +2029,8 @@ function _G._EUI_BuildFontsPage(pageName, parent, yOffset, beforeModuleFonts)
     _, h = W:DualRow(parent, y, EllesmereUI._CombatTextFontCfg(), CombatTextSizeCfg());  y = y - h
 
     _, h = W:Spacer(parent, y, 20);  y = y - h
+
+    y = EllesmereUI._BuildMessageTextOptions(parent, y, fontDropValues, fontDropOrder)
 
     if beforeModuleFonts then y = beforeModuleFonts(parent, y) end
 

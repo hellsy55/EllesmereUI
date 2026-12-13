@@ -1,0 +1,83 @@
+# Semantic integration decisions
+
+Record durable human decisions here as they are made and reviewed through the
+normal update workflow. Keep one current entry per feature and branch scope,
+with a link to any superseded decision when it matters to interpreting history.
+
+Each entry records the module and feature, destination/client scope, the
+approved behavior and intentional exclusions, affected symbols or configuration
+keys, the settings/data compatibility contract, and evidence identifying the
+previous and new source or the applicable decision. Include the decision date,
+the approving maintainer or decision reference, and the material assumptions
+that would require a new choice. Retain enough history to recognize an
+intentional removal even when the old code has disappeared. Do not turn this
+record into an inventory of unchanged features or list speculative findings.
+
+For an approved removal, record the behavior or dependency identity, known
+former names, paths and load points, and any approved successor or retained
+compatibility data. For a vendored dependency, include its external key and
+source, tracked roots, packaged locations, and the approved disposition of
+the declaration, tracked payload, distribution and loading. Describe how to
+recognize reintroduction under a new name, path or loader. At each relevant
+audit, compare the incoming and candidate behavior or inventory with that
+contract, including previously excluded contents that a packaging change makes
+distributable again. Reopen the decision if material premises change.
+
+## Decisions
+
+### 2026-12-13 - Retire legacy oUF from Unit Frames
+
+- Decision: Approved by the fork maintainer for Retail and its later XPTR
+  integration. Keep the upstream Unit Frames engine and retire the legacy oUF
+  dependency and its tracked and distributed payload.
+- Evidence and identity: Upstream Release v8.8.3
+  (`8f60308068172c6ca171c8043d8e063ffe4c95ee`) removed the
+  `EllesmereUIUnitFrames/Libs/oUF` external from
+  `https://github.com/oUF-wow/oUF` (tag `13.4.5`), the
+  `Libs/oUF/oUF.xml` TOC load, and the `X-oUF` identity. Its approved
+  successor is `EUI_UnitFrames_Engine.lua`. The tracked root and its packaged
+  location are both `EllesmereUIUnitFrames/Libs/oUF`.
+- Compatibility and recurrence: Preserve the Unit Frames engine and its
+  existing fork behavior and settings. Check for the legacy dependency by
+  source, payload, TOC/XML loads, registration, and distribution even if it
+  returns under another path. Reopen if a future engine or client actually
+  requires oUF again.
+- Delivery status at approval: The upstream loader replacement is already
+  present. Removal of the fork's tracked payload is pending as a separate
+  addon change and has not been published by this policy.
+
+### 2026-12-13 - Retire the fork's Currency Count
+
+- Decision: Approved by the fork maintainer for Retail and its later XPTR
+  integration. Remove the fork's Currency Count control, tooltip behavior, and
+  feature-specific tracking. Preserve historical saved data without clearing
+  or repurposing it, and preserve Offline Bags integration with Syndicator.
+- Evidence and recurrence: The EUI v10.1.3 audit found a Currency Count caller
+  targeting a missing Bags function. Check the old Tooltips control and Bags
+  tracking/callback paths, including `EllesmereUIBags_Offline.lua`, and trace
+  actual tooltip consumers even if the feature returns under another label.
+  Reopen if a proposed replacement changes storage or the Syndicator contract.
+- Delivery status at approval: Pending a separate addon change. Historical
+  data retention and the Syndicator integration must be verified on that
+  candidate before approval for commit. No implementation or publication is
+  recorded here.
+
+### 2026-12-13 - Consolidate v10.1.3 audit duplicates
+
+- Decision: Approved by the fork maintainer for Retail and its later XPTR
+  integration. Consolidate confirmed duplicates while preserving approved fork
+  behavior and persisted settings. Keep distinct controls where contexts or
+  effects differ.
+- Scope: Font Size Scale and Enable Blizzard Pause Menu; Character Sheet
+  Mythic+ Rating and Item Level; Nameplates Enemy Buff Filter and Dispellable
+  By Me; Raid Frames Show Group Numbers; Unit Frames Max Health Style, Max
+  Health Opacity and related controls; Resource Bars Border Around All.
+  Check exact settings paths, getters, setters and runtime consumers in the
+  actual addon candidate. Preserve fork capabilities such as Character Sheet
+  rarity coloring and Unit Frames synchronization and preview where they
+  apply. Reopen if equivalence, persistence, client scope, or those guarantees
+  change.
+- Delivery status at approval: Pending separate candidate verification and
+  commit. Verify coverage and intended behavior against the EUI v10.1.3 audit.
+  The approval does not establish coverage of the ZIP or authorize unrelated
+  changes in it. No implementation or publication is recorded here.

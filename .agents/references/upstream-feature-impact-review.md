@@ -1,58 +1,215 @@
 # Upstream Feature Impact Review
 
-Use this reference only for an incoming delta in [eui-update](../skills/eui-update/SKILL.md). It supplements integration decisions, not release selection or authorization. Keep reports and questions in Portuguese. Maintain evidence in the current execution context; do not create persistent caches or a mandatory feature inventory.
+This is the semantic audit for [eui-update](../skills/eui-update/SKILL.md) in
+Local and Cloud. Audit every incoming integration into Retail or XPTR, including
+origin fast-forwards, clean merges, and changes in disjoint files. Keep the
+review scoped to changed behavior and affected dependencies. Report in Portuguese.
 
-## Scope and evidence
+## Freeze the evidence
 
-Reuse the frozen release SHA, ancestry, merge base, incoming count and changed paths already collected by the update. For Sync A, the only eligible upstream range is `base..<release_target>`; identify the previously incorporated upstream state from ancestry, not merely a TOC version or the latest merge subject. Distinguish already incorporated commits from genuinely incoming changes. Post-release commits are excluded from implementation and recommendations for this update. Never change the release helper's subject-based selection, use a tag as a fallback, or use `main` as a bridge into Retail.
+For each operation, record the destination branch and its full pre-operation
+commit, the exact incoming commit, all actual best common ancestors from
+`git merge-base --all`, the previous source state (latest demonstrably
+incorporated source state), and the proposed and final candidate identities.
+Reuse the compact sync and packaging evidence where it matches these inputs.
+The previous source can equal the merge base. Establish it from shared ancestry,
+source history and prior integrations, independently of the merge base. For an
+origin fast-forward, the previous destination is also the previously received
+state of that source if ancestry proves it. With several best common ancestors,
+inspect the relevant differences from each and use Git's actual merge result
+for the proposal. Missing history or unresolved provenance material to a
+decision blocks that decision. Record immaterial uncertainties as limitations.
 
-Consult official [patch notes](https://ellesmereui.com/patch-notes), [GitHub Releases](https://github.com/EllesmereGaming/EllesmereUI/releases), and relevant upstream commits, PRs and source. Cover all relevant intermediate versions between the incorporated state and the target, not only the latest notes. Map notes or release tags to the frozen Git interval; if mapping is uncertain, label it and rely on eligible code. Inspect fork history and actual implementations to establish custom behavior. Notes describe declared intent; code must confirm behavior. Missing notes do not establish unchanged behavior. If the site, Releases or PR metadata is unavailable, record the specific coverage limitation and continue using available Git evidence; do not automatically block or manufacture author intent.
+For Sync A the source is the frozen eligible upstream release. Check relevant
+intermediate commits and releases through that SHA. For Sync B the source is the
+full frozen Retail tip and the previous source is the demonstrably incorporated
+Retail state. Reuse Sync A evidence only where it applies to the XPTR candidate.
+Compare an origin fast-forward separately against its older local destination
+before advancing it, even if the subsequent release/Retail sync is a no-op.
+Never use mirrored main or excluded post-release commits as Retail inputs.
 
-Read upstream code at the frozen eligible commits, not a mutable default-branch view. Filter notes and PR discussions to changes included by that SHA; later fixes, statements or code must not support this update's behavioral conclusions or enter its integration.
+Inspect the merge base(s) to both tips to establish the inherited behavior and
+independent changes. Inspect previous source to new source to trace replacements
+and removals, and previous destination to candidate to verify actual gains,
+losses and coexistence. Compare the candidate to the incoming tree where needed
+to explain which implementation and configuration survived. Use native Git for
+critical evidence. Identify candidate trees or reviewed index/worktree content
+precisely, including intended changes outside the index; invalidate applicable
+evidence when inputs or candidate content change.
 
-## Stage A: lightweight analysis
+## Stage A: audit before integration
 
-1. Run only when an eligible incoming delta exists. Reuse path/name-status summaries; inspect targeted history and diffs instead of opening whole files or full repository diffs. Compare upstream changes with fork-side changes since the merge base. Use current branch-versus-base code and targeted commit history to distinguish customizations from merges and inherited upstream work; a manual inventory is only a hint.
-2. For Sync A, compare paths in `base..<release_target>` with fork-side changed paths since `base`; for Sync B, compare incoming Retail paths with PTR-only changed paths since their merge base. When files or modules overlap, inspect the relevant diff and surrounding functions for custom features in the same function, flow or functional region, including interference without textual conflicts. This targeted inspection is mandatory for reasonable overlap; it does not require a repository-wide Stage B. Include shared APIs, callers, defaults, saved settings, events and cross-module dependencies where a changed contract can affect another path. Absence of file overlap or textual conflicts alone does not prove functional compatibility. Expand only when a concrete behavior or dependency gives a reason.
-3. If there is no relevant signal, report a short conclusion with the inspected scope and material source limitations, then continue normally without a new decision checkpoint. Do not claim exhaustive runtime compatibility.
-4. Check for functional duplication when an official patch note describes a feature or fix the fork may already provide. Trace both implementations from the user-visible workflow to their controls, handlers, data sources, and consumers, even when the implementations are in different files or modules or Git merges cleanly. Record the specific overlap and verify it against the eligible upstream code before treating it as a duplicate.
-5. Escalate concrete signals only: native upstream coverage of a fork feature/fix, intentional removal supported by evidence, changed architecture or API contracts, required adaptation, or possible silent regression. Record which feature and evidence justify deeper work.
+Start with rename-aware changed paths and targeted history. Trace changed
+contracts by functional area across files, including callers, control builders,
+configuration, manifests and packaging, even without path overlap. Inspect
+frozen code, relevant fork history, and [official patch notes](https://ellesmereui.com/patch-notes)
+or relevant PRs/releases where they can be mapped to the eligible range. Notes
+are leads; code and focused execution establish behavior. Record unavailable
+metadata and continue when Git evidence suffices.
 
-## Stage B: conditional feature review
+For a fast-forward the exact incoming tree is the proposal. For a merge, use an
+available read-only merge preview isolated from the live refs, index and
+worktree, or compare the inputs and document what could not be established
+until integration. Pause before mutating the affected branch when the inputs
+already indicate a material decision, including a fast-forward that would
+enact it. When a clean preview is unavailable, do not claim compatibility.
+Preserve the textual conflict procedure and inspect the actual candidate
+before approving any newly discovered semantic resolution.
 
-Inspect only the implicated modules, functions and dependencies. Compare the observable fork behavior with the eligible official implementation: coverage, settings/defaults, edge cases, client differences, combat restrictions, data migration and regression risks as applicable. Trace replacements through refactors; deleted code is not proof of deliberate feature removal. A patch-note fix is not proof that a local workaround is redundant. Confirm equivalence through code and focused validation when technically possible; identify any in-game checks still needed.
+Trace each relevant change through the following:
 
-Request exactly one read-only `deep_reviewer` when a complex overlap could change a consequential recommendation, as required by the previous risk triage and existing delegation criteria. This includes nontrivial conflicts or possible loss of customizations when independent review could improve the decision. Supply only the relevant evidence and wait before recommending a human choice. Keep routine status, no-op, clean non-overlapping merges and mechanical library detection in the main chat; do not review the entire repository.
+- Removed, renamed, moved, replaced or refactored APIs and features. Trace
+  callers, aliases, hooks, events, timers, frames, overlays, initialization and
+  teardown. Check when both implementations can execute and at what cost.
+- Equivalent or partly equivalent local and incoming features. Trace the visible
+  controls, getters, setters, profile/override resolution, target objects,
+  canonical SavedVariables paths or CVars, and the runtime readers and effects.
+  Check defaults, resets, imports, exports and existing saved data. Compare the
+  effective context (page, frame, unit, spec, client, profile, and predicates).
+  Identical labels or keys are leads. Verify simultaneous reachability and
+  equivalent responsibility before declaring a duplicate. Distinguish
+  deliberately shared settings and mutually exclusive control variants.
+- Legacy helpers, libraries, modules, manifests and mixed old/new structures.
+  Trace XML/TOC inclusion, dependency and library metadata, distribution,
+  dynamic dispatch, callbacks and cross-module references before classifying
+  code as unused. A name search alone cannot establish absence of consumers.
+- Silent customization changes and reintroductions. Compare the behavior and
+  persisted state against scoped prior decisions. Check client availability,
+  disabled-state behavior, combat and protected frames, Secret Values, taint,
+  hot paths and migration effects where the change can reach them.
 
-For each materially affected feature, report concisely:
+Expand beyond affected modules only on concrete evidence. Escalate material
+signals to Stage B. If the review has no material findings, record scope,
+evidence and limits briefly; continue without a semantic choice.
+For example, follow a removed Bags provider to its Currency Count caller even
+when the caller has no diff.
+For an options overlap, compare both registrations and exercise affected
+conditions before deciding whether both controls serve the same purpose.
 
-- Module and identifiable fork feature, with its existing behavior.
-- Corresponding upstream change and verifiable evidence: full commit SHA plus path/symbol or line reference, relevant PR URL, and version-specific notes link when available. Distinguish documented intent, observed code behavior and inference.
-- Objective comparison, technical rationale, regression risks, confidence and unresolved validation.
-- Recommendation: preserve, modify, replace or remove, with recommended path A or B.
+### Reconcile vendored external dependencies
 
-Path A (Combine) retains useful fork behavior and incorporates upstream changes, adapting implementation when necessary. Path B (Align with upstream) removes, replaces or modifies a specific local implementation because concrete evidence favors the official approach. Classify by the actual behavioral decision: do not label a loss or replacement of custom behavior as an A adaptation to avoid approval. Recommend the best path per feature; allow mixed decisions. With insufficient evidence, recommend provisional preservation and state what would resolve the uncertainty.
+When an eligible change removes, replaces, moves, or changes an external in
+`.pkgmeta`, reconcile that dependency before integration and again on the final
+candidate. Reuse the [packaging integration report](packaging-integration.md)
+and any applicable library classification. Inspect the previous source, incoming
+source, previous destination, and candidate declarations for old and new paths,
+source URLs, pins, and replacement identities. Use the existing Git inventory
+and distribution rules to check the old and new locations for tracked payloads,
+including unchanged files and copies found through identity or load references.
+Follow TOC and XML inclusion, module references, load-on-demand and library
+registrations. Check the projected distribution after ignores and folder moves,
+and verify the actual archive inventory when a package is built.
 
-### When upstream and the fork duplicate behavior
+Record separately whether the dependency is declared, tracked, distributed and
+loaded. A removed declaration or loader can leave directly versioned files in
+the delivered package. A moved or changed dependency can leave two copies, or
+a vendored copy that differs from what the packager collects. For example,
+upstream Release v8.8.3 (`8f60308068172c6ca171c8043d8e063ffe4c95ee`) removed the
+oUF external and the Unit Frames TOC include. A fork that still tracks
+`EllesmereUIUnitFrames/Libs/oUF` must check the files, their packaged paths and
+any remaining consumers before deciding their disposition.
 
-When both implementations would remain active after integration, recommend keeping the upstream implementation for the behavior it covers if the evidence supports that choice. Propose retiring the redundant fork implementation, or relocating a distinct fork capability to an appropriate existing feature, setting, or integration point. If coverage is partial, propose retaining only the part upstream does not cover and explain how it would avoid duplicate controls, handlers, or data.
+Open Stage B for a material unresolved discrepancy or a proposed functional
+change. Present applicable options such as keeping a justified fork dependency,
+migrating to the replacement, or retiring the old tracked and distributed
+payload with its dependent metadata. Never remove files based only on the
+external diff, or require the optional online library check to complete this
+reconciliation. On Sync B reuse Retail evidence only where XPTR has the same
+declarations, tracked content, loading and distribution.
 
-Before asking for a decision, identify the release note and upstream commit, the exact fork feature or function and where each implementation runs, and what users would see twice. Explain what each option would keep, lose, or relocate, where users would find the result, and any effects on dependencies, settings, saved data or migration, and client compatibility that apply. State which option you recommend and why. If the evidence does not establish equivalence, name the gap and explain what would resolve it.
+## Stage B: classify and obtain a decision
 
-Present the alternatives before the affected integration. Wait for explicit approval of the named removal, replacement, or relocation, including any relocation within a Combine proposal. If a previously approved conflict option already names that outcome, reuse that choice under the existing decision rules.
+Classify each relevant occurrence as a functional fork-only customization,
+fully upstreamed customization, partly upstreamed customization, removed or
+replaced upstream feature, confirmed functional duplicate, intentional
+justified duplication, demonstrably unused legacy code, confirmed regression or
+incompatibility, possible semantic conflict requiring investigation, or false
+positive. Label the evidence as observed fact, conditional risk (with its
+trigger), or hypothesis. Investigate material uncertainty before clearing it.
 
-## Decision and existing checkpoints
+Use exactly one read-only `deep_reviewer` when independent review could change a
+consequential recommendation under AGENTS.md. Wait for the result before
+recommending a choice. Handle routine cases in the main chat.
 
-Never automatically apply a Path B removal, replacement or modification, even during a clean merge or fast-forward. Present the concrete per-feature proposal and obtain explicit approval before the affected integration or edit can enact it. If integration itself would silently discard custom behavior, pause before it. Approval covers only the named changes; ambiguity leaves those changes pending. Offer preservation/adaptation and alignment where feasible, and allow postponement when no safe approved integration exists. Do not force an A/B decision if there is no relevant proposed change.
+Before a merge, fast-forward or corrective edit enacts a material functional
+choice, present a numbered report for each affected feature. Include branch and
+module; paths, symbols and settings; previous source, new source, current fork
+and proposed behavior; what runs or appears if both survive; capabilities or
+settings at risk; and runtime, UI, persistent data, compatibility and
+performance effects. Cite exact eligible commits and source locations. Explain
+the technically viable alternatives, trade-offs, recommendation and any
+remaining validation. Offer applicable choices:
 
-Reuse an existing conflict decision when it explicitly approves the same named feature outcome; do not ask the same semantic question twice. For real conflicts, retain the exact choices and procedure in [merge conflicts](merge-conflicts.md), attach the impact evidence to that report, and explain any additional Path B outcome requiring approval. A prior impact choice does not authorize resolving a later conflict. Never treat the update command, impact report or feature choice as commit approval. Full staged review and explicit approval immediately before each commit remain mandatory; library and install checkpoints remain unchanged.
+- A. Adopt the incoming implementation.
+- B. Keep the fork implementation.
+- C. Consolidate on the current incoming architecture and preserve named
+  fork capabilities.
+- D. Keep both with an explicit functional justification.
+- E. Retire the obsolete behavior while preserving legacy data as needed.
+- F. Defer or stop the affected integration.
 
-## Retail, PTR and Both
+Wait for an explicit choice covering the named outcome and destination unless
+existing authorization unequivocally covers both and its premises still hold.
+An update request, clean merge, or passing check grants no functional choice.
+Retain the [textual conflict procedure](merge-conflicts.md) and its exact menu.
+Reuse a textual choice only for the semantic outcomes it actually authorizes.
+A semantic choice grants neither textual resolution nor commit approval.
 
-Analyze Sync A's eligible upstream delta once per execution. Before Sync B, compare the full incoming Retail ref with PTR and inspect PTR-only customizations since their merge base. Reuse the upstream evidence and conclusions where behavior is identical; investigate only uncovered PTR interactions or different implementations. Retail-only features/fixes may still require this lightweight PTR check even when Sync A is a no-op; do not repeat an upstream review or query notes for an already incorporated release. Skip Sync B review when Retail is already incorporated.
+## Record durable decisions
 
-Keep decisions branch-specific: a Retail alignment approval does not authorize removing a different PTR customization. Request a further decision only for a materially different outcome, stating its scope. Preserve the skill's PTR-only Retail authorization gate, branch ordering, complete Retail-to-PTR merge and installation/library scopes.
+Use the [semantic decisions record](semantic-decisions.md) in the verified
+checkout and consult applicable entries from the frozen destination and source
+histories. Check applicable removals against incoming changes and the final
+candidate independently of whether the original symbol, external key or path
+appears in the diff. Record approved decisions with continuing relevance (intentional
+removal, replacement, consolidation or justified coexistence), in the same
+reviewed change where possible. Preserve user-selected capabilities and
+persisted settings. Use current architecture when the approved outcome permits
+it. Record the selected behavior and compatibility contract, not a list of
+historical code. Reopen a decision when branch scope, observable behavior,
+settings, persistence, dependencies, or other material assumptions change.
+Missing records do not prove authorization; use verified history as evidence,
+and ask when it does not establish a relevant decision.
+
+## Final semantic checkpoint
+
+After the integration, any approved resolutions and all applicable corrections,
+verify that native `git ls-files -u` succeeds with no entries, then audit the
+actual final candidate. Use the same
+frozen inputs and compare the exact result against the old destination and every
+approved outcome. Cover both conflict-free merges and fast-forwards. Verify
+that controls and consumers agree, references resolve in supported contexts,
+no unintended duplicate or obsolete implementation runs, approved capabilities
+survive, intentional removals stay removed, persistent data is preserved as
+approved, and the diff stays within authorized scope. Check relevant TOCs and
+distributed dependencies alongside the runtime. Check changed behavior again
+after layout, date, manifest, packaging or library changes that affect the
+reviewed candidate, and after staging if it differs from the reviewed content.
+
+Use existing layout/runtime fixtures, Lua 5.1, guardrails, locale-keys, TOC and
+packaging checks as applicable. Prefer targeted execution of the actual affected
+builders/callers against explicit states and record what the fixture substitutes.
+Static label/key counts, grep-based missing-symbol checks and path presence
+cannot determine reachability, runtime bindings, dynamic loads or equivalence.
+A deterministic assertion can establish a failure within its covered contract;
+heuristic signals require confirmation. Record validation limits by client and
+runtime context. See the focused behavioral examples in
+`.tools/tests/test_semantic_audit.py`; they do not certify an addon candidate.
+
+If a new material finding appears, return to Stage B before making the
+functional edit. Confirmed failures and unresolved material semantic conflicts
+block staged review, commit approval, publication, dependent Sync B and
+completion or delivery. For a fast-forward already advanced locally, preserve
+the unpublished state and use the approved correction path or stop; do not
+reset the branch automatically. For a true ancestry no-op with no candidate
+changes, skip integration audits. If it needs a correction, review the scoped
+effect against the unchanged destination and audit the corrected candidate
+before approval. Report the outcome independently for each destination.
 
 ## Sharing the instructions
 
-Maintain this reference and the skill together as tracked fork workflow files on `new-features`; propagate them to PTR through the normal approved Sync B. Never add fork workflow commits to the mirrored `main` or amend the external Cloud Launcher. Cloud must check out a fork branch containing both files and load its repository `AGENTS.md` and skill. A Cloud checkout of mirrored `main` cannot be assumed to contain these instructions; report that setup limitation rather than changing `main`. Publishing or propagating these files still requires the normal commit/push and branch authorization.
+Maintain these instructions, the decision record and the update skill together
+on the maintained fork branches. Publish on Retail and propagate through the
+normal approved Sync B. Cloud must load them from a verified fork checkout
+under the [Cloud preflight](cloud-task-preflight.md). Mirrored main and the
+external Cloud Launcher are outside this workflow.
