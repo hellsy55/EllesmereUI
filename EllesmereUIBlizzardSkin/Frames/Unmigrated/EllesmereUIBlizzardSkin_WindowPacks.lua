@@ -8593,6 +8593,26 @@ local function SkinMerchantListItem(item)
     item.Name:SetJustifyH("LEFT")
 end
 
+-- The configured border and its strips/backdrop can sit above the base ring.
+local function RaiseMerchantQualityOverlay(border)
+    local d = GetFFD(border)
+    local button = border:GetParent()
+    local qualityOverlay = button.ProfessionQualityOverlay
+    if not qualityOverlay or button:IsForbidden() or button:IsProtected()
+        or (qualityOverlay.IsForbidden and qualityOverlay:IsForbidden()) then return end
+    local host = d.merchantQualityOverlay
+    if not host then
+        host = CreateFrame("Frame", nil, button)
+        host:SetAllPoints(button)
+        d.merchantQualityOverlay = host
+    end
+    local strata, level = WSkin.WindowBorderLayer(d.windowCustomBorder or border)
+    level = math.max(level, border:GetFrameLevel(), button:GetFrameLevel()) + 1
+    if host:GetFrameStrata() ~= strata then host:SetFrameStrata(strata) end
+    if host:GetFrameLevel() ~= level then host:SetFrameLevel(level) end
+    if qualityOverlay:GetParent() ~= host then qualityOverlay:SetParent(host) end
+end
+
 -- The quality border stays on an item the player cannot use, as on Blizzard's
 -- own page: the red is the icon's (TintMerchantIcon).
 local function PaintMerchantItemQuality(row, icon, quality, restricted)
@@ -8602,31 +8622,17 @@ local function PaintMerchantItemQuality(row, icon, quality, restricted)
     local border = WSkin.QualityBorder(row.ItemButton, icon, r, g, b)
     if not border then return end
     local d = GetFFD(border)
-    -- Keep Blizzard's crafting-quality mark above the separate border frame.
-    local button = row.ItemButton
-    local qualityOverlay = button.ProfessionQualityOverlay
-    if qualityOverlay and not button:IsForbidden() and not button:IsProtected()
-        and not (qualityOverlay.IsForbidden and qualityOverlay:IsForbidden()) then
-        local host = d.merchantQualityOverlay
-        if not host then
-            host = CreateFrame("Frame", nil, button)
-            host:SetAllPoints(button)
-            d.merchantQualityOverlay = host
-        end
-        local level = border:GetFrameLevel() + 1
-        if host:GetFrameLevel() ~= level then host:SetFrameLevel(level) end
-        if qualityOverlay:GetParent() ~= host then qualityOverlay:SetParent(host) end
-    end
     local tint = d.merchantItemTint
     if not tint then
         tint = { r = r, g = g, b = b }
         d.merchantItemTint = tint
         local pp = EllesmereUI.PanelPP or EllesmereUI.PP
-        WSkin.RegisterWindowIconBorder(border, pp.GetBorders(border), tint, nil, true)
+        WSkin.RegisterWindowIconBorder(border, pp.GetBorders(border), tint, nil, true, RaiseMerchantQualityOverlay)
     elseif tint.r ~= r or tint.g ~= g or tint.b ~= b then
         tint.r, tint.g, tint.b = r, g, b
         WSkin.SetWindowBorderTint(border, tint)
     end
+    RaiseMerchantQualityOverlay(border)
 end
 
 local function PaintMerchantListQuality(row, link, isBound)
@@ -8916,6 +8922,97 @@ local function TintMerchantIcon(icon, restricted, dimmed, known)
     end
 end
 
+-- Both merchant layouts use the same search fields. Cache only while searching,
+-- and invalidate on merchant inventory changes or item-data completion.
+local merchantSearch = {}
+function merchantSearch.Reset(view)
+    view.searchDetails, view.searchPending = nil, nil
+end
+
+function merchantSearch.Watch(frame, view)
+    if view.searchPending and next(view.searchPending) then
+        frame:RegisterEvent("ITEM_DATA_LOAD_RESULT")
+    elseif frame:IsEventRegistered("ITEM_DATA_LOAD_RESULT") then
+        frame:UnregisterEvent("ITEM_DATA_LOAD_RESULT")
+    end
+end
+
+function merchantSearch.Resolve(view, itemID, success)
+    if not view.searchPending or not view.searchPending[itemID] then return false end
+    view.searchPending[itemID] = nil
+    if success then
+        for index, data in pairs(view.searchDetails or {}) do
+            if data.itemID == itemID then view.searchDetails[index] = nil end
+        end
+    end
+    return true
+end
+
+function merchantSearch.Match(view, index, name, link, itemID, isBuyback, query)
+    if not query or query == "" then return true end
+    local level = query:match("^%d+$") or query:match("^ilvl%s+(%d+)$")
+        or query:match("^item level%s+(%d+)$")
+    if issecretvalue(name) then return false end
+    if strlower(name):find(query, 1, true) then return true end
+    if issecretvalue(link) or type(link) ~= "string" then link = nil end
+    if issecretvalue(itemID) or type(itemID) ~= "number" or itemID <= 0 then itemID = nil end
+    if not view.searchDetails then view.searchDetails = {} end
+    local data = view.searchDetails[index]
+    if not data or data.link ~= link or data.itemID ~= itemID or data.buyback ~= isBuyback or data.name ~= name then
+        data = { link = link, itemID = itemID, buyback = isBuyback, name = name }
+        view.searchDetails[index] = data
+        if itemID and not C_Item.IsItemDataCachedByID(itemID) then
+            if not view.searchPending then view.searchPending = {} end
+            if not view.searchPending[itemID] then
+                view.searchPending[itemID] = true
+                C_Item.RequestLoadItemDataByID(itemID)
+            end
+        end
+    end
+    if level then
+        if data.level == nil then
+            local ilvl = link and C_Item.GetDetailedItemLevelInfo(link)
+            data.level = not issecretvalue(ilvl) and type(ilvl) == "number" and ilvl or false
+        end
+        -- Numeric queries match the exact actual item level, not arbitrary
+        -- numbers in price, stat, durability or requirement lines.
+        return data.level == tonumber(level)
+    end
+    if not data.text then
+        local parts = {}
+        local function AddText(value)
+            if issecretvalue(value) or type(value) ~= "string" or value == "" then return end
+            value = value:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|cn[%w_]+:", ""):gsub("|r", "")
+            value = value:gsub("|T.-|t", ""):gsub("|A.-|a", "")
+            parts[#parts + 1] = strlower(value)
+        end
+        if link or itemID then
+            local _, itemType, itemSubType, equipLoc = C_Item.GetItemInfoInstant(link or itemID)
+            AddText(itemType)
+            AddText(itemSubType)
+            if not issecretvalue(equipLoc) and type(equipLoc) == "string" and equipLoc ~= "" then
+                AddText(_G[equipLoc])
+            end
+        end
+        local getTooltip = C_TooltipInfo and (isBuyback and C_TooltipInfo.GetBuybackItem
+            or not isBuyback and C_TooltipInfo.GetMerchantItem)
+        local tip = getTooltip and getTooltip(index)
+        if not issecretvalue(tip) and type(tip) == "table" then
+            local lines = tip.lines
+            if not issecretvalue(lines) and type(lines) == "table" then
+                for _, line in ipairs(lines) do
+                    if not issecretvalue(line) and type(line) == "table" then
+                        AddText(line.leftText)
+                        AddText(line.rightText)
+                    end
+                end
+            end
+        end
+        data.text = table.concat(parts, "\n")
+    end
+    return data.text:find(query, 1, true) ~= nil
+end
+
 local function UpdateCustomMerchantList(sf, child)
     local isBuyback = MerchantFrame.selectedTab == 2
     local numItems = isBuyback and GetNumBuybackItems() or GetMerchantNumItems()
@@ -8926,6 +9023,7 @@ local function UpdateCustomMerchantList(sf, child)
     local moneyFontSize = rowFontSize / moneyScale
     local searchQuery = sf.searchQuery
     local searching = searchQuery and searchQuery ~= ""
+    if not searching or sf.buybackTab ~= isBuyback then merchantSearch.Reset(sf) end
     local hidingOwned = not isBuyback and owned.on and EllesmereUIDB.merchantHideKnown
     local sortMode = MerchantListSortMode()
     local visibleRows = sf.visibleRows
@@ -8951,11 +9049,17 @@ local function UpdateCustomMerchantList(sf, child)
         local name, texture, price, quantity, numAvailable, isPurchasable, isUsable, extendedCost, isBound, isQuestStartItem =
             ReadMerchantItem(i, isBuyback)
 
-        if name and (not searching or strlower(name):find(searchQuery, 1, true))
-            and not (hidingOwned and owned.isKnown(i)) then
+        local itemLink, itemID
+        if searching and name then
+            itemLink = isBuyback and GetBuybackItemLink(i) or not isBuyback and GetMerchantItemLink(i)
+            itemID = isBuyback and not issecretvalue(itemLink) and itemLink and C_Item.GetItemInfoInstant(itemLink)
+                or not isBuyback and GetMerchantItemID(i)
+        end
+        if name and (not hidingOwned or not owned.isKnown(i))
+            and (not searching or merchantSearch.Match(sf, i, name, itemLink, itemID, isBuyback, searchQuery)) then
             visibleRows[#visibleRows + 1] = row
             row.listName = name
-            local itemLink = isBuyback and GetBuybackItemLink(i) or GetMerchantItemLink(i)
+            if not searching then itemLink = isBuyback and GetBuybackItemLink(i) or GetMerchantItemLink(i) end
 
             WSkin.Font(row.Name, nil, nil, nil, rowFontSize)
             row.Name:SetText(MerchantItemLabel(name, quantity, numAvailable, isBuyback))
@@ -9055,6 +9159,7 @@ local function UpdateCustomMerchantList(sf, child)
         sf.resetScroll()
     end
     LayoutMerchantListRows(sf, child)
+    merchantSearch.Watch(sf, sf)
     if EllesmereUIDB.merchantShowItemLevel then EllesmereUI._Merchant_RefreshItemLevels() end
 end
 
@@ -9772,13 +9877,13 @@ local function UpdateNativeMerchantGrid(view, isBuyback, cols, rows, count)
     end
 end
 
-local function EX_FillMatches(count, mode, search, hidingOwned)
+local function EX_FillMatches(count, mode, search, hidingOwned, isBuyback)
     local matches = ex.matches
     wipe(matches)
     for index = 1, count do
         local entry = ex.entries[index]
-        if entry.listName and (not search or strlower(entry.listName):find(search, 1, true))
-            and not (hidingOwned and owned.isKnown(index)) then
+        if entry.listName and not (hidingOwned and owned.isKnown(index))
+            and (not search or merchantSearch.Match(ex, index, entry.listName, entry.link, entry.itemID, isBuyback, search)) then
             matches[#matches + 1] = entry
         end
     end
@@ -9859,6 +9964,7 @@ local function EX_Update()
     local filter = not isBuyback and GetMerchantFilter and GetMerchantFilter()
     local hidingOwned = expanded and owned.on and EllesmereUIDB.merchantHideKnown
     local reload = custom and (ex.count ~= count or ex.buyback ~= isBuyback or ex.filter ~= filter)
+    if reload or not search then merchantSearch.Reset(ex) end
     if reload then
         wipe(ex.pendingItems)
         for index = 1, count do ReadMerchantGridEntry(index, isBuyback) end
@@ -9869,7 +9975,7 @@ local function EX_Update()
     end
     if custom and (reload or next(ex.loadedItems) or not ex.matchesReady or mode ~= ex.mode
         or search ~= ex.search or hidingOwned ~= ex.hidingOwned) then
-        EX_FillMatches(count, mode, search, hidingOwned)
+        EX_FillMatches(count, mode, search, hidingOwned, isBuyback)
     end
     wipe(ex.loadedItems)
     ex.count = custom and count or nil
@@ -9913,6 +10019,7 @@ local function EX_Update()
     end
     if next(ex.pendingItems) then view:RegisterEvent("GET_ITEM_INFO_RECEIVED")
     else view:UnregisterEvent("GET_ITEM_INFO_RECEIVED") end
+    merchantSearch.Watch(view, ex)
 end
 ex.updateSoon = WSkin.Debounce(EX_Update)
 
@@ -9997,10 +10104,12 @@ local function EnsureExpand(view)
     SkinMerchantPageButton(_G.MerchantNextPageButton, ">", 2)
 
     view:SetScript("OnEvent", function(_, event, itemID, success)
-        if event == "GET_ITEM_INFO_RECEIVED" then
-            if not ex.pendingItems[itemID] then return end
+        if event == "ITEM_DATA_LOAD_RESULT" or event == "GET_ITEM_INFO_RECEIVED" then
+            local searchPending = merchantSearch.Resolve(ex, itemID, success)
+            if not ex.pendingItems[itemID] and not searchPending then return end
             ex.pendingItems[itemID] = nil
             if success then ex.loadedItems[itemID] = true end
+            if searchPending and success then ex.matchesReady = false end
         else
             ex.count, ex.matchesReady = nil, false
         end
@@ -10018,6 +10127,7 @@ local function EnsureExpand(view)
     view:SetScript("OnShow", OpenGrid)
     view:SetScript("OnHide", function(self)
         self:UnregisterAllEvents()
+        merchantSearch.Reset(ex)
         if EllesmereUI.IS_FOREVER then EllesmereUI.UnwatchPad(self) end
     end)
     view:SetScript("OnSizeChanged", ex.updateSoon)
@@ -10623,7 +10733,10 @@ local function Skin_Merchant()
                 if not d.merchantLayoutBuilt or MerchantLayoutYields(f) then return end
                 -- Native tab and merchant refreshes can change which footer controls are shown.
                 RefreshMerchantFooter()
-                if d.merchantList then refreshList() end
+                if d.merchantList then
+                    merchantSearch.Reset(d.merchantList)
+                    refreshList()
+                end
                 if d.merchantGrid and not (ex.nativePaintHooks and ex.nativePaintHooks[f.selectedTab or 1]) then
                     ex.updateSoon()
                 end
@@ -10654,6 +10767,19 @@ BuildMerchantLayout = function(f, d)
         if not d.merchantList then
             local sf, child = CreateMerchantScrollList(f, d.merchantListFooter)
             d.merchantList, d.merchantListChild = sf, child
+            local refreshSearch = WSkin.Debounce(function()
+                if f:IsVisible() and not ex.yielded then UpdateCustomMerchantList(sf, child) end
+            end)
+            sf:SetScript("OnEvent", function(_, event, itemID, success)
+                if event == "ITEM_DATA_LOAD_RESULT" and merchantSearch.Resolve(sf, itemID, success) and success then
+                    refreshSearch()
+                end
+                merchantSearch.Watch(sf, sf)
+            end)
+            sf:HookScript("OnHide", function(self)
+                self:UnregisterEvent("ITEM_DATA_LOAD_RESULT")
+                merchantSearch.Reset(self)
+            end)
             WireMerchantControls(f, sf, function() UpdateCustomMerchantList(sf, child) end)
             if type(_G.MerchantFrame_UpdateItemQualityBorders) == "function" then
                 hooksecurefunc("MerchantFrame_UpdateItemQualityBorders", WSkin.Debounce(function()
@@ -10665,6 +10791,9 @@ BuildMerchantLayout = function(f, d)
                             local previous = row.listQuality
                             PaintMerchantListQuality(row, row.ItemButton.link, row.listIsBound)
                             if previous ~= row.listQuality then qualityChanged = true end
+                        else
+                            local border = GetFFD(row.ItemButton).qBorder
+                            if border then RaiseMerchantQualityOverlay(border) end
                         end
                     end
                     if qualityChanged and MerchantListSortMode() == "quality" then
