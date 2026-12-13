@@ -878,6 +878,7 @@ local function PaintWindowBorder(host, d)
         HandRoundBorder(d, nil)
         HandControlRing(host, d, nil)
     end
+    if d.windowIconBorderPainted then d.windowIconBorderPainted(host) end
 end
 
 function WSkin.SetWindowBorderDetails(frame, leftBg, paintDividers, opaque)
@@ -958,12 +959,13 @@ function WSkin.HandShellRing(d)
     end
 end
 
-function WSkin.RegisterWindowIconBorder(host, defaultEdge, tint, modeTab, pixelSampling)
+function WSkin.RegisterWindowIconBorder(host, defaultEdge, tint, modeTab, pixelSampling, afterPaint)
     local d = GetFFD(host)
     d.windowItemQuality = tint ~= nil
     d.windowBorderTint = tint
     d.windowModeTab = modeTab
     d.windowOpaqueBorder = true
+    d.windowIconBorderPainted = afterPaint
     WSkin.RegisterWindowBorder(host, defaultEdge, nil, nil, nil, nil, pixelSampling)
 end
 
