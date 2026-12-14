@@ -1414,7 +1414,7 @@ ns._UpdateButtonHealth = function(button, unit)
             else
                 r, g, b = GetHealthColor(unit, s)
             end
-            if mode == "classic" or mode == "customDynamic" or mode == "classReactive" then
+            if mode == "classic" or mode == "customDynamic" or mode == "classReactive" or mode == "effective" then
                 local a = (s.healthBarOpacity or 100) / 100
                 ns.RF_SetHealthFillAlpha(health, a, true)
                 health:SetStatusBarColor(r, g, b, a)

@@ -24,6 +24,16 @@ function ns.NPO_PickCastBorderColor(db, r, g, b, a)
     db.castBorderColor = { r = r, g = g, b = b, a = a or 1 }
 end
 
+function ns.NPO_EffectiveBarCfg(DB, DBVal, UpdatePreview)
+    return { type="toggle", text="Effective Health Color",
+        tooltip="Use effective health for the base enemy bar color instead of reaction, threat or NPC colors. Independent threat border and text colors remain available.",
+        getValue=function() return DBVal("effectiveHealthBarColor") == true end,
+        setValue=function(v)
+            DB().effectiveHealthBarColor = v
+            ns.RefreshAllSettings(); UpdatePreview()
+        end }
+end
+
 local function BuildDisplayBars(parent, y, ctx)
     local env = ns._NPO_OptEnv
     local BAR_W, DB, DBColor, DBVal = env.BAR_W, env.DB, env.DBColor, env.DBVal
@@ -417,8 +427,11 @@ local function BuildDisplayBars(parent, y, ctx)
             placeRow, h = W:DualRow(parent, y, anim.damage, anim.heal);  y = y - h
             anim.AddEditLook(placeRow._leftRegion, "dmg")
             anim.AddEditLook(placeRow._rightRegion, "heal")
+            if EllesmereUI.EffectiveHealth then
+                _, h = W:DualRow(parent, y, ns.NPO_EffectiveBarCfg(DB, DBVal, UpdatePreview), EllesmereUI.BlankRowCfg());  y = y - h
+            end
         else
-            _, h = W:DualRow(parent, y, smoothCfg, EllesmereUI.BlankRowCfg());  y = y - h
+            _, h = W:DualRow(parent, y, smoothCfg, EllesmereUI.EffectiveHealth and ns.NPO_EffectiveBarCfg(DB, DBVal, UpdatePreview) or EllesmereUI.BlankRowCfg());  y = y - h
         end
     end
 

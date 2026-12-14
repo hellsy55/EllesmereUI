@@ -222,7 +222,9 @@ function ns.NPO_PreviewSlotColor(slotKey)
     local env = ns._NPO_OptEnv
     local db, defaults = env.DB(), env.defaults
     local mode = ns.NP_SlotColorMode(slotKey, db)
-    if mode == "class" then
+    if mode == "effective" then
+        return { r = 0, g = 1, b = 0 }
+    elseif mode == "class" then
         return (db and db.enemyNameHostileColor) or defaults.hostile
     elseif mode == "level" then
         local r, g, b = EllesmereUI.GetLevelColor("player", UnitEffectiveLevel("player"), true)
@@ -1471,7 +1473,7 @@ local function BuildNameplatePreview(parent, parentW, mode)
                 local x, y = DBVal("rangeTextOffsetX") or 0, DBVal("rangeTextOffsetY") or 0
                 local el = DBVal("textSlotRight")
                 local to = (ns.IsNameElement(el) and nameFS) or (el == "level" and lvlText)
-                    or (el == "targetOfTarget" and pf._totFS) or (el == "custom" and pf._customFS.textSlotRight)
+                    or (el == "targetOfTarget" and pf._totFS) or (ns.NP_UsesCustomFS(el) and pf._customFS.textSlotRight)
                     or (el == "healthNumber" and hpNumber) or (el ~= "none" and hpText) or nil
                 rt:ClearAllPoints()
                 local room = to and to:IsShown() and ns.NP_RangeTextRoom(DB())
@@ -2238,7 +2240,7 @@ local function BuildNameplatePreview(parent, parentW, mode)
                 fs:SetPoint(point, health, anchor, xOff, yOff)
                 fs:SetTextColor(cr, cg, cb, 1)
                 fs:Show()
-            elseif element == "custom" then
+            elseif ns.NP_UsesCustomFS(element) then
                 local fs = pf._customFS[slotKey]
                 SetPVFont(fs, fontPath, fontSize, npOutline)
                 fs:SetParent(healthTextFrame)
@@ -2248,7 +2250,7 @@ local function BuildNameplatePreview(parent, parentW, mode)
                 fs:Show()
             end
             -- Per-slot Width % + Wrap mirrors runtime. At 100% (default) the FontString stays UNCONSTRAINED (SetWidth 0): a width box on a single-point-anchored FontString ignores SetJustifyH and drifts to centre, so only impose one below 100%.
-            local hfs = (element == "custom") and pf._customFS[slotKey]
+            local hfs = (ns.NP_UsesCustomFS(element)) and pf._customFS[slotKey]
                 or (element == "healthNumber") and hpNumber
                 or (element == "level") and lvlText
                 or (element == "targetOfTarget") and pf._totFS or hpText
@@ -2271,7 +2273,7 @@ local function BuildNameplatePreview(parent, parentW, mode)
             if not noClip and slotKey and DBVal(slotKey .. "Wrap") == true then hwrap = true end
             hfs:SetWordWrap(hwrap)
             hfs:SetMaxLines(hwrap and 2 or 1)
-            if element == "custom" and hw > 0 then ns.ReflowFontString(hfs) end
+            if ns.NP_UsesCustomFS(element) and hw > 0 then ns.ReflowFontString(hfs) end
         end
 
         -- Helper: position a health-related element in the top slot
@@ -2310,7 +2312,7 @@ local function BuildNameplatePreview(parent, parentW, mode)
                 fs:SetPoint("BOTTOM", health, "TOP", txOff, 4 + nameYOff + cpPush + tyOff)
                 fs:SetTextColor(cr, cg, cb, 1)
                 fs:Show()
-            elseif element == "custom" then
+            elseif ns.NP_UsesCustomFS(element) then
                 local fs = pf._customFS[slotKey]
                 SetPVFont(fs, fontPath, fontSize, npOutline)
                 namesUnit = pf._pvCustom(fs, slotKey)
@@ -2320,7 +2322,7 @@ local function BuildNameplatePreview(parent, parentW, mode)
                 fs:Show()
             end
             -- Per-slot Width % + Wrap mirrors runtime. Top slot is centered and stays unconstrained at 100% (see PlaceHealthInBar for why a width box mis-positions the text).
-            local hfs = (element == "custom") and pf._customFS[slotKey]
+            local hfs = (ns.NP_UsesCustomFS(element)) and pf._customFS[slotKey]
                 or (element == "healthNumber") and hpNumber
                 or (element == "level") and lvlText
                 or (element == "targetOfTarget") and pf._totFS or hpText
@@ -2396,7 +2398,7 @@ local function BuildNameplatePreview(parent, parentW, mode)
                 for _, info in ipairs(barSlotInfo) do
                     if info.key ~= nameSlotKey then
                         local el = info.slot
-                        if el == "custom" then
+                        if ns.NP_UsesCustomFS(el) then
                             usedWidth = usedWidth + ns.NP_CustomWidth(info.key, DB())
                         elseif el ~= "none" and not ns.IsNameElement(el) then
                             usedWidth = usedWidth + ns.EstimateHealthTextWidth(el)
@@ -2545,7 +2547,11 @@ local function BuildNameplatePreview(parent, parentW, mode)
         if (self._mode == "target" or self._mode == "focus") and DBVal(self._mode .. "ColorEnabled") then
             eic = DBVal(self._mode) or eic
         end
-        health:SetStatusBarColor(eic.r, eic.g, eic.b, 1)
+        if EllesmereUI.EffectiveHealth and DBVal("effectiveHealthBarColor") then
+            health:SetStatusBarColor(0, 1, 0, 1)
+        else
+            health:SetStatusBarColor(eic.r, eic.g, eic.b, 1)
+        end
 
         -- Cast text sizes, colors, and offsets
         local cns = DBVal("castNameSize") or defaults.castNameSize
@@ -2667,7 +2673,7 @@ local function BuildNameplatePreview(parent, parentW, mode)
                     anchor = lvlText
                 elseif slotTop == "targetOfTarget" then
                     anchor = pf._totFS
-                elseif slotTop == "custom" then
+                elseif ns.NP_UsesCustomFS(slotTop) then
                     anchor = pf._customFS.textSlotTop
                 elseif slotTop ~= "none" then
                     anchor = hpText

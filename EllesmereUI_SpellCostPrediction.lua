@@ -1,11 +1,11 @@
 if EUI_CLIENT_BLOCKED then return end -- pre-12.1 client failsafe (EllesmereUI_ClientGate.lua)
 -------------------------------------------------------------------------------
 -- EllesmereUI_SpellCostPrediction.lua
--- WoW FOREVER ONLY: Spell Cost Prediction on mana power bars.
+-- Spell Cost Prediction: Forever mana and native 12.2 power costs.
 --
 -- While a spell with a cast time is cast, the mana it will spend is drawn on
--- the bar in a lighter color, like Blizzard's player frame. Mana only: a bar
--- showing another power type draws nothing. The segment is a StatusBar at
+-- the bar in a distinct color, like Blizzard's player frame. Forever is mana
+-- only; XPTR uses the native cost for the displayed power type. The segment is a StatusBar at
 -- the fill's leading edge, filling back over it, in a holder that clips to
 -- the bar (secret-safe: max mana and the cost only reach SetMinMaxValues and
 -- SetValue, never a compare or arithmetic). It is laid out on each cast
@@ -40,7 +40,9 @@ if EUI_CLIENT_BLOCKED then return end -- pre-12.1 client failsafe (EllesmereUI_C
 -------------------------------------------------------------------------------
 
 local EllesmereUI = _G.EllesmereUI
-if not (EllesmereUI and EllesmereUI.IS_FOREVER) then return end
+if not EllesmereUI then return end
+local NATIVE = EllesmereUI.IS_122 and UnitPredictedPowerCost and UnitPowerAfterPredictedCost
+if not (EllesmereUI.IS_FOREVER or NATIVE) then return end
 
 local MANA = Enum.PowerType.Mana
 local WHITE = "Interface\\Buttons\\WHITE8X8"
@@ -59,14 +61,131 @@ local costRead = false     -- castCost holds this cast's read
 
 local SCP = {}
 EllesmereUI.SpellCostPrediction = SCP
+SCP.Native = not not NATIVE
+if NATIVE then
+    EVENTS[#EVENTS + 1] = "UNIT_POWER_FREQUENT"
+    EVENTS[#EVENTS + 1] = "UNIT_MAXPOWER"
+    EVENTS[#EVENTS + 1] = "UNIT_SPELLCAST_DELAYED"
+end
 
 -- Custom color, else Blizzard's mana prediction color, else a light blue.
 function SCP.Color(s)
+    if NATIVE and s then
+        if s.powerCostColorMode == "class" then
+            local _, token = UnitClass("player")
+            local c = token and EllesmereUI.GetClassColor(token)
+            if c then return c.r, c.g, c.b end
+        elseif s.powerCostColorMode == "accent" then
+            return EllesmereUI.ResolveActiveAccent()
+        end
+    end
     local c = s and s.powerCostColor
     if c then return c.r, c.g, c.b end
     local b = POWERBAR_PREDICTION_COLOR_MANA
     if b and b.GetRGB then return b:GetRGB() end
     return 0.40, 0.70, 1
+end
+
+-- Separate native overlay settings from the legacy Forever host. The shared
+-- gradient painter owns the endpoints and resets the flat texture on mode changes.
+local function OverlayColor(h, tex, solid, r, g, b, a)
+    local cfg = NATIVE and h.cb.Settings and h.cb.Settings()
+    local dir = cfg and cfg.powerCostGradientEnabled and (cfg.powerCostGradientDir or "HORIZONTAL")
+    local e = cfg and cfg.powerCostGradientColor
+    if solid then
+        EllesmereUI.Gradient.Solid(tex, dir, r, g, b, a,
+            e and e.r or 1, e and e.g or 1, e and e.b or 1, a)
+    elseif dir then
+        EllesmereUI.Gradient.Repaint(tex, dir, r, g, b, a,
+            e and e.r or 1, e and e.g or 1, e and e.b or 1, a)
+    else
+        EllesmereUI.Gradient.Forget(tex)
+        EllesmereUI.Gradient.Flat(tex, r, g, b, a)
+    end
+end
+
+-- Only an attached, opted-in Resource Bars host may publish a predicted text
+-- value. Never compare, divide or clamp a secret number in Lua.
+function SCP.TextValue(key, ptype)
+    local h = NATIVE and hosts[key]
+    if h and h.textActive and h.textPower == ptype then
+        return h.textValue, h.textFraction
+    end
+end
+
+-- A plain SavedVariables template wraps the existing prediction display only.
+-- Escape every literal percent; the one supported placeholder becomes a format
+-- argument. Color codes are generated from plain settings, never secret data.
+-- Cache per settings table, so an unchanged template does not allocate on ticks.
+local textFormats
+
+function SCP.TextFormat(cfg, valueFormat)
+    if not textFormats then textFormats = setmetatable({}, { __mode = "k" }) end
+    local template = cfg.predictedSpendingTextFormat
+    if type(template) ~= "string" then template = "%predictText" end
+    local c = cfg.predictedSpendingTextCustomColor and cfg.predictedSpendingTextColor
+    if type(c) ~= "table" then c = nil end
+    local r, g, b = c and c.r, c and c.g, c and c.b
+    local surround = cfg.predictedSpendingSurroundCustomColor and cfg.predictedSpendingSurroundColor
+    if type(surround) ~= "table" then surround = nil end
+    local sr, sg, sb = surround and surround.r, surround and surround.g, surround and surround.b
+    local memo = textFormats[cfg]
+    if memo and memo.template == template and memo.r == r and memo.g == g and memo.b == b
+        and memo.sr == sr and memo.sg == sg and memo.sb == sb and memo.kind == valueFormat then
+        return memo.fmt
+    end
+    local source = template
+    local token = "%predictText"
+    local f = template:find(token, 1, true)
+    -- A missing placeholder cannot silently erase the prediction.
+    if not f then template = token; f = 1 end
+    -- Only one value argument: later occurrences are literal text.
+    local function Escape(text) return (text:gsub("%%", "%%%%")) end
+    local function Colored(text, red, green, blue)
+        if text == "" or type(red) ~= "number" or type(green) ~= "number" or type(blue) ~= "number" then
+            return text
+        end
+        local function Byte(v) return math.floor(math.max(0, math.min(1, v)) * 255 + 0.5) end
+        return string.format("|cff%02x%02x%02x", Byte(red), Byte(green), Byte(blue)) .. text .. "|r"
+    end
+    local prefix = Colored(Escape(template:sub(1, f - 1)), sr, sg, sb)
+    local suffix = Colored(Escape(template:sub(f + #token)), sr, sg, sb)
+    local fmt = prefix .. Colored(valueFormat, r, g, b) .. suffix
+    textFormats[cfg] = { template = source, r = r, g = g, b = b,
+        sr = sr, sg = sg, sb = sb, kind = valueFormat, fmt = fmt }
+    return fmt
+end
+
+-- A value may be secret: forward it to the native formatter, not Lua arithmetic.
+function SCP.PaintText(fs, cfg, valueFormat, value)
+    local fmt = SCP.TextFormat(cfg, valueFormat)
+    fs:SetFormattedText(fmt, value)
+end
+
+local function SetTextPrediction(h, active, ptype, value, fractional)
+    local changed = (not not h.textActive) ~= active or (active and
+        (h.textPower ~= ptype or h.textFraction ~= fractional or
+         issecretvalue(value) or issecretvalue(h.textValue) or h.textValue ~= value))
+    h.textActive, h.textPower, h.textValue, h.textFraction = active, ptype, value, fractional
+    if changed and h.cb and h.cb.TextChanged then h.cb.TextChanged() end
+end
+
+local function PredictText(h, ptype, raw, scale)
+    local cfg = NATIVE and h.cb.Settings and h.cb.Settings()
+    if not (cfg and cfg.predictedSpendingText and (not h.cb.TextEnabled or h.cb.TextEnabled(cfg))) then
+        SetTextPrediction(h, false)
+        return
+    end
+    local value, fractional
+    if h.cb.Fractional and h.cb.Fractional() and type(raw) == "number" and not issecretvalue(raw) then
+        value = raw / scale
+        fractional = value ~= math.floor(value)
+    else
+        value = UnitPowerAfterPredictedCost("player", ptype)
+    end
+    if type(value) ~= "number" then SetTextPrediction(h, false); return end
+    if not issecretvalue(value) and value < 0 then value = 0; fractional = false end
+    SetTextPrediction(h, true, ptype, value, fractional)
 end
 
 -- The mana cost of the cast in flight, read once per cast (the first host
@@ -89,19 +208,255 @@ local function CastCost()
     return castCost
 end
 
--- Draws the cast's cost on one host bar, or hides its segment when the bar
--- does not show mana or the spell costs none. A draw stamps its inputs on
--- the host record for Stale.
+-- Draw or hide the current cast cost, and stamp the host inputs for Stale.
+local function Hide(h)
+    if h.seg then h.seg:Hide() end
+    if h.nativeLayer then h.nativeLayer.frame:Hide() end
+    if h.pipLayers then
+        for _, layer in pairs(h.pipLayers) do layer.frame:Hide() end
+    end
+    h.drawn = nil
+    if h.textActive then SetTextPrediction(h, false) end
+end
+
+-- A prediction is an interval inside a fixed, inset resource rectangle.
+-- Plain values use explicit offsets, not the native fill texture's snapped
+-- corners. Only secret values need the two invisible native edge drivers.
+local function LayoutSpan(layer, w, hgt)
+    local paint = layer.paint
+    paint:ClearAllPoints()
+    if w <= 0 or hgt <= 0 then paint:Hide(); return end
+    local frame = layer.frame
+    local lo, hi = layer.lo, layer.hi
+    if lo then
+        -- Fractions were computed exclusively from readable power values.
+        -- Anchor both corners to the same fixed rectangle, including thickness.
+        if layer.vert then
+            if layer.rev then
+                paint:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, -lo * hgt)
+                paint:SetPoint("BOTTOMRIGHT", frame, "TOPRIGHT", 0, -hi * hgt)
+            else
+                paint:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 0, lo * hgt)
+                paint:SetPoint("TOPRIGHT", frame, "BOTTOMRIGHT", 0, hi * hgt)
+            end
+        elseif layer.rev then
+            paint:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -lo * w, 0)
+            paint:SetPoint("BOTTOMLEFT", frame, "BOTTOMRIGHT", -hi * w, 0)
+        else
+            paint:SetPoint("TOPLEFT", frame, "TOPLEFT", lo * w, 0)
+            paint:SetPoint("BOTTOMRIGHT", frame, "BOTTOMLEFT", hi * w, 0)
+        end
+    else
+        -- The drivers have the same fixed bounds. Only their leading edge
+        -- determines the longitudinal extent; never inherit their thickness.
+        local cf, rf = layer.current:GetStatusBarTexture(), layer.remaining:GetStatusBarTexture()
+        if layer.vert then
+            paint:SetWidth(w)
+            if layer.rev then
+                paint:SetPoint("TOP", rf, "BOTTOM", 0, 0)
+                paint:SetPoint("BOTTOM", cf, "BOTTOM", 0, 0)
+            else
+                paint:SetPoint("BOTTOM", rf, "TOP", 0, 0)
+                paint:SetPoint("TOP", cf, "TOP", 0, 0)
+            end
+        else
+            paint:SetHeight(hgt)
+            if layer.rev then
+                paint:SetPoint("RIGHT", rf, "LEFT", 0, 0)
+                paint:SetPoint("LEFT", cf, "LEFT", 0, 0)
+            else
+                paint:SetPoint("LEFT", rf, "RIGHT", 0, 0)
+                paint:SetPoint("RIGHT", cf, "RIGHT", 0, 0)
+            end
+        end
+    end
+    paint:Show()
+end
+
+local function CreateSpan(owner, roundedOwner)
+    local frame = CreateFrame("Frame", nil, owner)
+    frame:EnableMouse(false)
+    frame:SetClipsChildren(true)
+    frame:Hide()
+    local paint = CreateFrame("Frame", nil, frame)
+    paint:EnableMouse(false)
+    local fill = paint:CreateTexture(nil, "OVERLAY")
+    fill:SetAllPoints(paint)
+    fill:SetColorTexture(1, 1, 1, 1)
+    EllesmereUI.PP.DisablePixelSnap(fill)
+    if EllesmereUI.RoundedAttach then
+        EllesmereUI.RoundedAttach(roundedOwner, fill)
+        if owner ~= roundedOwner and owner._fill then EllesmereUI.RoundedAttach(owner, fill) end
+    end
+    local layer = { frame = frame, paint = paint, fill = fill }
+    -- Our own inset frame follows its owner's size, including animated builds.
+    -- No polling and no layout work while the prediction is hidden.
+    frame:SetScript("OnSizeChanged", function(self, w, hgt)
+        if self:IsShown() and layer.ready then LayoutSpan(layer, w, hgt) end
+    end)
+    return layer
+end
+
+local function SetSpan(layer, owner, lower, upper, current, remaining, vert, rev, level, mask, plain)
+    local frame = layer.frame
+    layer.ready = nil
+    local pixel = EllesmereUI.PP.perfect / owner:GetEffectiveScale()
+    -- Leave a physical-pixel safety margin across the fill axis, and a smaller
+    -- margin at segment joins. Keep both axes inside even when scaled.
+    local xInset = pixel * (vert and 0.75 or 0.25)
+    local yInset = pixel * (vert and 0.25 or 0.75)
+    if layer.xInset ~= xInset or layer.yInset ~= yInset then
+        frame:ClearAllPoints()
+        frame:SetPoint("TOPLEFT", owner, "TOPLEFT", xInset, -yInset)
+        frame:SetPoint("BOTTOMRIGHT", owner, "BOTTOMRIGHT", -xInset, yInset)
+        layer.xInset, layer.yInset = xInset, yInset
+    end
+    frame:SetFrameLevel(level)
+    layer.paint:SetFrameLevel(level)
+    layer.vert, layer.rev = vert, rev
+    if plain then
+        local span = upper - lower
+        layer.lo = math.max(0, math.min(1, (remaining - lower) / span))
+        layer.hi = math.max(0, math.min(1, (current - lower) / span))
+        if layer.current then layer.current:Hide(); layer.remaining:Hide() end
+        if layer.hi <= layer.lo then frame:Hide(); return false end
+    else
+        layer.lo, layer.hi = nil, nil
+        if not layer.current then
+            local function Driver()
+                local sb = CreateFrame("StatusBar", nil, frame)
+                sb:SetAllPoints(frame)
+                sb:SetStatusBarTexture(WHITE)
+                EllesmereUI.PP.DisablePixelSnap(sb:GetStatusBarTexture())
+                sb:SetStatusBarColor(1, 1, 1, 0)
+                return sb
+            end
+            layer.current, layer.remaining = Driver(), Driver()
+        end
+        local c, rem = layer.current, layer.remaining
+        local dir = vert and "VERTICAL" or "HORIZONTAL"
+        c:SetOrientation(dir); rem:SetOrientation(dir)
+        c:SetReverseFill(rev); rem:SetReverseFill(rev)
+        c:SetMinMaxValues(lower, upper); rem:SetMinMaxValues(lower, upper)
+        c:SetValue(current); rem:SetValue(remaining)
+        c:Show(); rem:Show()
+    end
+    if layer.mask ~= mask then
+        if layer.mask then layer.fill:RemoveMaskTexture(layer.mask) end
+        if mask then layer.fill:AddMaskTexture(mask) end
+        layer.mask = mask
+    end
+    layer.ready = true
+    frame:Show()
+    LayoutSpan(layer, frame:GetWidth(), frame:GetHeight())
+    return true
+end
+
+-- Stay above the resource fill (including active threshold bands), but below
+-- the row's separator and stock bevel. The old fixed +12/+1 covered chrome.
+local function PipLevel(pip)
+    local level = pip:GetFrameLevel() + 1
+    local function Above(bar)
+        if bar and bar:IsShown() then level = math.max(level, bar:GetFrameLevel() + 1) end
+    end
+    Above(pip._secretBar); Above(pip._secretThreshBar); Above(pip._bandResetBar)
+    if pip._bandBars then
+        for i = 1, #pip._bandBars do Above(pip._bandBars[i]) end
+    end
+    local row = pip:GetParent()
+    local function Below(chrome)
+        if chrome and chrome:IsShown() then level = math.min(level, chrome:GetFrameLevel() - 1) end
+    end
+    Below(row._erbSep); Below(row._blizzShadeFrame)
+    return math.max(pip:GetFrameLevel(), level)
+end
+
+local function ShowPips(h, ptype, cost)
+    local pips, n, orientation = h.cb.Pips()
+    if not pips or not n or n < 1 then Hide(h); return end
+    local scale = UnitPowerDisplayMod(ptype)
+    if issecretvalue(scale) or type(scale) ~= "number" or scale < 1 then Hide(h); return end
+    local current = UnitPower("player", ptype, true)
+    local remaining = UnitPowerAfterPredictedCost("player", ptype, true)
+    if type(current) ~= "number" or type(remaining) ~= "number" then Hide(h); return end
+    local plain = not issecretvalue(current) and not issecretvalue(remaining)
+    local r, g, b, a = h.cb.Color(h.bar)
+    h.pipLayers = h.pipLayers or {}
+    local vert = orientation ~= "HORIZONTAL"
+    local rev = vert and orientation ~= "VERTICAL_UP"
+    for i = 1, n do
+        local pip = pips[i]
+        local spending = not plain or math.min(i * scale, current) > math.max((i - 1) * scale, remaining)
+        if spending and pip and pip:IsShown() then
+            local layer = h.pipLayers[i]
+            if not layer then
+                layer = CreateSpan(pip, pip:GetParent())
+                h.pipLayers[i] = layer
+            end
+            if SetSpan(layer, pip, (i - 1) * scale, i * scale, current, remaining,
+                vert, rev, PipLevel(pip), pip._blizzMask, plain) then
+                OverlayColor(h, layer.fill, true, r, g, b, a)
+            end
+        elseif h.pipLayers[i] then h.pipLayers[i].frame:Hide() end
+    end
+    for i, layer in pairs(h.pipLayers) do
+        if i > n then layer.frame:Hide() end
+    end
+    h.drawn = castSeq
+    PredictText(h, ptype, remaining, scale)
+end
+
+local function ShowNativeBar(h, ptype)
+    local power = h.bar
+    local current = UnitPower("player", ptype)
+    local remaining = UnitPowerAfterPredictedCost("player", ptype)
+    local upper = UnitPowerMax("player", ptype)
+    if type(current) ~= "number" or type(remaining) ~= "number" or type(upper) ~= "number" then Hide(h); return end
+    local plain = not issecretvalue(current) and not issecretvalue(remaining) and not issecretvalue(upper)
+    if not issecretvalue(upper) and upper <= 0 then Hide(h); return end
+    local layer = h.nativeLayer
+    if not layer then
+        layer = CreateSpan(power, power:GetParent())
+        h.nativeLayer = layer
+    end
+    local vert = power:GetOrientation() == "VERTICAL"
+    local rev = power:GetReverseFill() and true or false
+    local mask = h.cb.Mask and h.cb.Mask(power)
+    if SetSpan(layer, power, 0, upper, current, remaining, vert, rev,
+        power:GetFrameLevel() + 1, mask, plain) then
+        local r, g, b, a = h.cb.Color(power)
+        -- Keep the continuous bar's texture, but never use its moving fill
+        -- corners for positioning. Re-seat the path when the gradient turns off.
+        local pfill = power:GetStatusBarTexture()
+        local path = pfill and pfill:GetTexture() or WHITE
+        local cfg = h.cb.Settings()
+        local gradient = cfg and cfg.powerCostGradientEnabled and true or false
+        if layer.path ~= path or layer.gradient ~= gradient then
+            layer.fill:SetTexture(path)
+            EllesmereUI.PP.DisablePixelSnap(layer.fill)
+            layer.path, layer.gradient = path, gradient
+        end
+        OverlayColor(h, layer.fill, false, r, g, b, a)
+    end
+    h.drawn = castSeq
+    PredictText(h, ptype)
+end
+
 local function Show(h)
     local power, seg, cb = h.bar, h.seg, h.cb
     h.drawn = nil
-    local pfill = power:GetStatusBarTexture()
     local ptype = cb.PowerType(power)
-    local cost = pfill and not issecretvalue(ptype) and ptype == MANA and CastCost()
-    if not cost then
-        if seg then seg:Hide() end
-        return
+    if issecretvalue(ptype) or type(ptype) ~= "number" then Hide(h); return end
+    local cost
+    if NATIVE then cost = UnitPredictedPowerCost("player", ptype)
+    elseif ptype == MANA then cost = CastCost() end
+    if type(cost) == "nil" or (not issecretvalue(cost) and (not cost or cost <= 0)) then
+        Hide(h); return
     end
+    if cb.Pips then ShowPips(h, ptype, cost); return end
+    if NATIVE and cb.Settings then ShowNativeBar(h, ptype); return end
+    local pfill = power:GetStatusBarTexture()
+    if not pfill then Hide(h); return end
     if not seg then
         local clip = CreateFrame("Frame", nil, power)
         clip:SetAllPoints(power)
@@ -118,7 +473,9 @@ local function Show(h)
         h.texPath = path
         seg:SetStatusBarTexture(path)
         local fill = seg:GetStatusBarTexture()
-        if fill then EllesmereUI.PP.DisablePixelSnap(fill) end
+        if fill then
+            EllesmereUI.PP.DisablePixelSnap(fill)
+        end
     end
     local fill = seg:GetStatusBarTexture()
     local mask = cb.Mask and cb.Mask(power) or nil
@@ -160,7 +517,7 @@ local function Show(h)
     seg:SetReverseFill(not rev)
     local r, g, b, a = cb.Color(power)
     seg:SetStatusBarColor(r, g, b, a)
-    seg:SetMinMaxValues(0, UnitPowerMax("player", MANA))
+    seg:SetMinMaxValues(0, UnitPowerMax("player", ptype))
     seg:SetValue(cost)
     seg:Show()
     h.drawn = castSeq
@@ -172,7 +529,9 @@ end
 -- one drawn, or an input of that draw moved (the bar's fill object or
 -- texture, its direction or level, the color, the mask).
 local function Stale(h)
-    if h.drawn ~= castSeq or not h.seg:IsShown() then return true end
+    if NATIVE and h.cb.Settings then return true end
+    if h.cb.Pips then return true end
+    if h.drawn ~= castSeq or not h.seg or not h.seg:IsShown() then return true end
     local bar, cb = h.bar, h.cb
     local pfill = bar:GetStatusBarTexture()
     if pfill ~= h.pfill or (pfill:GetTexture() or WHITE) ~= h.texPath
@@ -189,16 +548,18 @@ end
 
 local function HideAll()
     for _, h in pairs(hosts) do
-        if h.seg then h.seg:Hide() end
+        Hide(h)
     end
 end
 
 local function OnEvent(_, event, _, guid, spellID)
     -- A form change mid-cast (mana returns) draws the cast on the new type.
-    if event == "UNIT_DISPLAYPOWER" then
-        if castGUID then
+    if event == "UNIT_DISPLAYPOWER" or (NATIVE and (event == "UNIT_POWER_FREQUENT" or event == "UNIT_MAXPOWER" or event == "UNIT_SPELLCAST_DELAYED")) then
+        if type(castGUID) ~= "nil" then
+            local powerEvent = event == "UNIT_POWER_FREQUENT" or event == "UNIT_MAXPOWER"
             for _, h in pairs(hosts) do
-                if h.bar:IsVisible() then Show(h) end
+                local token = powerEvent and h.cb.PowerToken and h.cb.PowerToken()
+                if h.bar:IsVisible() and (not token or issecretvalue(guid) or type(guid) ~= "string" or token == guid) then Show(h) end
             end
         end
         return
@@ -262,13 +623,13 @@ local function OnHostShow(bar)
     local h = built[bar]
     if hosts[h.key] == h then
         Listen()
-        if castGUID then Show(h) end
+        if type(castGUID) ~= "nil" then Show(h) end
     end
 end
 
 local function OnHostHide(bar)
     local h = built[bar]
-    if hosts[h.key] == h then Listen() end
+    if hosts[h.key] == h then Hide(h); Listen() end
 end
 
 -- A resize during a cast (a style pass, a scale change) keeps the segment's
@@ -300,20 +661,20 @@ function SCP.Attach(key, bar, cb)
     local old = hosts[key]
     local fresh = old ~= h or h.cb ~= cb
     if fresh then
-        if old and old ~= h and old.seg then old.seg:Hide() end
+        if old and old ~= h then Hide(old) end
         h.cb, h.key = cb, key
         hosts[key] = h
         Listen()
     end
     -- A cast already in flight is laid out again when this attach is new or
     -- the rebuild behind it moved an input of the last draw.
-    if castGUID and bar:IsVisible() and (fresh or Stale(h)) then Show(h) end
+    if type(castGUID) ~= "nil" and bar:IsVisible() and (fresh or Stale(h)) then Show(h) end
 end
 
 function SCP.Detach(key)
     local h = hosts[key]
     if not h then return end
     hosts[key] = nil
-    if h.seg then h.seg:Hide() end
+    Hide(h)
     Listen()
 end

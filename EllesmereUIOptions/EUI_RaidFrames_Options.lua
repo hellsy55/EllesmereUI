@@ -841,6 +841,11 @@ initFrame:SetScript("OnEvent", function(self)
     }
     local healthColorOrder = { "class", "classReactive", "dark", "classic", "custom", "customDynamic" }
 
+    if EllesmereUI.EffectiveHealth then
+        healthColorValues.effective = "Effective Health Color"
+        healthColorOrder[#healthColorOrder + 1] = "effective"
+    end
+
     local absorbStyleValues = {
         ["none"]            = "None",
         ["striped"]         = "Striped",

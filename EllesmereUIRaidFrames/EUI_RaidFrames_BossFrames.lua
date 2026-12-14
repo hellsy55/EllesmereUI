@@ -468,6 +468,19 @@ end
 
 -- One-time construction of the container, the five buttons, click-cast registration and per-unit
 -- trackers. Buttons are created hidden; the secure visibility drivers own show/hide after that.
+-- These small groups do not use the roster absorb coalescer. Listen to the
+-- shield event only when a visible boss can display an effective health text.
+FB.SyncEffectiveTextEvents = function()
+    local s = db and (ns._scaledProfile or db.profile)
+    local want = (EllesmereUI.EffectiveHealth and s and (FB.visCount or 0) > 0
+        and ns.RF_TextPlan(s).effective) and true or false
+    if FB.effectiveEv == want then return end
+    FB.effectiveEv = want
+    for i, tracker in ipairs(FB.trackers) do
+        if want then tracker:RegisterUnitEvent("UNIT_ABSORB_AMOUNT_CHANGED", "boss" .. i)
+        else tracker:UnregisterEvent("UNIT_ABSORB_AMOUNT_CHANGED") end
+    end
+end
 FB.EnsureBuilt = function()
     if FB.built then return end
     FB.built = true
@@ -503,10 +516,12 @@ FB.EnsureBuilt = function()
             FB.Update(self)
             FB.ApplyRange(self)
             FB.UpdateRangeTicker()
+            FB.SyncEffectiveTextEvents()
         end)
         b:HookScript("OnHide", function(self)
             FB.visCount = math.max(0, (FB.visCount or 0) - 1)
             FB.UpdateRangeTicker()
+            FB.SyncEffectiveTextEvents()
         end)
 
         -- Hover highlight (these are our own buttons; hooks are safe)
@@ -669,6 +684,7 @@ FB.ApplyStyle = function(owner)
 
         FB.StyleVisuals(b, s, w, h, texPath, bgc, dark)
     end
+    if owner == FB then FB.SyncEffectiveTextEvents() end
 end
 
 -- The size-dependent part of FB.StyleVisuals (the health bar's height, the text widths): all a

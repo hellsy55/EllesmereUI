@@ -616,7 +616,7 @@ function NameplateFrame:UpdateNameWidth()
         for _, key in ipairs(ns._npBarTextKeys) do
             if key ~= nameSlot then
                 local el = GetTextSlot(key)
-                if el == "custom" then
+                if ns.NP_UsesCustomFS(el) then
                     usedWidth = usedWidth + ns.NP_CustomWidth(key)
                 elseif el ~= "none" and not ns.IsNameElement(el) then
                     usedWidth = usedWidth + EstimateHealthTextWidth(el)

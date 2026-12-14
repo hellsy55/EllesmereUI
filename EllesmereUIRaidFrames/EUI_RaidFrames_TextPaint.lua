@@ -46,7 +46,7 @@ local KIND = {
 
 local MODES = {
     hp = { percent = true, percentNoSign = true, number = true,
-        numberPercent = true, percentNumber = true, missing = true },
+        numberPercent = true, percentNumber = true, missing = true, effectivepct = true, effectivepctnosign = true, effectivehp = true, effectiveboth = true },
     pp = { percent = true, percentNoSign = true, number = true,
         numberPercent = true, percentNumber = true },
     ha = { amount = true, short = true },
@@ -109,8 +109,10 @@ local function Build(s)
                     local r = p.reads or {}
                     p.reads = r
                     for cls in pairs(e.reads) do r[cls] = true end
+                    if e.reads.effective then p.effective = true end
                 end
             end
+            if kind == "hp" and (mode == "effectivepct" or mode == "effectivepctnosign" or mode == "effectivehp" or mode == "effectiveboth") then p.effective = true end
             local l = p[kind]
             if not l then l = {}; p[kind] = l end
             l[#l + 1] = e
@@ -118,7 +120,7 @@ local function Build(s)
             p.bySlot[i] = e
         end
     end
-    p.tick = (p.hp or p.ha or p.pp or (p.reads and p.reads.hp)) and true or nil
+    p.tick = (p.hp or p.ha or p.pp or (p.reads and (p.reads.hp or p.reads.effective))) and true or nil
     return p
 end
 
@@ -532,8 +534,8 @@ function ns.RF_TextHealth(d, unit, pct, gone, allCustom)
     l = allCustom and p.custom
     if l then
         for j = 1, #l do PaintCustom(pool[l[j].i], l[j], unit, s, d) end
-    elseif p.reads and p.reads.hp then
-        RepaintCustom(d, unit, "hp")
+    elseif p.reads and (p.reads.hp or p.reads.effective) then
+        RepaintCustom(d, unit, "hp", "effective")
     end
 end
 

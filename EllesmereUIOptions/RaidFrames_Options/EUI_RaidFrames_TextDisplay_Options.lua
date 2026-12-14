@@ -29,6 +29,17 @@ local MODE_ORDER = {
     ha = { "none", "---", "short", "amount" },
     custom = { "none", "---", "custom" },
 }
+if EllesmereUI.EffectiveHealth then
+    MODE_VALUES.hp.effectivepct = "Effective Health %"
+    MODE_VALUES.hp.effectivepctnosign = "Effective Health % (No Sign)"
+    MODE_VALUES.hp._menuOpts = { fitTextLabels = true }
+    MODE_VALUES.hp.effectivehp = "Effective Health Text"
+    MODE_VALUES.hp.effectiveboth = "Effective Health | Health %"
+    MODE_ORDER.hp[#MODE_ORDER.hp + 1] = "effectivepct"
+    MODE_ORDER.hp[#MODE_ORDER.hp + 1] = "effectivepctnosign"
+    MODE_ORDER.hp[#MODE_ORDER.hp + 1] = "effectivehp"
+    MODE_ORDER.hp[#MODE_ORDER.hp + 1] = "effectiveboth"
+end
 -- The mode a text shown from "+ Add Text" starts with.
 local FIRST_MODE = { hp = "percent", pp = "percent", ha = "short" }
 -- The level in front of the name, as the name tile's dropdown names it.

@@ -484,6 +484,26 @@ PF.SyncShownEvents = function()
             end
         end
     end
+    -- Effective-health texts need a shield-only value edge even when pet heal
+    -- prediction is disabled. Reuse the existing unit-pair trackers.
+    local effective = false
+    if want and EllesmereUI.EffectiveHealth then
+        local s = PF.active and PF.StyleSource()
+        effective = (s and ns.RF_TextPlan(s).effective) and true or false
+        if not effective then
+            s = PF.ownerActive and PF.PartySource()
+            effective = (s and ns.RF_TextPlan(s).effective) and true or false
+        end
+    end
+    if PF.effectiveEv ~= effective then
+        PF.effectiveEv = effective
+        if PF.shownEv == want then
+            for _, tr in ipairs(PF.trackers) do
+                if effective then tr.frame:RegisterUnitEvent("UNIT_ABSORB_AMOUNT_CHANGED", tr.u1, tr.u2)
+                else tr.frame:UnregisterEvent("UNIT_ABSORB_AMOUNT_CHANGED") end
+            end
+        end
+    end
     if PF.shownEv == want then return end
     PF.shownEv = want
     if want then
@@ -514,6 +534,7 @@ PF.TrackerEvents = function(tr, on)
     end
     for _, ev in ipairs(PF.EVENTS) do f:RegisterUnitEvent(ev, tr.u1, tr.u2) end
     if PF.predEv then f:RegisterUnitEvent("UNIT_HEAL_PREDICTION", tr.u1, tr.u2) end
+    if PF.effectiveEv then f:RegisterUnitEvent("UNIT_ABSORB_AMOUNT_CHANGED", tr.u1, tr.u2) end
     if tr.u1 == "pet" then
         f:RegisterUnitEvent("UNIT_IN_RANGE_UPDATE", tr.u2)
     else
@@ -858,6 +879,10 @@ PF.PaintHealth = function(b, u)
         PF.PaintCurve(b._health, u, mode, raw, (s.healthBarOpacity or 100) / 100)
     end
 end
+PF.PaintEffectiveText = function(b, u)
+    local st = FB.txs[b]
+    if st and st._txP and st._txP.effective then PF.PaintHealth(b, u) end
+end
 PF.PaintName = function(b, u)
     if UnitExists(u) then FB.PaintName(b, u, FB.Source(b)) end
 end
@@ -878,6 +903,8 @@ PF.OnTrackerEvent = function(_, event, u)
         paint = PF.PaintName
     elseif event == "UNIT_HEAL_PREDICTION" then
         paint = PF.PaintPredEv
+    elseif event == "UNIT_ABSORB_AMOUNT_CHANGED" then
+        paint = PF.PaintEffectiveText
     elseif event == "UNIT_MAXHEALTH" then
         paint = PF.PaintHealthMax
     end

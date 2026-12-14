@@ -234,6 +234,9 @@ local defaults = {
     -- and Border Size effects on friendly plates too.
     friendlyTargetBorderFx = false,
     friendlyBarColor = { r = 0.314, g = 0.800, b = 0.408 },
+    friendlyHealthTextMode = "normal",
+    friendlyEffectiveColorMode = "none",
+    effectiveHealthBarColor = false,
     -- Name Only target highlights (EUI_Nameplates_AlliedColors.lua): one toggle +
     -- color per entity type (below). All off by default.
     -- Show Friendly Pet Nameplates has no default: nil means the user never

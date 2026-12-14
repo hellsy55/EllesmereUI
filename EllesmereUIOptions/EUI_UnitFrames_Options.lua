@@ -1726,6 +1726,25 @@ initFrame:SetScript("OnEvent", function(self)
     }
     local btbTextOrder = { "none", "---", "custom", "---", "name", "perhp", "perhpnosign", "curhpshort", "healthshort", "curmaxhp", "missinghp", "perhpnum", "both", "perpp", "curpp", "curmaxpp", "curhp_curpp", "perhp_perpp" }
 
+    if EllesmereUI.EffectiveHealth then
+        healthTextValues.effectivepct = "Effective Health %"
+        healthTextValues.effectivepctnosign = "Effective Health % (No Sign)"
+        healthTextValues._menuOpts = { fitTextLabels = true }
+        btbTextValues._menuOpts = { fitTextLabels = true }
+        healthTextValues.effectivehp = "Effective Health Text"
+        healthTextValues.effectiveboth = "Effective Health | Health %"
+        btbTextValues.effectivepct = healthTextValues.effectivepct
+        btbTextValues.effectivepctnosign = healthTextValues.effectivepctnosign
+        btbTextValues.effectivehp = healthTextValues.effectivehp
+        btbTextValues.effectiveboth = healthTextValues.effectiveboth
+        for _, order in ipairs({ healthTextOrder, healthTextOrderBoss, healthTextOrderPlayer, healthTextOrderTargetFocus, btbTextOrder }) do
+            order[#order + 1] = "effectivepct"
+            order[#order + 1] = "effectivepctnosign"
+            order[#order + 1] = "effectivehp"
+            order[#order + 1] = "effectiveboth"
+        end
+    end
+
     -- Class theme portrait icons: full-size versions of the sidebar class art.
     local ICONS_PATH = "Interface\\AddOns\\EllesmereUI\\media\\icons\\"
     local CLASS_FULL_SPRITE_BASE = ICONS_PATH .. "class-full\\"

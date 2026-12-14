@@ -162,7 +162,9 @@ function ns.UFO_BuildTextSlots(W, parent, y, opts)
     -- Remove in the house BAD red with the close X at the row's right edge: 12px,
     -- at the list delete buttons' 0.75 alpha; both brighten on hover.
     textValues.none = "Remove"
+    local menuOpts = textValues._menuOpts
     textValues._menuOpts = {
+        fitTextLabels = menuOpts and menuOpts.fitTextLabels,
         icon = function(key)
             if key == "none" then return "Interface\\AddOns\\EllesmereUI\\media\\icons\\eui-close.png" end
         end,

@@ -642,6 +642,19 @@ local function UpdatePrimaryBar()
     primaryBar:SetValue(cur)
 
     if pp.textFormat ~= "none" and not _G._ERB_TextHiddenByForm(pp) then
+        local textCur, textPct, prediction = cur, pctRaw, nil
+        if pp.predictedSpending and pp.predictedSpendingText then
+            local scp = EllesmereUI.SpellCostPrediction
+            local predicted = scp and scp.Native and scp.TextValue("erb", cachedPrimary)
+            if type(predicted) == "number" then
+                textCur, prediction = predicted, scp
+                -- There is no native predicted-percent API. Keep the actual
+                -- percent when either operand is secret; never do secret math.
+                if not issecretvalue(predicted) and not issecretvalue(mx) and mx > 0 then
+                    textPct = min(100, max(0, predicted / mx * 100))
+                end
+            end
+        end
         -- Stamped only when the text is actually written, so a form-hidden
         -- stretch can never leave a stale string behind for a repeated value.
         if not (vmClean and primaryBar._txtCur == cur and primaryBar._txtMx == mx
@@ -654,26 +667,27 @@ local function UpdatePrimaryBar()
             -- Custom builds its own text: the presets' percent string is made for them only.
             local percentText
             if fmt ~= "custom" then
-                percentText = format("%d", pctRaw) .. ((pp.showPercent == false) and "" or "%")
+                percentText = format("%d", textPct) .. ((pp.showPercent == false) and "" or "%")
             end
             local txt
             if fmt == "smart" then
                 local isPercent = EllesmereUI.IsSmartPowerPercent and EllesmereUI.IsSmartPowerPercent(cachedPrimary)
-                txt = isPercent and percentText or ns.AbbreviateValue(cur, "power")
+                txt = isPercent and percentText or ns.AbbreviateValue(textCur, "power")
             elseif fmt == "both" then
-                txt = ns.AbbreviateValue(cur, "power") .. " | " .. percentText
+                txt = ns.AbbreviateValue(textCur, "power") .. " | " .. percentText
             elseif fmt == "curpp" then
-                txt = ns.AbbreviateValue(cur, "power")
+                txt = ns.AbbreviateValue(textCur, "power")
             elseif fmt == "curmaxpp" then
-                txt = ns.AbbreviateValue(cur, "power") .. " / " .. ns.AbbreviateValue(mx, "power")
+                txt = ns.AbbreviateValue(textCur, "power") .. " / " .. ns.AbbreviateValue(mx, "power")
             elseif fmt == "perpp" then
                 txt = percentText
             elseif fmt == "custom" then
-                txt = ns.ERB_CustomText(ns.ERB_PowerTags, pp.textCustomFormat, cur, mx, pctRaw)
+                txt = ns.ERB_CustomText(ns.ERB_PowerTags, pp.textCustomFormat, textCur, mx, textPct)
             else
-                txt = ns.AbbreviateValue(cur, "power")
+                txt = ns.AbbreviateValue(textCur, "power")
             end
-            primaryBar._text:SetText(txt)
+            if prediction then prediction.PaintText(primaryBar._text, pp, "%s", txt)
+            else primaryBar._text:SetText(txt) end
         end
         primaryBar._text:Show()
     else
@@ -1470,6 +1484,12 @@ IP.UpdateText = function()
     if stacks == IP.lastTextStacks then return end
     IP.lastTextStacks = stacks
     secondaryFrame._countText:SetText(stacks > 0 and tostring(stacks) or "")
+end
+
+function ns.ERB_PredictedSecondaryText(sp, ptype)
+    if not (sp.predictedSpending and sp.predictedSpendingText) then return end
+    local scp = EllesmereUI.SpellCostPrediction
+    if scp and scp.Native then return scp.TextValue("erbSecondary", ptype) end
 end
 
 local function UpdateSecondaryResource()
@@ -2276,10 +2296,19 @@ local function UpdateSecondaryResource()
                 elseif pType and sp.showPercent and UnitPowerPercent then
                     -- Percent
                     local pct = UnitPowerPercent("player", pType, true, CurveConstants and CurveConstants.ScaleTo100) or 0
-                    ct:SetFormattedText("%d%%", pct)
+                    local predicted = ns.ERB_PredictedSecondaryText(sp, pType)
+                    if type(predicted) == "number" then
+                        if not issecretvalue(predicted) and not issecretvalue(maxC) and maxC > 0 then
+                            pct = min(100, max(0, predicted / maxC * 100))
+                        end
+                        EllesmereUI.SpellCostPrediction.PaintText(ct, sp, "%d%%", pct)
+                    else ct:SetFormattedText("%d%%", pct) end
                 elseif pType then
                     -- Value: bare current for the power bars (no "/ max").
-                    ct:SetFormattedText("%s", cur)
+                    local predicted = ns.ERB_PredictedSecondaryText(sp, pType)
+                    if type(predicted) == "number" then
+                        EllesmereUI.SpellCostPrediction.PaintText(ct, sp, "%s", predicted)
+                    else ct:SetFormattedText("%s", cur) end
                 elseif sp.showMaxStacks == false then
                     -- Current count only (Devourer "Show Max Stacks" off).
                     ct:SetFormattedText("%s", cur)
@@ -2620,7 +2649,10 @@ local function UpdateSecondaryResource()
                         shown = math.floor(pct * maxC / 100 + 0.5)
                     end
                 end
-                secondaryFrame._countText:SetText(shown)
+                local predicted, fractional = ns.ERB_PredictedSecondaryText(sp, powerType)
+                if type(predicted) == "number" then
+                    EllesmereUI.SpellCostPrediction.PaintText(secondaryFrame._countText, sp, fractional and "%.1f" or "%s", predicted)
+                else secondaryFrame._countText:SetText(shown) end
             end
         else
             -- Clean-value path: normal boolean comparisons
@@ -2876,7 +2908,10 @@ local function UpdateSecondaryResource()
         end
 
         if sp.showText and secondaryFrame._countText then
-            if frac > 0 and powerType ~= PT.ESSENCE then
+            local predicted, fractional = ns.ERB_PredictedSecondaryText(sp, powerType)
+            if type(predicted) == "number" then
+                EllesmereUI.SpellCostPrediction.PaintText(secondaryFrame._countText, sp, fractional and "%.1f" or "%s", predicted)
+            elseif frac > 0 and powerType ~= PT.ESSENCE then
                 secondaryFrame._countText:SetText(format("%.1f", preciseCur))
             else
                 secondaryFrame._countText:SetText(tostring(cur))
@@ -3119,8 +3154,48 @@ end
 -- is covered by its fill (see the hash tick overlay). Read on a cast start and
 -- by a repeat attach during one, never per power event.
 if EllesmereUI.SpellCostPrediction then
+    if EllesmereUI.SpellCostPrediction.Native then
+        local barTypes = { MAELSTROM_BAR = PT.MAELSTROM, INSANITY_BAR = PT.INSANITY,
+            FOCUS_BAR = PT.FOCUS, LUNAR_POWER_BAR = PT.LUNAR_POWER }
+        local function SecondaryPower()
+            local c = cachedSecondary
+            if not c then return end
+            if c.type == "points" and not c.onTarget and type(c.power) == "number" then return c.power end
+            if c.type == "bar" then return barTypes[c.power] end
+        end
+        local function SecondaryColor()
+            local sp = _G._ERB_ResolveSecondaryCfg()
+            local r, g, b = EllesmereUI.SpellCostPrediction.Color(sp)
+            return r, g, b, ((sp and sp.fillOpacity) or 100) / 100
+        end
+        local function SecondaryTextChanged()
+            if ns.SecSt then ns.SecSt.gen = nil end
+            UpdateSecondaryResource()
+        end
+        ns.ERB_COST_SECONDARY_BAR = { PowerType = SecondaryPower, Color = SecondaryColor,
+            Settings = function() return _G._ERB_ResolveSecondaryCfg() end, TextChanged = SecondaryTextChanged,
+            PowerToken = function() return ns.ERB_PowerToken(SecondaryPower()) end,
+            TextEnabled = function(sp) return sp.showText end,
+            Mask = function() return secondaryFrame and secondaryFrame._blizzBarMask end }
+        ns.ERB_COST_SECONDARY_PIPS = { PowerType = SecondaryPower, Color = SecondaryColor,
+            Settings = function() return _G._ERB_ResolveSecondaryCfg() end, TextChanged = SecondaryTextChanged,
+            PowerToken = function() return ns.ERB_PowerToken(SecondaryPower()) end,
+            TextEnabled = function(sp) return sp.showText end,
+            Fractional = function() return cachedSecondary and cachedSecondary.frac end,
+            Pips = function()
+                local sp = _G._ERB_ResolveSecondaryCfg()
+                return pips, cachedSecondary and cachedSecondary.max or 5, sp.pipOrientation or "HORIZONTAL"
+            end }
+    end
     ns.ERB_COST_HOST = {
         PowerType = function() return cachedPrimary end,
+        Settings = function() return _G._ERB_ResolvePowerCfg() end,
+        PowerToken = function() return ns.ERB_PowerToken(cachedPrimary) end,
+        TextEnabled = function(pp) return pp.textFormat ~= "none" and not _G._ERB_TextHiddenByForm(pp) end,
+        TextChanged = function()
+            if primaryBar then primaryBar._txtGen = nil end
+            UpdatePrimaryBar()
+        end,
         Color = function()
             local pp = _G._ERB_ResolvePowerCfg()
             local r, g, b = EllesmereUI.SpellCostPrediction.Color(pp)
@@ -3257,8 +3332,10 @@ local function UpdateVisibility()
         -- no mana on a shared profile) hears no cast events. Every form change
         -- refreshes cachedPrimary before this pass.
         if EllesmereUI.SpellCostPrediction then
-            if (vis == true or vis == "mouseover") and pp.powerCostPrediction
-               and cachedPrimary == PT.MANA then
+            local native = EllesmereUI.SpellCostPrediction.Native
+            local on = native and pp.predictedSpending or (not native and pp.powerCostPrediction)
+            if (vis == true or vis == "mouseover") and on
+               and ((native and type(cachedPrimary) == "number") or cachedPrimary == PT.MANA) then
                 EllesmereUI.SpellCostPrediction.Attach("erb", primaryBar._sb, ns.ERB_COST_HOST)
             else
                 EllesmereUI.SpellCostPrediction.Detach("erb")
@@ -3296,6 +3373,15 @@ local function UpdateVisibility()
             secondaryFrame:SetAlpha(ns.ResolveBarAlpha(sp))
         else
             EllesmereUI.SetElementVisibility(secondaryFrame, false)
+        end
+        local scp = EllesmereUI.SpellCostPrediction
+        if scp and scp.Native then
+            local cb = cachedSecondary and (cachedSecondary.type == "points" and ns.ERB_COST_SECONDARY_PIPS
+                or cachedSecondary.type == "bar" and ns.ERB_COST_SECONDARY_BAR)
+            if (vis == true or vis == "mouseover") and not artOn and sp.predictedSpending and cb and cb.PowerType() then
+                local host = cb.Pips and secondaryFrame or (secondaryBar and (secondaryBar._sb or secondaryBar))
+                if host then scp.Attach("erbSecondary", host, cb) else scp.Detach("erbSecondary") end
+            else scp.Detach("erbSecondary") end
         end
     end
 

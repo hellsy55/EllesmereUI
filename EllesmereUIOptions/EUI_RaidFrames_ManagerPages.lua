@@ -989,7 +989,7 @@ local function BuildBaseDetailDM(frame, fontPath)
           end },
         { type = "dropdown", text = "Growth Direction", values = GROW_VALUES, order = GROW_ORDER,
           getValue = function() return p.debuffGrowDirection or "LEFT" end,
-          setValue = function(v) p.debuffGrowDirection = v; DmApply() end }); sy = sy - hh
+          setValue = function(v) p.debuffGrowDirection = v; DmApply(); EllesmereUI:RefreshPage() end }); sy = sy - hh
     do
         local rgn = posRow2._leftRegion
         EllesmereUI.BuildInlineCog(rgn, { icon = EllesmereUI.DIRECTIONS_ICON,
@@ -1005,18 +1005,29 @@ local function BuildBaseDetailDM(frame, fontPath)
         })
     end
 
-    -- Row: Icons Per Row | Spacing. The key predates this UI (its row
-    -- died with the Auras tab): >= 2 wraps -- rows for horizontal growth,
-    -- COLUMNS for vertical (12.1 flow axis) -- with the stored
-    -- debuffWrapDirection convention deciding the stack side.
+    -- The stored wrap axis is shared by the base and separate dispel location.
+    -- CENTER retains its existing edge-derived seating; directional runs can
+    -- explicitly pick the perpendicular axis.
+    local grow = p.debuffGrowDirection or "LEFT"
+    local vertical = grow == "UP" or grow == "DOWN"
     _, hh = W:DualRow(frame, sy,
+        { type = "dropdown", text = "Wrap Direction",
+          values = vertical and { LEFT = "Left", RIGHT = "Right" } or { UP = "Up", DOWN = "Down" },
+          order = vertical and { "LEFT", "RIGHT" } or { "UP", "DOWN" },
+          disabled = function() return (p.debuffGrowDirection or "LEFT") == "CENTER" end,
+          disabledTooltip = "Center growth wraps away from the anchored edge",
+          getValue = function() return ns.RF_DebuffWrapDirection(p.debuffGrowDirection or "LEFT",
+              p.debuffWrapDirection, p.debuffPosition or "bottomright") end,
+          setValue = function(v) p.debuffWrapDirection = v; DmApply() end },
         { type = "slider", text = "Icons Per Row", min = 0, max = 20, step = 1, trackWidth = 120,
-          tooltip = "Icons wrap to a new row after this many. Below 2 means no wrapping.",
+          tooltip = "Icons wrap to a new row or column after this many. Below 2 means no wrapping.",
           getValue = function() return p.debuffPerRow or 5 end,
-          setValue = function(v) p.debuffPerRow = v; DmApply() end },
+          setValue = function(v) p.debuffPerRow = v; DmApply() end }); sy = sy - hh
+    _, hh = W:DualRow(frame, sy,
         { type = "slider", pixel = true, text = "Spacing", min = -1, max = 10, step = 1, trackWidth = 120,
           getValue = function() return p.debuffSpacing or 1 end,
-          setValue = function(v) p.debuffSpacing = v; DmApply() end }); sy = sy - hh
+          setValue = function(v) p.debuffSpacing = v; DmApply() end },
+        EllesmereUI.BlankRowCfg()); sy = sy - hh
 
     -- Display: the legacy debuff style keys (retired Auras tab), which the
     -- base grid and icon tiles read directly. CC glow settings are
@@ -1950,6 +1961,7 @@ function ns.DMP_RefreshPreview()
         local sel = (dmSel == "base" and not dmInhSel)
             or (dmInhSel and dmInhSel.id == "base") or false
         local basePos = p.debuffPosition or "bottomright"
+        local baseWrap = ns.RF_DebuffWrapDirection(p.debuffGrowDirection or "LEFT", p.debuffWrapDirection, basePos)
         local baseCenterEdge
         if (p.debuffGrowDirection or "LEFT") == "CENTER" then
             baseCenterEdge = (string.find(basePos, "top", 1, true) and "TOP")
@@ -1966,14 +1978,13 @@ function ns.DMP_RefreshPreview()
             -- CENTER-growth vertical seat: live seats the edge from POSITION
             -- (ResolveFlowAnchor), falling back to wrap only when the position
             -- names neither side. Other growth modes keep wrap as the cross-axis.
-            vAlign = baseCenterEdge or ((p.debuffWrapDirection == "DOWN") and "TOP" or "BOTTOM"),
+            vAlign = baseCenterEdge or ((baseWrap == "DOWN") and "TOP" or "BOTTOM"),
             -- Base wrap: rows follow the stored debuffWrapDirection (the
             -- runtime's cross-axis source); vertical growth wraps columns
             -- by its LEFT/RIGHT reading.
             perRow = p.debuffPerRow or 5,
-            wrapV = (baseCenterEdge and ((baseCenterEdge == "TOP") and "DOWN" or "UP"))
-                or ((p.debuffWrapDirection == "DOWN") and "DOWN" or "UP"),
-            wrapH = (p.debuffWrapDirection == "LEFT") and "LEFT" or "RIGHT",
+            wrapV = (baseWrap == "DOWN") and "DOWN" or "UP",
+            wrapH = (baseWrap == "LEFT") and "LEFT" or "RIGHT",
             offX = p.debuffOffsetX or 0,
             offY = p.debuffOffsetY or 0,
             alpha = (sel or allVis) and 1 or 0.5,

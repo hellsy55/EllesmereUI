@@ -28,6 +28,41 @@ local EMPTY = {}
 local HB = {}
 EllesmereUI.HealthBars = HB
 
+-- Effective health is a native 12.2 calculation. Keep a separate lazy calculator
+-- from the absorb painters, whose clamp modes and state have other consumers.
+if EllesmereUI.IS_122 and CreateUnitHealPredictionCalculator and UnitGetDetailedHealPrediction then
+    local EH, calc, percentCurve = {}
+    EllesmereUI.EffectiveHealth = EH
+    local function Read(unit)
+        if not calc then calc = CreateUnitHealPredictionCalculator() end
+        if not calc.GetEffectiveHealth or not calc.EvaluateEffectiveHealthPercent then return end
+        UnitGetDetailedHealPrediction(unit, nil, calc)
+        return calc
+    end
+    function EH.Amount(unit)
+        local c = Read(unit)
+        if c then return c:GetEffectiveHealth() end
+        return UnitHealth(unit)
+    end
+    function EH.Percent(unit)
+        local c = Read(unit)
+        if not c then return UnitHealthPercent(unit, true, CurveConstants.ScaleTo100) end
+        if not percentCurve then
+            percentCurve = C_CurveUtil.CreateCurve()
+            percentCurve:SetType(Enum.LuaCurveType.Linear)
+            -- Scale without the stock 0..1 curve's upper clamp.
+            percentCurve:AddPoint(0, 0)
+            percentCurve:AddPoint(10000, 1000000)
+        end
+        return c:EvaluateEffectiveHealthPercent(percentCurve)
+    end
+    function EH.Color(unit, curve)
+        local c = Read(unit)
+        if c then return c:EvaluateEffectiveHealthPercent(curve) end
+        return UnitHealthPercent(unit, true, curve)
+    end
+end
+
 -- group: where EllesmereUI draws the bar. anim: Health Animations covers it.
 -- mine: My Damage Colors works there (enemy plates only).
 HB.PLACES = {

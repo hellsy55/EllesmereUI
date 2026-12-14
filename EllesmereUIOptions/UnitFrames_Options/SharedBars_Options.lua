@@ -221,7 +221,7 @@ function ns.UFO_BuildHealthBarSection(parent, y, ctx)
                   setDir = function(v) SSet("gradientDir", v); ReloadAndUpdate(); UpdatePreview() end,
                   start = function()
                       local mode = SVal("healthColorMode", "none")
-                      if mode == "classic" then return 0, 1, 0 end
+                      if mode == "classic" or mode == "effective" then return 0, 1, 0 end
                       if mode == "customDynamic" then
                           local c = SGet("dynamicColor100")
                           if c then return c.r, c.g, c.b end
@@ -605,9 +605,10 @@ function ns.UFO_BuildHealthBarSection(parent, y, ctx)
                 -- (cog popups have no color row type).
                 { type="dropdown", label="Dynamic Color",
                   tooltip="Colors the bar by remaining health instead of a flat color.",
-                  values={ none="Off", classic="Classic",
-                           customDynamic="Custom Colors", classReactive="Class Reactive" },
-                  order={ "none", "classic", "customDynamic", "classReactive" },
+                  values=EllesmereUI.EffectiveHealth and { none="Off", classic="Classic", customDynamic="Custom Colors", classReactive="Class Reactive", effective="Effective Health Color" }
+                      or { none="Off", classic="Classic", customDynamic="Custom Colors", classReactive="Class Reactive" },
+                  order=EllesmereUI.EffectiveHealth and { "none", "classic", "customDynamic", "classReactive", "effective" }
+                      or { "none", "classic", "customDynamic", "classReactive" },
                   get=function() return SVal("healthColorMode", "none") end,
                   -- RefreshPage re-runs the stop swatches' show/hide pass.
                   set=function(v) SSet("healthColorMode", v); ReloadAndUpdate(); UpdatePreview(); EllesmereUI:RefreshPage() end },
@@ -2459,7 +2460,7 @@ function ns.UFO_BuildPowerBarSection(parent, y, ctx)
     -- Type, which keeps its height when hidden. Built with the engine
     -- (EllesmereUI_SpellCostPrediction.lua, nil off Forever) loaded: the
     -- color and the preview read its color rule.
-    if optState.selectedUnit == "player" and EllesmereUI.SpellCostPrediction then
+    if optState.selectedUnit == "player" and EllesmereUI.IS_FOREVER and EllesmereUI.SpellCostPrediction then
         local costRow
         costRow, h = W:DualRow(parent, y,
             { type="toggle", text="Spell Cost Prediction",

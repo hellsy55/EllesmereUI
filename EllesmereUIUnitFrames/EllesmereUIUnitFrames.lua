@@ -2734,7 +2734,7 @@ do
         if not mode or mode == "none" or not unit then return false end
         if not (C_CurveUtil and UnitHealthPercent) then return false end
         local curve
-        if mode == "classic" then
+        if mode == "classic" or mode == "effective" then
             curve = GetClassicCurve()
         elseif mode == "customDynamic" then
             curve = GetDynamicCurve(s)
@@ -2745,7 +2745,10 @@ do
         else
             return false
         end
-        local color = UnitHealthPercent(unit, true, curve)
+        local eh = EllesmereUI.EffectiveHealth
+        local color
+        if mode == "effective" and eh then color = eh.Color(unit, curve)
+        else color = UnitHealthPercent(unit, true, curve) end
         if not (color and color.GetRGB) then return false end
         local r, g, b = color:GetRGB()
         return true, r, g, b, issecretvalue(r)
@@ -2804,7 +2807,9 @@ do
     function ns.UF_PreviewDynamicColor(s, pct01)
         local mode = s and s.healthColorMode
         if not mode or mode == "none" then return nil end
-        if mode == "classic" then
+        if mode == "effective" then
+            return ns.UF_ResolveClassicColor(math.min(1, pct01 + 0.30))
+        elseif mode == "classic" then
             return ns.UF_ResolveClassicColor(pct01)
         elseif mode == "customDynamic" then
             return ns.UF_ResolveDynamicColor(s, pct01)

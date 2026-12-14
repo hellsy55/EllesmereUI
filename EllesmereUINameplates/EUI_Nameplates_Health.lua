@@ -45,6 +45,27 @@ end)
 -- one (EUI_Nameplates_Cast.lua: a value change of the unit the plate shows,
 -- while Smooth Health Bars or Relaxed Animations is on); every other paint (a
 -- new unit, the first paint, a settings pass) passes none and lands at once.
+-- Paint only opted-in channels. Never compare or cache secret RGB values.
+-- The optional bar mode replaces the base reaction color, not the existing
+-- cast/debuff overlays or independent threat border/name channels.
+function ns.NP_PaintEffectiveColors(plate, unit)
+    local E = ns._npEffectiveFS
+    local bar = EllesmereUI.EffectiveHealth and p and p.effectiveHealthBarColor == true
+    if not bar and not (E and E[1]) then return end
+    local col = ns.NP_EffectiveColor(unit)
+    if not col then return end
+    local r, g, b = col:GetRGB()
+    if bar then
+        plate.health:SetStatusBarColor(r, g, b)
+        plate._lastHCr, plate._lastHCg, plate._lastHCb = nil, nil, nil
+    end
+    if E then
+        for i = 1, #E do
+            local fs = plate[E[i]]
+            if fs then fs:SetTextColor(r, g, b, 1) end
+        end
+    end
+end
 function NameplateFrame:UpdateHealthValues(ease)
     local unit = self.unit
     if not unit then return end
@@ -338,6 +359,7 @@ function NameplateFrame:UpdateHealthValues(ease)
     -- Custom texts reading health or absorbs: outside the value memo, since an
     -- absorb moves without the health. Off until a slot shows one.
     if ca and ca._cuTick then self:PaintCustomTexts("tick") end
+    ns.NP_PaintEffectiveColors(self, unit)
     -- Target texts ride the health tick too, throttled in RefreshTargetTexts.
     if ns._npTgtTexts then self:RefreshTargetTexts(false, "tgtOnly") end
 
@@ -409,6 +431,7 @@ function NameplateFrame:UpdateHealthColor()
         self._lastHCr, self._lastHCg, self._lastHCb = hr, hg, hb
         self.health:SetStatusBarColor(hr, hg, hb)
     end
+    ns.NP_PaintEffectiveColors(self, unit)
     -- Color Casting Enemies: tints over the bar for the tier GetReactionColor marked.
     if self._castSeen then ns.NP_ApplyCastTints(self, ns._reactionCastTier, ns._reactionCastLit, folded) end
     -- Threat Colors "Border" / "Text" channels -- the SECOND signal. Both off by default,

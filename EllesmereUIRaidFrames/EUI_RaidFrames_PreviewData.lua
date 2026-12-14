@@ -138,9 +138,9 @@ local function ApplyPreviewData(f, index, roles, classTokens)
             local dfr, dfg, dfb, dfa = EllesmereUI.GetDarkModeFill()
             f._health:SetStatusBarColor(dfr, dfg, dfb, 1)
             ns.RF_SetHealthFillAlpha(f._health, dfa, false)
-        elseif mode == "classic" then
+        elseif mode == "classic" or mode == "effective" then
             ns.RF_SetHealthFillAlpha(f._health, fa, true)
-            local pct = healthPct / 100
+            local pct = math.min(1, (healthPct + (mode == "effective" and 30 or 0)) / 100)
             local r = pct < 0.5 and 1 or (1 - (pct - 0.5) * 2)
             local g = pct > 0.5 and 1 or (pct * 2)
             f._health:SetStatusBarColor(r, g, 0, fa)

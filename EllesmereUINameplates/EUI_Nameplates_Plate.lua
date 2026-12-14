@@ -761,7 +761,7 @@ function NameplateFrame:AddCustomText(ca, slotKey, slot)
     local e = cu[n]
     if not e then e = {}; cu[n] = e end
     e.fs, e.slot, e.c = fs, slotKey, c
-    e.tick = (c.reads.hp or c.reads.abs) and true or false
+    e.tick = (c.reads.hp or c.reads.abs or c.reads.effective) and true or false
     e.tgt = c.reads.tgt and true or false
     -- The health tick's target refresh skips what its own tick paint just wrote.
     e.tgtOnly = e.tgt and not e.tick
@@ -872,7 +872,7 @@ function NameplateFrame:ApplyHealthTextAppearance()
             fs:SetWordWrap(lwrap)
             fs:SetMaxLines(lwrap and 2 or 1)
             fs:Show()
-        elseif element == "custom" then
+        elseif ns.NP_UsesCustomFS(element) then
             self:AddCustomText(ca, slot.key, slot)
         end
     end
@@ -928,7 +928,7 @@ function NameplateFrame:ApplyHealthTextAppearance()
         fs:SetWordWrap(lwrap)
         fs:SetMaxLines(lwrap and 2 or 1)
         fs:Show()
-    elseif topElement == "custom" then
+    elseif ns.NP_UsesCustomFS(topElement) then
         self:AddCustomText(ca, "textSlotTop")
     end
     ca._count = ci

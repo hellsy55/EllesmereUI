@@ -616,6 +616,17 @@ function ns.UFO_BuildUnitPreview(parent, unitKey, side)
             if content == "level" then return levelText
             elseif content == "levelname" then return levelText .. " | " .. _pvName()
             else return _pvName() .. " | " .. levelText end
+        elseif content == "effectivepct" or content == "effectivepctnosign" or content == "effectivehp" or content == "effectiveboth" then
+            local maxHP = UnitHealthMax("player") or 1
+            local pct = (optState._previewHealthPct or 0.70) + 0.30
+            if content == "effectivepct" or content == "effectivepctnosign" then
+                local fmt = _G._EUI_TextDecimals and "%.1f" or "%.0f"
+                if content == "effectivepct" then fmt = fmt .. "%%" end
+                return string.format(fmt, pct * 100)
+            end
+            local value = _pvAbbrev(math.floor(maxHP * pct), "health")
+            if content == "effectiveboth" then return value .. " | " .. _pvPct(optState._previewHealthPct or 0.70) .. "%" end
+            return value
         elseif content == "both" or content == "bothdash" or content == "curhpshort" or content == "healthshort" or content == "curmaxhp" or content == "missinghp" or content == "perhp" or content == "perhpnosign" or content == "perhpnum" or content == "perhpnumdash" then
             local maxHP = UnitHealthMax("player") or 1
             local pct = optState._previewHealthPct or 0.70
@@ -691,6 +702,11 @@ function ns.UFO_BuildUnitPreview(parent, unitKey, side)
                 elseif key == "hp:max" then v = EllesmereUI.FormatFullValue(maxHP)
                 elseif key == "hp:max:abr" then v = _pvAbbrev(maxHP, "maxHealth")
                 elseif key == "hp:pct" then v = _pvPct(optState._previewHealthPct or 0.70)
+                elseif key == "hp:effective" then v = EllesmereUI.FormatFullValue(curHP + math.floor(maxHP * 0.30))
+                elseif key == "hp:effective:abr" then v = _pvAbbrev(curHP + math.floor(maxHP * 0.30), "health")
+                elseif key == "hp:effective:pct" or key == "hp:effective:pct:int" then
+                    local fmt = key == "hp:effective:pct" and _G._EUI_TextDecimals and "%.1f" or "%.0f"
+                    v = string.format(fmt, ((optState._previewHealthPct or 0.70) + 0.30) * 100)
                 elseif key == "hp:missing" then v = EllesmereUI.FormatFullAmount(maxHP - curHP)
                 elseif key == "hp:missing:abr" then v = (maxHP - curHP == 0) and "" or _pvAbbrev(maxHP - curHP, "health")
                 elseif key == "pp" then v = EllesmereUI.FormatFullValue(curPP)
@@ -805,7 +821,7 @@ function ns.UFO_BuildUnitPreview(parent, unitKey, side)
             local barW = s.frameWidth or 181
             if rc ~= "none" then
                 local UF_TEXT_PADDING = 10
-                local ufTW = { both = 75, curhpshort = 38, healthshort = 38, curmaxhp = 75, missinghp = 38, curmaxpp = 75, perhp = 38, perpp = 38, curpp = 38, curhp_curpp = 75, perhp_perpp = 75, level = 24 }
+                local ufTW = { both = 75, effectiveboth = 75, effectivehp = 38, effectivepct = 38, effectivepctnosign = 30, curhpshort = 38, healthshort = 38, curmaxhp = 75, missinghp = 38, curmaxpp = 75, perhp = 38, perpp = 38, curpp = 38, curhp_curpp = 75, perhp_perpp = 75, level = 24 }
                 local rightUsed = (ufTW[rc] or 0) + UF_TEXT_PADDING
                 if rc == "custom" then
                     rightUsed = ns.UF_EstimateTextWidth(rc, s.rightTextCustomFormat, true)
@@ -2957,7 +2973,7 @@ function ns.UFO_BuildUnitPreview(parent, unitKey, side)
             -- Spell Cost Prediction eyeball (player, WoW Forever): the last
             -- third of the fill in the prediction color, as during a cast.
             -- Mana only, as live.
-            if unitKey == "player" and EllesmereUI.SpellCostPrediction and pf._powerFill
+            if unitKey == "player" and EllesmereUI.IS_FOREVER and EllesmereUI.SpellCostPrediction and pf._powerFill
                and ns._ufShowPowerCostPreview and s.powerCostPrediction == true
                and UnitPowerType("player") == Enum.PowerType.Mana then
                 local seg = pf._pvCostSeg

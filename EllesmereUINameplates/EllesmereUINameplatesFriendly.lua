@@ -1046,12 +1046,14 @@ local function PaintFriendlyColors(plate, unit, fp)
                 local nc = (fp and fp.friendlyNameColor) or ns.defaults.friendlyNameColor
                 plate.name:SetTextColor(nc.r, nc.g, nc.b)
             end
+            if plate.unit and plate.PaintEffectiveColor then plate:PaintEffectiveColor(fp) end
             return
         end
     end
     local nr, ng, nb = GetFriendlyNPCColor()
     plate.health:SetStatusBarColor(nr, ng, nb)
     plate.name:SetTextColor(nr, ng, nb)
+    if plate.unit and plate.PaintEffectiveColor then plate:PaintEffectiveColor(fp) end
 end
 ns.NP_PaintFriendlyColors = PaintFriendlyColors   -- the options page's player sample
 
@@ -2349,6 +2351,8 @@ function FriendlyFrame:SetUnit(unit, nameplate)
 
     -- A pooled plate may have been released while the side changed.
     SyncHealthTextSide(self)
+    self._effectiveEvents = nil
+    self:SyncEffectiveHealth()
     self:UpdateHealth()
     self:UpdateName()
     self:UpdateRaidIcon()
@@ -2367,6 +2371,7 @@ end
 
 function FriendlyFrame:ClearUnit()
     self:UnregisterAllEvents()
+    self._effectiveEvents, self._effectiveText = nil, nil
     self.name:SetText("")
     -- Clear sub text only if any was drawn (_subOff 4/nil = already empty).
     -- _subOff itself survives the pool round-trip: the next UpdateSubText
@@ -2393,6 +2398,41 @@ function FriendlyFrame:ClearUnit()
     self:ClearAllPoints()
 end
 
+-- Only full friendly plates already owned by EUI use these settings. No
+-- additional Blizzard frame access or instance/name-only override is installed.
+function FriendlyFrame:SyncEffectiveHealth()
+    local fp = FP()
+    local c = EllesmereUI.EffectiveHealth and fp and not fp.friendlyHideHealthText and ns.NP_FriendlyHealthCompiled(fp)
+    self._effectiveText = c or nil
+    local mode = EllesmereUI.EffectiveHealth and fp and fp.friendlyEffectiveColorMode
+    local want = ((c and (c.reads.effective or c.reads.abs or c.reads.hp)) or mode == "bar" or mode == "both"
+        or (mode == "text" and not fp.friendlyHideHealthText)) and true or false
+    if self._effectiveEvents == want then return end
+    self._effectiveEvents = want
+    if want then
+        self:RegisterUnitEvent("UNIT_ABSORB_AMOUNT_CHANGED", self.unit)
+        self:RegisterUnitEvent("UNIT_MAXHEALTH", self.unit)
+    else
+        self:UnregisterEvent("UNIT_ABSORB_AMOUNT_CHANGED")
+        self:UnregisterEvent("UNIT_MAXHEALTH")
+    end
+end
+function FriendlyFrame:PaintEffectiveColor(fp)
+    local mode = EllesmereUI.EffectiveHealth and fp and fp.friendlyEffectiveColorMode
+    if mode ~= "text" and mode ~= "bar" and mode ~= "both" then
+        if self._effectiveTextColor then self.hpText:SetTextColor(1, 1, 1, 1); self._effectiveTextColor = nil end
+        return
+    end
+    local text = (mode == "text" or mode == "both") and not fp.friendlyHideHealthText
+    local bar = mode == "bar" or mode == "both"
+    if not text and self._effectiveTextColor then self.hpText:SetTextColor(1, 1, 1, 1); self._effectiveTextColor = nil end
+    if not text and not bar then return end
+    local col = ns.NP_EffectiveColor(self.unit)
+    if not col then return end
+    local r, g, b = col:GetRGB()
+    if text then self.hpText:SetTextColor(r, g, b, 1); self._effectiveTextColor = true end
+    if bar then self.health:SetStatusBarColor(r, g, b) end
+end
 function FriendlyFrame:UpdateHealth()
     local unit = self.unit
     if not unit then return end
@@ -2406,7 +2446,9 @@ function FriendlyFrame:UpdateHealth()
         self.health:SetMinMaxValues(0, UnitHealthMax(unit))
         self.health:SetValue(UnitHealth(unit))
     end
-    if UnitIsDeadOrGhost(unit) then
+    if self._effectiveText then
+        ns.NP_PaintCustom(self.hpText, self._effectiveText, unit)
+    elseif UnitIsDeadOrGhost(unit) then
         self.hpText:SetText("0%")
     elseif UnitHealthPercent then
         local fp = FP()
@@ -2418,6 +2460,7 @@ function FriendlyFrame:UpdateHealth()
     else
         self.hpText:SetText("")
     end
+    self:PaintEffectiveColor(FP())
 end
 
 function FriendlyFrame:UpdateName()
@@ -2583,6 +2626,8 @@ function FriendlyFrame:ApplyTarget()
 end
 
 function FriendlyFrame:UNIT_HEALTH()  self:UpdateHealth() end
+function FriendlyFrame:UNIT_ABSORB_AMOUNT_CHANGED() self:UpdateHealth() end
+function FriendlyFrame:UNIT_MAXHEALTH() self:UpdateHealth() end
 function FriendlyFrame:UNIT_NAME_UPDATE()  self:UpdateName() end
 
 -------------------------------------------------------------------------------
@@ -2801,6 +2846,7 @@ end
 function ns.RefreshFriendlyHealthText()
     for _, plate in pairs(friendlyPlates) do
         SyncHealthTextSide(plate)
+        plate:SyncEffectiveHealth()
         plate:UpdateHealth()
     end
 end
@@ -2810,6 +2856,11 @@ end
 function ns.NP_SyncFriendlyHealthTextSide()
     for _, plate in pairs(friendlyPlates) do
         SyncHealthTextSide(plate)
+        if EllesmereUI.EffectiveHealth then
+            local was = plate._effectiveEvents or plate._effectiveText
+            plate:SyncEffectiveHealth()
+            if was or plate._effectiveEvents or plate._effectiveText then plate:UpdateHealth() end
+        end
     end
 end
 

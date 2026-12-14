@@ -158,8 +158,8 @@ local function BuildVisualBars(parent, y, W, onSection, EYE)
                             end
 
                             -- Fill color only moves in gradient modes.
-                            if s.healthColorMode == "classic" then
-                                local pct = st.current / 100
+                            if s.healthColorMode == "classic" or s.healthColorMode == "effective" then
+                                local pct = math.min(1, (st.current + (s.healthColorMode == "effective" and 30 or 0)) / 100)
                                 local r = pct < 0.5 and 1 or (1 - (pct - 0.5) * 2)
                                 local g = pct > 0.5 and 1 or (pct * 2)
                                 f._health:SetStatusBarColor(r, g, 0, (s.healthBarOpacity or 100) / 100)

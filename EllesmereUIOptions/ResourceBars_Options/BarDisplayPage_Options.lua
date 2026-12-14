@@ -21,6 +21,133 @@ function ns.ERB_BuildBarDisplayPage(pageName, parent, yOffset)
 
     parent._showRowDivider = true
 
+    local function PredictionRows(key, rebuild, leftCfg)
+        local function cfg() return DB()[key] end
+        local function off() return not cfg().predictedSpending end
+        local function RefreshPrediction() rebuild(); EllesmereUI:RefreshPage() end
+        local function Mode() return cfg().powerCostColorMode or "custom" end
+        local function SetMode(m) cfg().powerCostColorMode = m; RefreshPrediction() end
+        local function Alpha(m) return function() return Mode() == m and 1 or 0.3 end end
+        local function ClassRGB()
+            local _, token = UnitClass("player")
+            local c = token and EllesmereUI.GetClassColor(token)
+            if c then return c.r, c.g, c.b, 1 end
+            return 1, 1, 1, 1
+        end
+        local function AccentRGB()
+            local r, g, b = EllesmereUI.ResolveActiveAccent()
+            return r, g, b, 1
+        end
+        local function CustomRGB()
+            local c = cfg().powerCostColor
+            if c then return c.r, c.g, c.b, 1 end
+            local b = POWERBAR_PREDICTION_COLOR_MANA
+            if b and b.GetRGB then local r, g, b2 = b:GetRGB(); return r, g, b2, 1 end
+            return 0.40, 0.70, 1, 1
+        end
+        local function SetCustom(r, g, b)
+            local c = cfg()
+            c.powerCostColor, c.powerCostColorMode = { r = r, g = g, b = b }, "custom"
+            RefreshPrediction()
+        end
+        local function EndRGB()
+            local c = cfg().powerCostGradientColor
+            return c and c.r or 1, c and c.g or 1, c and c.b or 1, 1
+        end
+        local function SetEnd(r, g, b)
+            cfg().powerCostGradientColor = { r = r, g = g, b = b }
+            RefreshPrediction()
+        end
+        local function StartMode(id, label, follows, color)
+            return { id = id, label = label, follows = follows, color = color,
+                on = function() return Mode() == id end,
+                set = function() SetMode(id) end }
+        end
+        local predictionCfg = { type = "toggle", text = "Predicted Resource Spending",
+            tooltip = "Show the resources the current cast is predicted to consume.",
+            getValue = function() return cfg().predictedSpending == true end,
+            setValue = function(v) cfg().predictedSpending = v; RefreshPrediction() end }
+        local predictionRow, predictionRegion
+        if leftCfg then
+            predictionRow, h = W:DualRow(parent, y, leftCfg, predictionCfg); y = y - h
+            predictionRegion = predictionRow._rightRegion
+        else
+            predictionRow, h = W:DualRow(parent, y, predictionCfg, EllesmereUI.BlankRowCfg()); y = y - h
+            predictionRegion = predictionRow._leftRegion
+        end
+        local spendingSwatches = {
+            { tooltip = "Gradient", hasAlpha = false, getValue = EndRGB, setValue = SetEnd,
+              gradientPicker = EllesmereUI.GradientPickerKeys(cfg, "powerCostGradientEnabled", "powerCostGradientDir", RefreshPrediction, {
+                  start = function() local r, g, b = EllesmereUI.SpellCostPrediction.Color(cfg()); return r, g, b, 1 end,
+                  setStart = SetCustom, startCustom = CustomRGB,
+                  startModes = { StartMode("class", "Class", "Follows your class color", ClassRGB),
+                      StartMode("accent", "Accent", "Follows the accent color", AccentRGB) },
+                  snapshot = function() return EllesmereUI.KeySnapshot(cfg(), RefreshPrediction,
+                      "powerCostGradientEnabled", "powerCostGradientDir", "powerCostGradientColor", "powerCostColor", "powerCostColorMode") end,
+              }) },
+            { tooltip = "Custom Color", hasAlpha = false, getValue = CustomRGB, setValue = SetCustom,
+              refreshAlpha = Alpha("custom"), onClick = function(self)
+                  if Mode() ~= "custom" then SetMode("custom")
+                  elseif self._eabOrigClick then self._eabOrigClick(self) end
+              end },
+            { tooltip = "Class Colored", hasAlpha = false, getValue = ClassRGB, setValue = function() end,
+              refreshAlpha = Alpha("class"), onClick = function() SetMode("class") end },
+            { tooltip = "Accent Colored", hasAlpha = false, getValue = AccentRGB, setValue = function() end,
+              refreshAlpha = Alpha("accent"), onClick = function() SetMode("accent") end },
+        }
+        local function TextOff() return off() or not cfg().predictedSpendingText end
+        EllesmereUI.BuildInlineCog(predictionRegion, {
+            title = "Predicted Resource Spending", minWidth = 360, disabled = off,
+            disabledTooltip = "Predicted Resource Spending",
+            rows = {
+                { type = "toggle", label = "Predicted Resource Text",
+                  tooltip = "Show the resource remaining after the current cast. Percentages stay current when the prediction is secret.",
+                  get = function() return cfg().predictedSpendingText == true end,
+                  set = function(v) cfg().predictedSpendingText = v; RefreshPrediction() end },
+                { type = "input", label = "Text Format", inputWidth = 180, inputJustify = "LEFT",
+                  tooltip = "Use %predictText for the predicted value. Text around it is shown only during prediction.",
+                  disabled = TextOff, disabledTooltip = "Predicted Resource Text",
+                  get = function() return cfg().predictedSpendingTextFormat or "%predictText" end,
+                  set = function(v)
+                      if not v:find("%predictText", 1, true) then v = "%predictText" end
+                      cfg().predictedSpendingTextFormat = v
+                      RefreshPrediction()
+                  end },
+                { type = "togglecolor", label = "Predicted Value Color", hasAlpha = false,
+                  tooltip = "Color the predicted value independently of the surrounding text.",
+                  disabled = TextOff, disabledTooltip = "Predicted Resource Text",
+                  getToggle = function() return cfg().predictedSpendingTextCustomColor == true end,
+                  setToggle = function(v) cfg().predictedSpendingTextCustomColor = v; RefreshPrediction() end,
+                  getColor = function()
+                      local c = cfg().predictedSpendingTextColor
+                      return c and c.r or 1, c and c.g or 1, c and c.b or 1, 1
+                  end,
+                  setColor = function(r, g, b)
+                      cfg().predictedSpendingTextColor = { r = r, g = g, b = b }
+                      RefreshPrediction()
+                  end },
+                { type = "togglecolor", label = "Surrounding Text Color", hasAlpha = false,
+                  tooltip = "Color the text before and after %predictText. The predicted value keeps its own color.",
+                  disabled = TextOff, disabledTooltip = "Predicted Resource Text",
+                  getToggle = function() return cfg().predictedSpendingSurroundCustomColor == true end,
+                  setToggle = function(v) cfg().predictedSpendingSurroundCustomColor = v; RefreshPrediction() end,
+                  getColor = function()
+                      local c = cfg().predictedSpendingSurroundColor
+                      return c and c.r or 1, c and c.g or 1, c and c.b or 1, 1
+                  end,
+                  setColor = function(r, g, b)
+                      cfg().predictedSpendingSurroundColor = { r = r, g = g, b = b }
+                      RefreshPrediction()
+                  end },
+            },
+        })
+        -- Keep the swatches, more menu, and toggle in the same slot.
+        EllesmereUI.BuildInlineSwatches(predictionRegion, spendingSwatches, {
+            disabled = off, disabledTooltip = "Predicted Resource Spending",
+        })
+        return predictionRow
+    end
+
     -- Shared row references for sync icon flashTargets, filled per section
     local _syncRows = {}
 
@@ -817,6 +944,10 @@ function ns.ERB_BuildBarDisplayPage(pageName, parent, yOffset)
         y = y - cursorH
     end
 
+    if EllesmereUI.SpellCostPrediction and EllesmereUI.SpellCostPrediction.Native and DB().secondary.enabled then
+        PredictionRows("secondary", RebuildClass)
+    end
+
     _, h = W:Spacer(parent, y, 16);  y = y - h
 
     -- POWER BAR (section header + Row 1 now via the shared builder)
@@ -838,6 +969,7 @@ function ns.ERB_BuildBarDisplayPage(pageName, parent, yOffset)
 
     -- Row 7: Power Type override (spec-dependent, like UF Power Type dropdown). Hidden with the rest of the Power section while the bar is off.
     if DB().primary.enabled then
+        local lastCfg, finishLastRow
         local _, playerClass = UnitClass("player")
         -- A spec's third label is an extra choice ("always": Balance's Mana in
         -- every form); tip = the row's tooltip for the class.
@@ -858,9 +990,7 @@ function ns.ERB_BuildBarDisplayPage(pageName, parent, yOffset)
                 local ptValues = { ["default"] = data[1], ["alt"] = data[2], ["always"] = data[3] }
                 local ptOrder  = { "default", "alt" }
                 if data[3] then ptOrder[3] = "always" end
-                local powerTypeRow
-                powerTypeRow, h = W:DualRow(parent, y,
-                    { type="dropdown", text="Power Type", tooltip = classAlts.tip,
+                lastCfg = { type="dropdown", text="Power Type", tooltip = classAlts.tip,
                       values = ptValues, order = ptOrder,
                       -- Stored by SPEC ID, not the GetSpecialization() index:
                       -- one profile holds one set, so an index key collides
@@ -896,19 +1026,16 @@ function ns.ERB_BuildBarDisplayPage(pageName, parent, yOffset)
                               if p.primary.powerTypeOverride then p.primary.powerTypeOverride[sid] = nil end
                           end
                           RebuildPower()
-                      end },
-                    EllesmereUI.BlankRowCfg()); y = y - h
-
-                local function UpdatePowerTypeRow()
-                    local s = GetSpecialization and GetSpecialization()
-                    if s and classAlts[s] then
-                        powerTypeRow:Show()
-                    else
-                        powerTypeRow:Hide()
+                      end }
+                finishLastRow = function(row, sharesPrediction)
+                    local function UpdatePowerTypeRow()
+                        local s = GetSpecialization and GetSpecialization()
+                        local region = sharesPrediction and row._leftRegion or row
+                        region:SetShown(not not (s and classAlts[s]))
                     end
+                    EllesmereUI.RegisterWidgetRefresh(UpdatePowerTypeRow)
+                    UpdatePowerTypeRow()
                 end
-                EllesmereUI.RegisterWidgetRefresh(UpdatePowerTypeRow)
-                UpdatePowerTypeRow()
             end
         end
         -- WoW Forever: Mana Regen Spark and Spell Cost Prediction close the
@@ -1182,9 +1309,8 @@ function ns.ERB_BuildBarDisplayPage(pageName, parent, yOffset)
                     end
                 end
                 if SCP then
-                    local costRow
-                    costRow, h = W:DualRow(parent, y, costCfg, EllesmereUI.BlankRowCfg()); y = y - h
-                    CostSwatch(costRow._leftRegion)
+                    lastCfg = costCfg
+                    finishLastRow = function(row) CostSwatch(row._leftRegion) end
                 end
             elseif EllesmereUI.ManaRegenSpark then
                 if SCP then
@@ -1192,10 +1318,19 @@ function ns.ERB_BuildBarDisplayPage(pageName, parent, yOffset)
                     costRow, h = W:DualRow(parent, y, costCfg, sparkCfg); y = y - h
                     CostSwatch(costRow._leftRegion)
                 else
-                    _, h = W:DualRow(parent, y, sparkCfg, EllesmereUI.BlankRowCfg()); y = y - h
+                    lastCfg = sparkCfg
                 end
             end
         end
+
+        local lastRow
+        local nativePrediction = EllesmereUI.SpellCostPrediction and EllesmereUI.SpellCostPrediction.Native
+        if nativePrediction then
+            lastRow = PredictionRows("primary", RebuildPower, lastCfg)
+        elseif lastCfg then
+            lastRow, h = W:DualRow(parent, y, lastCfg, EllesmereUI.BlankRowCfg()); y = y - h
+        end
+        if finishLastRow then finishLastRow(lastRow, nativePrediction) end
     end
 
     _, h = W:Spacer(parent, y, 16);  y = y - h

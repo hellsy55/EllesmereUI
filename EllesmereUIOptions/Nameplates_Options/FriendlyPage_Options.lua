@@ -572,6 +572,41 @@ local function BuildFriendlyPage(pageName, parent, yOffset)
                 if ns.RefreshFriendlyHealthText then ns.RefreshFriendlyHealthText() end
                 ns.NPO_FriendlyPreviewUpdate()
               end });  y = y - h
+        if ns.NP_FriendlyHealthTags then
+            local function RefreshHealth()
+                ns.RefreshFriendlyColors()
+                ns.RefreshFriendlyHealthText()
+                ns.NPO_FriendlyPreviewUpdate()
+            end
+            local function GetMode() return DBVal("friendlyHealthTextMode") or "normal" end
+            local values = EllesmereUI.TextTags.MenuValues({
+                normal = "Health %", effectiveHealth = "Effective Health Text",
+                effectiveHealthPercent = "Effective Health %",
+                effectiveHealthPercentNoSign = "Effective Health % (No Sign)",
+                _menuOpts = { fitTextLabels = true },
+                effectiveHealthHealthPercent = "Effective Health | Health %",
+                effectiveHealthEffectivePercent = "Effective Health | Effective Health %", custom = "Custom",
+            }, function(btn)
+                EllesmereUI.TextTags.EditPopup({
+                    cat = ns.NP_FriendlyHealthTags,
+                    examples = { "[hp:effective:abr] | [hp:pct]%", "[hp:effective:pct]%", "[hp:abr] + [absorb:abr]" },
+                    undo = { frame = btn, deep = true, after = RefreshHealth },
+                    get = function() return DB()["friendlyHealthCustomFormat"] end,
+                    set = function(txt) DB()["friendlyHealthCustomFormat"] = txt end,
+                    onSave = function() DB().friendlyHealthTextMode = "custom"; RefreshHealth(); EllesmereUI:RefreshPage(true) end,
+                })
+            end, { selected = function() return GetMode() == "custom" end })
+            _, h = W:DualRow(parent, y,
+                { type="dropdown", text="Health Text Format", values=values,
+                  order={ "normal", "effectiveHealth", "effectiveHealthPercent", "effectiveHealthPercentNoSign", "effectiveHealthHealthPercent", "effectiveHealthEffectivePercent", "custom" },
+                  disabled=friendlyPlateOff, disabledTooltip=PLATE_TIP, rawTooltip=true,
+                  getValue=GetMode, setValue=function(v) DB().friendlyHealthTextMode = v; RefreshHealth() end },
+                { type="dropdown", text="Effective Health Color",
+                  values={ none="None", text="Text", bar="Health Bar", both="Both" }, order={ "none", "text", "bar", "both" },
+                  disabled=friendlyPlateOff, disabledTooltip=PLATE_TIP, rawTooltip=true,
+                  getValue=function() return DBVal("friendlyEffectiveColorMode") or "none" end,
+                  setValue=function(v) DB().friendlyEffectiveColorMode = v; RefreshHealth() end });  y = y - h
+        end
     end
 
     ---------------------------------------------------------------

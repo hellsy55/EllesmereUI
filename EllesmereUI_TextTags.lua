@@ -27,10 +27,10 @@ EllesmereUI.TextTags = TextTags
 --  Number Format type, else the full number with Thousands Separators).
 -------------------------------------------------------------------------------
 TextTags.UNIT = {
-    mods = { "max", "missing", "abr", "pct", "first", "last", "abbr" },  -- order of the modifiers inside a key
+    mods = { "max", "missing", "effective", "abr", "pct", "int", "first", "last", "abbr" },  -- order of the modifiers inside a key
     modAliases = { percent = "pct" },
     tags = {  -- order of the help text
-        { tag = "hp", aliases = { "health" }, keys = { "hp", "hp:abr", "hp:max", "hp:max:abr", "hp:missing", "hp:missing:abr", "hp:pct" } },
+        { tag = "hp", aliases = { "health" }, keys = { "hp", "hp:abr", "hp:max", "hp:max:abr", "hp:missing", "hp:missing:abr", "hp:pct", "hp:effective", "hp:effective:abr", "hp:effective:pct", "hp:effective:pct:int" } },
         { tag = "pp", aliases = { "power" }, keys = { "pp", "pp:abr", "pp:max", "pp:max:abr", "pp:pct" } },
         { tag = "absorb", keys = { "absorb", "absorb:abr" } },
         { tag = "healabsorb", keys = { "healabsorb", "healabsorb:abr" } },
@@ -48,6 +48,10 @@ TextTags.UNIT = {
         ["hp:missing"]     = { reads = "hp", width = 45, sample = "17544", num = 17544 },
         ["hp:missing:abr"] = { reads = "hp", width = 38, sample = "18 K", num = 17544, abr = "health" },
         ["hp:pct"]         = { reads = "hp", width = 30, sample = "88" },
+        ["hp:effective"]   = { reads = "effective", width = 45, sample = "177456", num = 177456 },
+        ["hp:effective:abr"] = { reads = "effective", width = 38, sample = "177 K", num = 177456, abr = "health" },
+        ["hp:effective:pct"] = { reads = "effective", width = 38, sample = "118" },
+        ["hp:effective:pct:int"] = { reads = "effective", width = 30, sample = "118" },
         ["pp"]             = { reads = "pp", width = 45, sample = "31250", num = 31250 },
         ["pp:abr"]         = { reads = "pp", width = 38, sample = "31 K", num = 31250, abr = "power" },
         ["pp:max"]         = { reads = "pp", width = 45, sample = "50000", num = 50000 },
@@ -84,7 +88,9 @@ TextTags.UNIT = {
                 abr = EllesmereUI.L("Abbreviated (132 K)"),
                 max = EllesmereUI.L("Maximum instead of current"),
                 missing = EllesmereUI.L("Missing instead of current"),
+                effective = EllesmereUI.L("Health") .. " + " .. EllesmereUI.L("Absorb shield"),
                 pct = EllesmereUI.L("Percent, number only"),
+                int = EllesmereUI.L("Percent, number only") .. " (123.4 -> 123)",
                 first = EllesmereUI.L("First word"),
                 last = EllesmereUI.L("Last word"),
                 abbr = EllesmereUI.L("Initials, last word whole (I. Stormrage)"),
@@ -95,6 +101,10 @@ TextTags.UNIT = {
                 ["hp:max"] = EllesmereUI.L("Maximum health"), ["hp:max:abr"] = EllesmereUI.L("Maximum, abbreviated"),
                 ["hp:missing"] = EllesmereUI.L("Missing health"), ["hp:missing:abr"] = EllesmereUI.L("Missing, abbreviated"),
                 ["hp:pct"] = EllesmereUI.L("Health percent"),
+                ["hp:effective"] = EllesmereUI.L("Health") .. " + " .. EllesmereUI.L("Absorb shield"),
+                ["hp:effective:abr"] = EllesmereUI.L("Health") .. " + " .. EllesmereUI.L("Absorb, abbreviated"),
+                ["hp:effective:pct"] = EllesmereUI.L("Health") .. " + " .. EllesmereUI.L("Absorb shield") .. " (" .. EllesmereUI.L("Percent, number only") .. ")",
+                ["hp:effective:pct:int"] = EllesmereUI.L("Health") .. " + " .. EllesmereUI.L("Absorb shield") .. " (123.4 -> 123)",
                 ["pp"] = EllesmereUI.L("Current power"), ["pp:abr"] = EllesmereUI.L("Current, abbreviated"),
                 ["pp:max"] = EllesmereUI.L("Maximum power"), ["pp:max:abr"] = EllesmereUI.L("Maximum, abbreviated"),
                 ["pp:pct"] = EllesmereUI.L("Power percent"),
@@ -112,7 +122,7 @@ TextTags.UNIT = {
             },
         }
     end,
-    examples = { "[hp:max:abr]", "[name:abbr] [hp:pct]%", "[hp:abr] | [pp]/[pp:max]" },
+    examples = { "[hp:max:abr]", "[name:abbr] [hp:pct]%", "[hp:abr] | [pp]/[pp:max]", "[hp:effective:abr] | [hp:pct]%", "[hp:effective:pct:int]%" },
 }
 
 -------------------------------------------------------------------------------

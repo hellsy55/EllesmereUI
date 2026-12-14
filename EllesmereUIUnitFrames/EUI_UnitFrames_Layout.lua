@@ -193,6 +193,10 @@ end
 local UF_TEXT_PADDING = 10
 local ufTextWidths = {
     both        = 75,  -- "132 K | 86%"
+    effectiveboth = 75,
+    effectivehp = 38,
+    effectivepct = 38,
+    effectivepctnosign = 30,
     bothdash    = 75,  -- "132 K - 86%"
     perhpnum    = 75,  -- "86% | 132 K"
     perhpnumdash = 75, -- "86% - 132 K"

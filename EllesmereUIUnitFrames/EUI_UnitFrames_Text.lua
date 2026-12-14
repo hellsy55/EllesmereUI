@@ -900,6 +900,41 @@ do
     P.missinghp   = TagFns.missinghp
     P.perhp       = TagFns.perhp
     P.perhpnosign = TagFns.perhpnosign
+    P.effectivehp = function(u)
+        if not u or not UnitExists(u) then return "" end
+        if not UnitIsConnected(u) then return EllesmereUI.L("OFFLINE") end
+        if UnitIsDeadOrGhost(u) then return EllesmereUI.L("DEAD") end
+        local eh = EllesmereUI.EffectiveHealth
+        local v
+        if eh then v = eh.Amount(u) else v = UnitHealth(u) end
+        return ns.AbbreviateValue(v, IS_BOSS_UNIT[u] and "bossHealth" or "health")
+    end
+    P.effectivehpfull = function(u)
+        if not u or not UnitExists(u) then return "" end
+        if not UnitIsConnected(u) then return EllesmereUI.L("OFFLINE") end
+        if UnitIsDeadOrGhost(u) then return EllesmereUI.L("DEAD") end
+        local eh = EllesmereUI.EffectiveHealth
+        local v
+        if eh then v = eh.Amount(u) else v = UnitHealth(u) end
+        return EllesmereUI.FormatFullValue(v)
+    end
+    P.effectivepct = function(u)
+        if not u or not UnitExists(u) then return "" end
+        if UnitIsDead(u) then return "0" end
+        local eh = EllesmereUI.EffectiveHealth
+        local pct
+        if eh then pct = eh.Percent(u) else pct = UnitHealthPercent(u, true, CurveConstants.ScaleTo100) end
+        if _G._EUI_BossExtraDecimal and IS_BOSS_UNIT[u] then return string_format("%.2f", pct) end
+        return string_format(_G._EUI_TextDecimals and "%.1f" or "%.0f", pct)
+    end
+    P.effectivepctint = function(u)
+        if not u or not UnitExists(u) then return "" end
+        if UnitIsDead(u) then return "0" end
+        local eh = EllesmereUI.EffectiveHealth
+        local pct
+        if eh then pct = eh.Percent(u) else pct = UnitHealthPercent(u, true, CurveConstants.ScaleTo100) end
+        return string_format("%.0f", pct)
+    end
     P.level       = TagFns.level
     -- Level in Blizzard's difficulty colors (Level Difficulty Color). A secret
     -- level passes through raw and uncolored, same rule as P.level.
@@ -1075,6 +1110,10 @@ do
         curmaxhp     = { "%s / %s", "curhpshort", "maxhpshort" },
         missinghp    = { "%s", "missinghp" },
         perhp        = { "%s%%", "perhp" },
+        effectivehp  = { "%s", "effectivehp" },
+        effectiveboth = { "%s | %s%%", "effectivehp", "perhp" },
+        effectivepct = { "%s%%", "effectivepct" },
+        effectivepctnosign = { "%s", "effectivepct" },
         perhpnosign  = { "%s", "perhpnosign" },
         perpp        = { "%s%%", "perpp" },
         curpp        = { "%s", "curpp" },
@@ -1113,6 +1152,7 @@ do
     -- listed (the target pieces and separators, the Name Format twins) makes
     -- its zone repaint on every value event.
     local PIECE_READS = {
+        [P.effectivehp] = "effective", [P.effectivehpfull] = "effective", [P.effectivepct] = "effective", [P.effectivepctint] = "effective",
         [P.perhp] = "hp", [P.perhpnosign] = "hp", [P.curhpshort] = "hp",
         [P.healthshort] = "hp", [P.maxhpshort] = "hp", [P.curhp] = "hp", [P.maxhp] = "hp",
         [P.missinghp] = "hp", [P.missinghpfull] = "hp",
@@ -1192,7 +1232,7 @@ do
     -- Custom content: the slot's own format string (<prefix>CustomFormat),
     -- parsed by EllesmereUI.TextTags against this binding of the unit schema.
     -- Options, preview and the width estimate read the same catalog.
-    local TAG_CATALOG = EllesmereUI.TextTags.Bind(EllesmereUI.TextTags.UNIT, {
+    local tagMap = {
         ["hp"] = P.curhp, ["hp:abr"] = P.curhpshort, ["hp:max"] = P.maxhp,
         ["hp:max:abr"] = P.maxhpshort, ["hp:missing"] = P.missinghpfull, ["hp:missing:abr"] = P.missinghp,
         ["hp:pct"] = P.perhp,
@@ -1204,7 +1244,14 @@ do
         ["target"] = P.tgtname, ["target:first"] = P.tgtfirst, ["target:last"] = P.tgtlast, ["target:abbr"] = P.tgtabbr,
         ["level"] = P.level, ["group"] = P.group,
         ["classification"] = P.classification, ["classification:abbr"] = P.classificationabbr,
-    })
+    }
+    if EllesmereUI.EffectiveHealth then
+        tagMap["hp:effective"] = P.effectivehpfull
+        tagMap["hp:effective:abr"] = P.effectivehp
+        tagMap["hp:effective:pct"] = P.effectivepct
+        tagMap["hp:effective:pct:int"] = P.effectivepctint
+    end
+    local TAG_CATALOG = EllesmereUI.TextTags.Bind(EllesmereUI.TextTags.UNIT, tagMap)
     ns.UF_TextTags = TAG_CATALOG
 
     --- Resolves a content key to (fmt, piecesArray, static) for a zone, or nil
@@ -1308,6 +1355,13 @@ do
     end
 
     local function PaintText(frame, unit, event)
+        if EllesmereUI.EffectiveHealth and unit and (event == "UNIT_ABSORB_AMOUNT_CHANGED" or event == "EUI_AbsorbEnd" or event == "EUI_AbsorbBelt") then
+            local key = frame.Health and frame.Health._euiUnitKey
+            local settings = key and db.profile[key]
+            if settings and settings.healthColorMode == "effective" and frame.Health and UnitExists(unit) then
+                UF_SecretSafeHealthColor(frame, event, unit)
+            end
+        end
         local zones = frame._euiTextZones
         if not zones then return end
         -- An empty token renders every zone blank, and a boss frame outlives the
@@ -1373,6 +1427,8 @@ do
             local r = PIECE_READS[pieces[i]]
             if r == nil then
                 z.any = true
+            elseif r == "effective" then
+                z.hp, z.abs = true, true
             elseif r ~= "id" then
                 z[r] = true
             end

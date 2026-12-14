@@ -24,6 +24,9 @@ local KNOWN = { enemyName = true, levelName = true, nameLevel = true, level = tr
     healthPercent = true, healthPercentNoSign = true, healthNumber = true, healthPctNum = true,
     healthNumPct = true, healthPctNumDash = true, healthNumPctDash = true, healthNumMax = true,
     custom = true }
+if EllesmereUI.EffectiveHealth then
+    for el in pairs(ns.NP_EffectiveTemplates) do KNOWN[el] = true end
+end
 -- Add Text Slot's text: the first of these whose font string no shown text
 -- uses (one per font string: name, health %, level, health #, Target of
 -- Target).
@@ -2510,6 +2513,17 @@ local function BuildDisplayLayout(parent, y, ctx)
     }
     local textElementOrder = { "none", "---", "custom", "---", "enemyName", "levelName", "nameLevel", "level", "targetOfTarget", "healthPercent", "healthPercentNoSign", "healthNumber", "healthPctNum", "healthNumPct", "healthPctNumDash", "healthNumPctDash", "healthNumMax" }
 
+    if EllesmereUI.EffectiveHealth then
+        textElementValues.effectiveHealth = "Effective Health Text"
+        textElementValues.effectiveHealthPercent = "Effective Health %"
+        textElementValues.effectiveHealthPercentNoSign = "Effective Health % (No Sign)"
+        textElementValues._menuOpts = { fitTextLabels = true }
+        textElementValues.effectiveHealthHealthPercent = "Effective Health | Health %"
+        textElementValues.effectiveHealthEffectivePercent = "Effective Health | Effective Health %"
+        for _, key in ipairs({ "effectiveHealth", "effectiveHealthPercent", "effectiveHealthPercentNoSign", "effectiveHealthHealthPercent", "effectiveHealthEffectivePercent" }) do
+            textElementOrder[#textElementOrder + 1] = key
+        end
+    end
     local function TextSlotSetValue(slotKey, v)
         -- Target of Target starts in Class mode whenever a slot newly takes it;
         -- the slot's Text Coloring dropdown still switches it back. The mode is
@@ -2608,7 +2622,7 @@ local function BuildDisplayLayout(parent, y, ctx)
             -- Target of Target, the standalone level and Custom (its template writes the
             -- percent) have no use for "Show % Decimal".
             local slotEl = DBVal(slotKey)
-            if slotEl == "targetOfTarget" or slotEl == "level" or slotEl == "custom" then
+            if slotEl == "targetOfTarget" or slotEl == "level" or ns.NP_UsesCustomFS(slotEl) then
                 cogOpts.toggleLabel, cogOpts.toggleGet, cogOpts.toggleSet = nil, nil, nil
             end
             -- Name Format, while this slot shows a name, the Target of Target
@@ -2753,7 +2767,7 @@ local function BuildDisplayLayout(parent, y, ctx)
     -- A combined health text cannot sit Left or Right while a name is centered
     -- on the health bar (the texts would overlap).
     local function COMBO_VS_CENTER_NAME(k)
-        if ns.IsComboHealthText(k) and ns.IsNameElement(DBVal("textSlotCenter")) then
+        if (ns.IsComboHealthText(k) or k == "effectiveHealthHealthPercent" or k == "effectiveHealthEffectivePercent") and ns.IsNameElement(DBVal("textSlotCenter")) then
             return "Disabled when the Name/Level text is centered on the health bar due to overlapping text"
         end
     end

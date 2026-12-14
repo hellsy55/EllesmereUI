@@ -567,6 +567,40 @@ local function GetTextSlot(slotKey)
 end
 ns.GetTextSlot = GetTextSlot
 
+-- Effective-health presets use the per-slot custom font strings, not the
+-- shared percent/number strings. Keep their templates fixed and leave the
+-- user's saved Custom template untouched.
+ns.NP_EffectiveTemplates = {
+    effectiveHealth = "[hp:effective:abr]",
+    effectiveHealthPercent = "[hp:effective:pct]%",
+    effectiveHealthPercentNoSign = "[hp:effective:pct]",
+    effectiveHealthHealthPercent = "[hp:effective:abr] | [hp:pct]%",
+    effectiveHealthEffectivePercent = "[hp:effective:abr] | [hp:effective:pct]%",
+}
+function ns.NP_UsesCustomFS(el)
+    return el == "custom" or (EllesmereUI.EffectiveHealth and ns.NP_EffectiveTemplates[el] ~= nil)
+end
+function ns.NP_CanEffectiveColor(el)
+    return EllesmereUI.EffectiveHealth and (ns.NP_UsesCustomFS(el) or el == "healthNumber"
+        or el == "healthPercent" or el == "healthPercentNoSign" or ns.IsComboHealthText(el))
+end
+-- A single lazy native curve, shared by full friendly and enemy plates.
+do
+    local curve
+    function ns.NP_EffectiveColor(unit)
+        local eh = EllesmereUI.EffectiveHealth
+        if not eh then return end
+        if not curve then
+            curve = C_CurveUtil.CreateColorCurve()
+            curve:SetType(Enum.LuaCurveType.Linear)
+            curve:AddPoint(0, CreateColor(1, 0, 0, 1))
+            curve:AddPoint(0.5, CreateColor(1, 1, 0, 1))
+            curve:AddPoint(1, CreateColor(0, 1, 0, 1))
+        end
+        return eh.Color(unit, curve)
+    end
+end
+
 local function FindSlotForElement(element)
     for _, key in ipairs(textSlotKeys) do
         if GetTextSlot(key) == element then return key end
@@ -652,6 +686,7 @@ do
         if not k then return "custom" end
         local el = db[slotKey] or defaults[slotKey]
         local m = db[k.mode]
+        if m == "effective" then return ns.NP_CanEffectiveColor(el) and "effective" or "custom" end
         if m == "class" or m == "custom" then return m end
         if m == "level" then return (el ~= "targetOfTarget") and "level" or "custom" end
         if el == "level" and db.levelDifficultyColor == true then return "level" end
@@ -838,7 +873,7 @@ do
             end
             if ((db and db.textSlotRightWidthPct) or 100) < 100 then return nil end
             local size = (db and db.textSlotRightSize) or defaults.textSlotRightSize or 10
-            if el == "custom" then
+            if ns.NP_UsesCustomFS(el) then
                 local parsed = ns.NP_CustomParse(key, db)
                 if parsed and parsed.has.name then return nil end
                 return ns.NP_CustomWidth(key, db) * size / 10
@@ -1010,21 +1045,49 @@ do
         ["target:abbr"] = TargetShaped("abbr"),
         ["level"] = function(u) return ns.GetUnitLevelText(u) end,
     }
+    if EllesmereUI.EffectiveHealth then
+        P["hp:effective"] = function(u)
+            if UnitIsDeadOrGhost(u) then return EllesmereUI.L("DEAD") end
+            return EllesmereUI.FormatFullValue(EllesmereUI.EffectiveHealth.Amount(u))
+        end
+        P["hp:effective:abr"] = function(u)
+            if UnitIsDeadOrGhost(u) then return EllesmereUI.L("DEAD") end
+            return ns.AbbreviateValue(EllesmereUI.EffectiveHealth.Amount(u), "health")
+        end
+        P["hp:effective:pct"] = function(u)
+            if UnitIsDeadOrGhost(u) then return "0" end
+            return sf("%d", EllesmereUI.EffectiveHealth.Percent(u))
+        end
+        P["hp:effective:pct:int"] = function(u)
+            if UnitIsDeadOrGhost(u) then return "0" end
+            return sf("%.0f", EllesmereUI.EffectiveHealth.Percent(u))
+        end
+    end
     local CAT = TT.Bind(TT.UNIT, P)
     ns.NP_TextTags = CAT
     -- Weak both ways: each value points back at its key (c.parsed), which a weak-key
     -- table alone would never let go of in Lua 5.1. Plates hold what they paint.
     local compiled = setmetatable({}, { __mode = "kv" })
+    if EllesmereUI.EffectiveHealth then
+        local healthPieces = {}
+        for key, piece in pairs(P) do
+            if key == "hp" or key:sub(1, 3) == "hp:" or key == "absorb" or key == "absorb:abr" then
+                healthPieces[key] = piece
+            end
+        end
+        ns.NP_FriendlyHealthTags = TT.Bind(TT.UNIT, healthPieces)
+    end
     local args = {}
     -- A slot's parsed template (nil while empty). db: a profile to read instead of the live one.
     function ns.NP_CustomParse(slotKey, db)
         db = db or p
-        return TT.Parse(CAT, db and db[FORMAT_KEY[slotKey]])
+        local el = db and db[slotKey]
+        local preset = EllesmereUI.EffectiveHealth and ns.NP_EffectiveTemplates[el]
+        return TT.Parse(CAT, preset or (db and db[FORMAT_KEY[slotKey]]))
     end
     -- A slot's compiled template { fmt, n, reads, has, parsed, [i] = piece }, nil while
     -- empty. Built once per parse result.
-    function ns.NP_CustomCompiled(slotKey, db)
-        local parsed = ns.NP_CustomParse(slotKey, db)
+    local function Compile(parsed)
         if not parsed then return nil end
         local c = compiled[parsed]
         if not c then
@@ -1034,6 +1097,16 @@ do
             compiled[parsed] = c
         end
         return c
+    end
+    function ns.NP_CustomCompiled(slotKey, db)
+        return Compile(ns.NP_CustomParse(slotKey, db))
+    end
+    function ns.NP_FriendlyHealthCompiled(db)
+        if not ns.NP_FriendlyHealthTags or not db then return end
+        local mode = db.friendlyHealthTextMode
+        local template = ns.NP_EffectiveTemplates[mode]
+        if mode == "custom" then template = db.friendlyHealthCustomFormat end
+        return Compile(TT.Parse(ns.NP_FriendlyHealthTags, template))
     end
     -- One SetFormattedText per paint; unit nil paints the schema samples.
     function ns.NP_PaintCustom(fs, c, unit, slotKey)
@@ -1046,7 +1119,10 @@ do
         fs:SetFormattedText(c.fmt, unpack(args, 1, n))
         -- An empty Top text (no target, no shield) keeps its line: the top aura row
         -- and the range text anchor to it. GetText reads nil while empty.
-        if slotKey == "textSlotTop" and not fs:GetText() then fs:SetText(" ") end
+        if slotKey == "textSlotTop" then
+            local txt = fs:GetText()
+            if not (issecretvalue and issecretvalue(txt)) and not txt then fs:SetText(" ") end
+        end
     end
     -- Estimated width of a slot's custom text, 0 while empty. db: as NP_CustomParse.
     function ns.NP_CustomWidth(slotKey, db)
@@ -1065,7 +1141,7 @@ do
             local key = bar[i]
             if key ~= slotKey then
                 local el = (db and db[key]) or defaults[key]
-                if el == "custom" then
+                if ns.NP_UsesCustomFS(el) then
                     w = w - ns.NP_CustomWidth(key, db)
                 elseif ns.IsNameElement(el) then
                     w = w - (TT.UNIT.keys.name.width + HEALTH_TEXT_PADDING)
@@ -1108,7 +1184,7 @@ do
     function ns.NP_TopCornerTextWidth(key, db)
         db = db or p
         local el = (db and db[key]) or defaults[key]
-        if el == "custom" then return ns.NP_CustomWidth(key, db) end
+        if ns.NP_UsesCustomFS(el) then return ns.NP_CustomWidth(key, db) end
         if not ns.NP_ElementFSKey(el, key) or ns.IsNameElement(el) then return 0 end
         return EstimateHealthTextWidth(el)
     end

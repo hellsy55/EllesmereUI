@@ -563,7 +563,11 @@ local function GetHealthColor(unit, s)
     if mode == "dark" then
         local dfr, dfg, dfb = EllesmereUI.GetDarkModeFill()
         return dfr, dfg, dfb
-    elseif mode == "classic" then
+    elseif mode == "effective" and EllesmereUI.EffectiveHealth then
+        local color = EllesmereUI.EffectiveHealth.Color(unit, GetClassicHealthCurve())
+        if color and color.GetRGB then return color:GetRGB() end
+        return 0, 1, 0
+    elseif mode == "classic" or mode == "effective" then
         -- Native WoW health gradient via Blizzard's curve system (secret-value safe)
         local color = UnitHealthPercent(unit, true, GetClassicHealthCurve())
         if color and color.GetRGB then
@@ -1166,6 +1170,32 @@ do
         if pv and pv.hpPct then return sformat("%.0f", pv.dead and 0 or pv.hpPct) end
         return SCHEMA["hp:pct"].sample
     end
+    local function EffectiveAmount(key, abr)
+        return function(unit, s, pv)
+            local st = Status(unit, pv)
+            if st then return st end
+            local v
+            if unit then
+                if not UnitExists(unit) then return "" end
+                v = EllesmereUI.EffectiveHealth.Amount(unit)
+            elseif pv and pv.hpPer then
+                v = math.floor(((pv.hpPct or 0) + 30) * pv.hpPer)
+            else
+                return TextTags.Sample(SCHEMA[key])
+            end
+            if abr then return AbbreviateValue(v, "health") end
+            return EllesmereUI.FormatFullValue(v)
+        end
+    end
+    local function EffectivePct(unit, s, pv)
+        if unit then
+            if not UnitExists(unit) then return "" end
+            if UnitIsDeadOrGhost(unit) then return "0" end
+            return sformat("%.0f", EllesmereUI.EffectiveHealth.Percent(unit))
+        end
+        if pv and pv.hpPct then return sformat("%.0f", pv.dead and 0 or (pv.hpPct + 30)) end
+        return SCHEMA["hp:effective:pct"].sample
+    end
     local function PowerPct(unit, s, pv)
         if unit then
             return sformat("%.0f", UnitPowerPercent(unit, UnitPowerType(unit), true, CurveConstants.ScaleTo100) or 0)
@@ -1235,7 +1265,7 @@ do
         return ""
     end
 
-    local CATALOG = TextTags.Bind(TextTags.UNIT, {
+    local tagMap = {
         ["hp"] = Amount("hp"), ["hp:abr"] = Amount("hp:abr"), ["hp:max"] = Amount("hp:max"),
         ["hp:max:abr"] = Amount("hp:max:abr"), ["hp:pct"] = HealthPct,
         ["pp"] = Amount("pp"), ["pp:abr"] = Amount("pp:abr"), ["pp:max"] = Amount("pp:max"),
@@ -1249,7 +1279,14 @@ do
         ["target"] = TargetPiece("target"), ["target:first"] = TargetPiece("target:first", "first"),
         ["target:last"] = TargetPiece("target:last", "last"), ["target:abbr"] = TargetPiece("target:abbr", "abbr"),
         ["group"] = Group,
-    })
+    }
+    if EllesmereUI.EffectiveHealth then
+        tagMap["hp:effective"] = EffectiveAmount("hp:effective", false)
+        tagMap["hp:effective:abr"] = EffectiveAmount("hp:effective:abr", true)
+        tagMap["hp:effective:pct"] = EffectivePct
+        tagMap["hp:effective:pct:int"] = EffectivePct
+    end
+    local CATALOG = TextTags.Bind(TextTags.UNIT, tagMap)
     ns.RF_TextTags = CATALOG
 
     -- Compiled once per parse (the engine caches parses per template): fmt, the
@@ -1302,7 +1339,22 @@ end
 -- otherwise true.
 function ns.RF_HealthTextInto(fs, mode, pct, unit, perPct)
     local v
-    if mode == "percent" then
+    if mode == "effectivepct" or mode == "effectivepctnosign" then
+        local eh = ns.EllesmereUI.EffectiveHealth
+        local value
+        if unit then
+            if eh then value = eh.Percent(unit) else value = pct end
+        else value = pct + 30 end
+        fs:SetFormattedText(mode == "effectivepctnosign" and "%.0f" or "%.0f%%", value)
+    elseif mode == "effectivehp" or mode == "effectiveboth" then
+        local eh = ns.EllesmereUI.EffectiveHealth
+        if unit then
+            if eh then v = eh.Amount(unit) else v = UnitHealth(unit, true) end
+        else v = (pct + 30) * perPct end
+        local text = AbbreviateValue(v, "health")
+        if mode == "effectiveboth" then fs:SetFormattedText("%s | %.0f%%", text, pct)
+        else fs:SetText(text) end
+    elseif mode == "percent" then
         fs:SetFormattedText("%.0f%%", pct)
     elseif mode == "percentNoSign" then
         fs:SetFormattedText("%.0f", pct)

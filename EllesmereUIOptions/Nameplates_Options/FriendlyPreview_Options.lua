@@ -163,7 +163,10 @@ local function PaintBar(s, DBVal, lineSize, classColor)
         ns.NP_ApplyClassicHealthArt(s, h)
     end
     ns.SetFSFont(s.hpText, 10, "OUTLINE, SLUG")
-    s.hpText:SetText(DBVal("friendlyHideHealthText") and "" or "100%")
+    local c = EllesmereUI.EffectiveHealth and not DBVal("friendlyHideHealthText") and ns.NP_FriendlyHealthCompiled(ns._NPO_OptEnv.DB())
+    if c then ns.NP_PaintCustom(s.hpText, c) else s.hpText:SetText(DBVal("friendlyHideHealthText") and "" or "100%") end
+    local mode = EllesmereUI.EffectiveHealth and DBVal("friendlyEffectiveColorMode")
+    if mode == "text" or mode == "both" then s.hpText:SetTextColor(0, 1, 0, 1) else s.hpText:SetTextColor(1, 1, 1, 1) end
     -- On the side of the bar the live plates put it (Show Health Percent).
     ns.NP_PlaceFriendlyHealthText(s.hpText, health, DBVal("friendlyHealthTextPos"))
     ns.SetFSFont(s.name, nameSize, "OUTLINE, SLUG")
@@ -286,6 +289,9 @@ local function PaintPlayer(s, DB, DBVal, nameOnly, key, tagged)
     if not nameOnly then
         local h = PaintBar(s, DBVal, guild and DBVal("friendlyBelowNameSize"), cc)
         ns.NP_PaintFriendlyColors(s, "player", DB())
+        if EllesmereUI.EffectiveHealth and (DBVal("friendlyEffectiveColorMode") == "bar" or DBVal("friendlyEffectiveColorMode") == "both") then
+            s.health:SetStatusBarColor(0, 1, 0, 1)
+        end
         s.name:SetText(name)
         if guild then
             ns.SetFSFont(s.sub, DBVal("friendlyBelowNameSize"), "OUTLINE, SLUG")
@@ -351,7 +357,11 @@ local function PaintNPC(s, DBVal, nameOnly, marked, key)
     if not nameOnly then
         local h = PaintBar(s, DBVal)
         local c = DBVal("friendlyNPCColor")
-        s.health:SetStatusBarColor(c.r, c.g, c.b)
+        if EllesmereUI.EffectiveHealth and (DBVal("friendlyEffectiveColorMode") == "bar" or DBVal("friendlyEffectiveColorMode") == "both") then
+            s.health:SetStatusBarColor(0, 1, 0, 1)
+        else
+            s.health:SetStatusBarColor(c.r, c.g, c.b)
+        end
         s.name:SetTextColor(c.r, c.g, c.b)
         s.name:SetText(name)
         s.sub:SetText("")

@@ -48,6 +48,10 @@ local function BuildCoreTextColoring(parent, y, W)
         else
             values = { custom = "Custom", class = "Hostility / Class", level = "Level Difficulty" }
             order = COLOR_MODE_ORDER_LEVEL
+            if ns.NP_CanEffectiveColor(el) then
+                values.effective = "Effective Health Color"
+                order = { "custom", "class", "level", "effective" }
+            end
         end
         return { type="dropdown", text=label, values=values, order=order,
           getValue=function() return ns.NP_SlotColorMode(slotKey, DB()) end,

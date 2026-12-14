@@ -543,7 +543,8 @@ function ns.ERB_BuildHealthSection(parent, y, ctx)
               end }),
             ns.ERB_ClassicBorderRow() and ns.ERB_ClassicBorderSizeCfg(cfg, healthOff, "Health Bar", RebuildHealth, "ERB_Health") or
             EllesmereUI.BlizzStyle.Gate("resourcebars", EllesmereUI.BorderPxSliderCfg(ns.ERB_BorderSizeSpec(cfg, 1, {
-              text = "Border Size", trackWidth = 120,
+              -- Reserve space for the four color swatches and Apply to links.
+              text = "Border Size", trackWidth = ctx.advanced and 120 or 72,
               disabled = healthOff,
               disabledTooltip = "Health Bar",
               apply = function() RebuildHealth(); EllesmereUI:RefreshPage() end,

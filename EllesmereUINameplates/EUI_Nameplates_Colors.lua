@@ -662,7 +662,7 @@ do
     -- The plate font string key an element renders on (nil for None). slot: the slot
     -- showing it, which picks a custom text's own font string.
     function ns.NP_ElementFSKey(el, slot)
-        if el == "custom" then return slot and ns.NP_CustomFSKey[slot] end
+        if ns.NP_UsesCustomFS(el) then return slot and ns.NP_CustomFSKey[slot] end
         if ns.IsNameElement(el) then return "name" end
         if el == "level" then return "levelText" end
         if el == "targetOfTarget" then return "totText" end
@@ -671,11 +671,13 @@ do
             return "hpText"
         end
     end
+    ns._npEffectiveFS = {}
     function ns.NP_RefreshSlotClassFlags()
         local L, V, VC = ns._npSlotClassFS, ns._npSlotLevelFS, ns._npSlotLevelCK
         wipe(L)
         wipe(V)
         wipe(VC)
+        wipe(ns._npEffectiveFS)
         wipe(owner)
         wipe(ownerSlot)
         wipe(lastIdx)
@@ -725,6 +727,9 @@ do
         for key, mode in pairs(owner) do
             if mode == "class" then
                 L[#L + 1] = key
+            elseif mode == "effective" then
+                local E = ns._npEffectiveFS
+                E[#E + 1] = key
             elseif mode == "level" then
                 V[#V + 1] = key
                 VC[#V] = COLOR_KEY[ownerSlot[key]]

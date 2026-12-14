@@ -155,7 +155,7 @@ do
             anchorTo = plate.levelText
         elseif rightEl == "targetOfTarget" then
             anchorTo = plate.totText
-        elseif rightEl == "custom" then
+        elseif ns.NP_UsesCustomFS(rightEl) then
             anchorTo = plate.customRight
         elseif rightEl and rightEl ~= "none" then
             local ca = plate._cachedHealthSlots

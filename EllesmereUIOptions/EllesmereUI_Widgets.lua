@@ -870,6 +870,11 @@ local function BuildDropdownMenu(ddBtn, menuW, order, values, getValue, setValue
                 iLbl:SetWidth(menuW * _moMaxTextPct)
             end
             iLbl:SetText(TR(mainText))
+            if _menuOpts and _menuOpts.fitTextLabels then
+                menuW = math.max(menuW, math.ceil(iLbl:GetStringWidth()) + 44)
+                iLbl:SetWordWrap(false)
+                iLbl:SetMaxLines(1)
+            end
             if dnAction then
                 local EG = EllesmereUI.PANEL_ACCENT
                 iLbl:SetTextColor(EG.r, EG.g, EG.b, 0.8)
@@ -1074,6 +1079,18 @@ local function BuildDropdownMenu(ddBtn, menuW, order, values, getValue, setValue
         end -- divider else
     end -- for order
 
+    if _menuOpts and _menuOpts.fitTextLabels then
+        -- Fit localized captions without widening the closed control or letting
+        -- the text run into the scroll track. Icon rows keep their own anchor.
+        menu:SetWidth(menuW)
+        innerContainer:SetWidth(menuW)
+        for i = 1, #menuItems do
+            local it = menuItems[i]
+            if not it._icon and not it._note and not it._isSubnavParent then
+                it._label:SetPoint("RIGHT", it, "RIGHT", -14, 0)
+            end
+        end
+    end
     local totalContentH = mH + 3
     innerContainer:SetHeight(totalContentH)
 

@@ -334,7 +334,7 @@ if EllesmereUI.SpellCostPrediction then
 end
 
 function ns.UF_SetupPowerCost(power, settings)
-    local SCP = EllesmereUI.SpellCostPrediction
+    local SCP = EllesmereUI.IS_FOREVER and EllesmereUI.SpellCostPrediction
     if not SCP then return end
     if power and settings and settings.powerCostPrediction == true
        and ns.UF_PowerBarDraws(settings) then
