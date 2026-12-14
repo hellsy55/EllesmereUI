@@ -516,6 +516,14 @@ end
 --  buttons are built on the first enable; nothing exists while it is off.
 -------------------------------------------------------------------------------
 do
+local GatherJunkSlots
+
+local function ShouldShowSellJunk(junkOn)
+    if not junkOn or _openItemPanels.merchant ~= true then return false end
+    local _, found = GatherJunkSlots()
+    return found
+end
+
 local function BuildButtons()
     local header = EUI_Bags._bagsBtn:GetParent()
     -- Placed by SyncHeaderIcons, left of the next shown header icon
@@ -647,7 +655,7 @@ end
 local DEFAULT_HEADER_ICON_ORDER = {
     "bagShowSortIcon", "bagShowBagsIcon", "bagShowProtectIcon", "bagShowQuickIcon", "bagShowJunkIcon", "bagShowKeyringIcon",
 }
-function EUI_Bags:SyncHeaderIcons()
+function EUI_Bags:SyncHeaderIcons(showSell)
     local bags = self._bagsBtn
     if not bags then return end
     local p = BP()
@@ -668,7 +676,8 @@ function EUI_Bags:SyncHeaderIcons()
     local sell = self._sellJunkBtn
     if junk then
         junk:SetShown(junkOn)
-        sell:SetShown(junkOn and _openItemPanels.merchant == true)
+        if showSell == nil then showSell = ShouldShowSellJunk(junkOn) end
+        sell:SetShown(showSell)
     end
     if not junkOn and self._junkMode then ExitAssignSelectMode() end
 
@@ -742,6 +751,14 @@ function EUI_Bags:SyncHeaderIcons()
     end
 end
 
+-- Only relayout the header when the button actually changes visibility.
+function EUI_Bags:UpdateSellJunkButton()
+    local sell = self._sellJunkBtn
+    if not sell or _openItemPanels.merchant ~= true then return end
+    local showSell = ShouldShowSellJunk(EUI_CategoryManager:IsJunkMarkerEnabled())
+    if sell:IsShown() ~= showSell then self:SyncHeaderIcons(showSell) end
+end
+
 -- The slots one Sell Junk sweep may sell, gathered once as bag * 1000 + slot
 -- (ids holds each one's itemID): marked or grey junk worth something, outside
 -- WoW Forever's special bags, equipment sets and pins, and not still
@@ -750,7 +767,8 @@ end
 -- many junk items it kept back (the summary counts them as not sold).
 -- greys: every grey but the protected ones instead of what the Junk Marker
 -- calls junk (Auto Sell Junk with the marker off, see EllesmereUIQoL).
-local function GatherJunkSlots(slots, ids, greys)
+-- With no output tables, stop at the first eligible, unlocked slot (header probe).
+GatherJunkSlots = function(slots, ids, greys)
     local special = ns.SpecialBags()
     local setGear = EUI_CategoryManager:GetSetGearLookup()
     local pinned = PinnedItems()
@@ -771,15 +789,17 @@ local function GatherJunkSlots(slots, ids, greys)
                     end
                     if keep then
                         kept = kept + 1
-                    else
+                    elseif slots then
                         slots[#slots + 1] = bag * 1000 + slot
                         ids[#ids + 1] = info.itemID
+                    elseif not info.isLocked then
+                        return kept, true
                     end
                 end
             end
         end
     end
-    return kept
+    return kept, false
 end
 
 -- One item every 0.08 s, until the gathered slots run out, the merchant
