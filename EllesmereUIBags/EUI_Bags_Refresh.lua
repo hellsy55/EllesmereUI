@@ -896,6 +896,7 @@ local holdWasOn = false  -- the last pass ran the hold: an off pass drops its re
 
 function EUI_Bags:RefreshInventory()
     if not EUI_Bags:IsVisible() then return end
+    EUI_Bags:UpdateSellJunkButton()
     -- Re-anchor before calculating columns: both automatic width and height
     -- must grow toward the upper-left, not move the saved lock corner.
     EUI_Bags:AnchorAutoResizeToBottomRight()
