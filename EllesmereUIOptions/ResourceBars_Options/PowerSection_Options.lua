@@ -162,7 +162,8 @@ function ns.ERB_BuildPowerSection(parent, y, ctx)
               end }),
             ns.ERB_ClassicBorderRow() and ns.ERB_ClassicBorderSizeCfg(cfg, powerOff, powerDisTip, RebuildPower, "ERB_Power") or
             EllesmereUI.BlizzStyle.Gate("resourcebars", EllesmereUI.BorderPxSliderCfg(ns.ERB_BorderSizeSpec(cfg, 1, {
-              text = "Border Size", trackWidth = 120,
+              -- Reserve space for the four color swatches and Apply to links.
+              text = "Border Size", trackWidth = ctx.advanced and 120 or 72,
               disabled = powerOff,
               disabledTooltip = powerDisTip,
               apply = function() RebuildPower(); EllesmereUI:RefreshPage() end,

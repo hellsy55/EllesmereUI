@@ -544,15 +544,12 @@ end
 -- and isn't exposed on either options pane) so rows grow away from the
 -- anchored edge; other growth directions anchor directly at the corner.
 local function ResolveFlowAnchor(pos, corner, grow, wrap)
+    wrap = ns.RF_DebuffWrapDirection(grow, wrap, pos)
     if grow == "CENTER" then
-        local edge = (pos:find("top", 1, true) and "TOP")
-            or (pos:find("bottom", 1, true) and "BOTTOM")
-            or ((wrap == "DOWN") and "TOP" or "BOTTOM")
-        return edge, edge .. "LEFT", "RIGHT", (edge == "TOP") and "DOWN" or "UP"
+        local edge = (wrap == "DOWN") and "TOP" or "BOTTOM"
+        return edge, edge .. "LEFT", "RIGHT", wrap
     elseif grow == "UP" or grow == "DOWN" then
-        -- Vertical primary growth renders as a single column per row-width;
-        -- multi-column vertical fill order differs from legacy (row-major).
-        return corner, corner, (wrap == "LEFT") and "LEFT" or "RIGHT", grow
+        return corner, corner, wrap, grow
     end
     return corner, corner, grow, wrap
 end
@@ -2106,12 +2103,27 @@ local function BmAnchorOneSlot(f, m, health, hugBar, iscale)
         local grow = ind.growDirection or "RIGHT"
         local step = ((grow == "UP" or grow == "DOWN") and h or size) + (ind.spacing or 0) * iscale
         local cursor = (m.k - 1) * step
-        if grow == "CENTER" then cursor = cursor - ((m.count - 1) * step) / 2 end
+        local line, count = 0, m.count
+        local per = tonumber(ind.iconsPerRow) or 0
+        local wrap = ind.wrapDirection
+        local vertical = grow == "UP" or grow == "DOWN"
+        if per > 0 and ((vertical and (wrap == "LEFT" or wrap == "RIGHT"))
+            or (not vertical and (wrap == "UP" or wrap == "DOWN"))) then
+            line = math.floor((m.k - 1) / per)
+            cursor = ((m.k - 1) % per) * step
+            count = math.min(per, m.count)
+        end
+        if grow == "CENTER" then cursor = cursor - ((count - 1) * step) / 2 end
         local gx, gy = 0, 0
         if grow == "LEFT" then gx = -cursor
         elseif grow == "DOWN" then gy = -cursor
         elseif grow == "UP" then gy = cursor
         else gx = cursor end
+        if line > 0 then
+            local across = line * ((vertical and size or h) + (ind.spacing or 0) * iscale)
+            if vertical then gx = wrap == "LEFT" and -across or across
+            else gy = wrap == "UP" and across or -across end
+        end
         local pos = ind.position or "TOPLEFT"
         f:SetSize(size, h)
         f:ClearAllPoints()
@@ -2332,7 +2344,7 @@ local function AnchorBmChainContainer(container, health, members, iscale)
         -- Wrapped rows stack away from the anchored edge (simple-grid
         -- convention); the flow origin corner follows the stack direction.
         gH = "RIGHT"
-        gV = (per > 0 and posB) and "UP" or "DOWN"
+        gV = per > 0 and ns.RF_BuffWrapDirection(ind, grow) or "DOWN"
         AK.SetContainerAnchor(container, (gV == "UP") and "BOTTOMLEFT" or "TOPLEFT")
     else
         gH = (grow == "LEFT") and "LEFT" or "RIGHT"
@@ -2342,9 +2354,9 @@ local function AnchorBmChainContainer(container, health, members, iscale)
         if per > 0 then
             if grow == "LEFT" or grow == "RIGHT" then
                 -- (wrapUp: the Party Frames kit's run above a frame.)
-                gV = (posB or ind.wrapUp) and "UP" or "DOWN"
+                gV = ns.RF_BuffWrapDirection(ind, grow)
             else
-                gH = posR and "LEFT" or "RIGHT"
+                gH = ns.RF_BuffWrapDirection(ind, grow)
             end
         end
         -- Flow origin corner = the corner both growth directions point away
@@ -2514,7 +2526,7 @@ local function BmGeoFP(meta, iscale, s)
         local ind = m.ind
         t[#t + 1] = FP(m.key, m.size, m.count, ind.spacing, ind.growDirection, ind.position,
             ind.offsetX, ind.offsetY, ind.barWidth, ind.barHeight, ind.barFullWidth,
-            ind.barFullHeight, ind.orientation, ind.iconsPerRow, ind.maxIcons)
+            ind.barFullHeight, ind.orientation, ind.iconsPerRow, ind.maxIcons, ind.wrapDirection, ind.wrapUp)
     end
     return table.concat(t, ";")
 end

@@ -135,6 +135,33 @@ function ns.DispellableDebuffSize(s)
     return s.debuffSize or 18
 end
 
+-- Resolve the perpendicular axis once from settings. Keep legacy defaults when
+-- a saved direction belongs to the other axis; CENTER keeps its edge seating.
+function ns.RF_DebuffWrapDirection(grow, wrap, pos)
+    if grow == "UP" or grow == "DOWN" then
+        return wrap == "LEFT" and "LEFT" or "RIGHT"
+    end
+    if grow == "CENTER" then
+        if pos:find("top", 1, true) then return "DOWN" end
+        if pos:find("bottom", 1, true) then return "UP" end
+    end
+    return wrap == "DOWN" and "DOWN" or "UP"
+end
+
+-- Buff groups preserve their anchor-derived wrapping until a valid explicit
+-- direction is selected. Attached groups inherit the root's flow.
+function ns.RF_BuffWrapDirection(ind, grow)
+    grow = grow or ind.growDirection or "RIGHT"
+    local wrap = ind.wrapDirection
+    local pos = ind.position or "TOPLEFT"
+    if grow == "UP" or grow == "DOWN" then
+        if wrap == "LEFT" or wrap == "RIGHT" then return wrap end
+        return pos:find("RIGHT", 1, true) and "LEFT" or "RIGHT"
+    end
+    if wrap == "UP" or wrap == "DOWN" then return wrap end
+    return (pos:find("BOTTOM", 1, true) or (grow ~= "CENTER" and ind.wrapUp)) and "UP" or "DOWN"
+end
+
 -- Grid placement for debuff icons. opts (optional) overrides pos/grow/ox/oy/size for a
 -- sub-group (e.g. dispellable debuffs on their own anchor); spacing/wrap/perRow stay shared.
 function ns.DebuffGridPoint(s, idx0, total, opts)
@@ -166,7 +193,6 @@ function ns.DebuffGridPoint(s, idx0, total, opts)
 
     -- Growth vector (per column within a row), screen coords (+x right, +y up).
     -- CENTER grows horizontally like RIGHT but centers each row on the anchor.
-    local horizontal = (grow ~= "UP" and grow ~= "DOWN")
     local gvx, gvy = 0, 0
     if     grow == "LEFT" then gvx = -1
     elseif grow == "UP"   then gvy = 1
@@ -174,28 +200,14 @@ function ns.DebuffGridPoint(s, idx0, total, opts)
     else                       gvx = 1   -- RIGHT or CENTER
     end
 
-    -- Row-stack vector (perpendicular). CENTER growth stacks away from the
-    -- position's own edge (ResolveFlowAnchor parity); wrap has no options
-    -- setter and defaults to "UP", so letting it win here put this preview's
-    -- rows on the opposite side from the live frame. Otherwise the explicit
-    -- wrap direction wins, else derive away from the anchored edge.
+    -- Match the container's effective perpendicular axis, including saved
+    -- directions from a previous growth orientation.
     local svx, svy = 0, 0
-    local wrap = s.debuffWrapDirection
-    local centerSvy
-    if grow == "CENTER" then
-        if pos:find("top", 1, true) then centerSvy = -1
-        elseif pos:find("bottom", 1, true) then centerSvy = 1 end
-    end
-    if     centerSvy       then svy = centerSvy
-    elseif wrap == "UP"    then svy = 1
-    elseif wrap == "DOWN"  then svy = -1
-    elseif wrap == "RIGHT" then svx = 1
-    elseif wrap == "LEFT"  then svx = -1
-    elseif horizontal then
-        if pos == "bottomleft" or pos == "bottom" or pos == "bottomright" then svy = 1 else svy = -1 end
-    else
-        if pos == "topright" or pos == "right" or pos == "bottomright" then svx = -1 else svx = 1 end
-    end
+    local wrap = ns.RF_DebuffWrapDirection(grow, s.debuffWrapDirection, pos)
+    if wrap == "UP" then svy = 1
+    elseif wrap == "DOWN" then svy = -1
+    elseif wrap == "LEFT" then svx = -1
+    else svx = 1 end
 
     -- perRow == 1 is a single line ALONG the growth direction (no wrapping), keeping the growth control meaningful; >= 2 wraps into rows.
     local row, col

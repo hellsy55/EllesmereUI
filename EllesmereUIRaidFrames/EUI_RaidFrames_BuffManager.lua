@@ -1358,9 +1358,9 @@ function ns.BM_ApplyPreviewIndicators(f, index, s)
                             -- Grid preview (12.1): mirror the live wrap/cap.
                             local per, wrapUp, wrapLeft = 0, false, false
                                 per = tonumber(ind.iconsPerRow) or 0
-                                local pu = string.upper(ind.position or "TOPLEFT")
-                                wrapUp = pu:find("BOTTOM", 1, true) ~= nil or ind.wrapUp == true
-                                wrapLeft = pu:find("RIGHT", 1, true) ~= nil
+                                local wrap = ns.RF_BuffWrapDirection(ind, growDir)
+                                wrapUp = wrap == "UP"
+                                wrapLeft = wrap == "LEFT"
                                 local maxI = tonumber(ind.maxIcons) or 0
                                 if maxI > 0 and maxI < maxShow then maxShow = maxI end
                             local previewTotal = math.min(maxShow, #ind.spells)
@@ -3694,7 +3694,7 @@ function ns.BM_BuildPage(pageName, parent, yOffset)
                 { type="dropdown", text="Growth Direction", values=GROW_VALUES, order=GROW_ORDER,
                   disabled=Anchored, disabledTooltip="Remove the Anchor To position",
                   getValue=function() return ind.growDirection or "RIGHT" end,
-                  setValue=function(v) ind.growDirection = v; ReloadAndUpdate() end }
+                  setValue=function(v) ind.growDirection = v; ReloadAndUpdate(); EllesmereUI:RefreshPage() end }
             -- Grid wrap+cap is a container capability (chain groups wrap natively; live
             -- indicators are linear runs). Icons Per Row rides row 2's right slot (v2 keeps it blank otherwise); Max Icons sits on an inline cog beside it.
             local perRowCfg
@@ -3725,6 +3725,21 @@ function ns.BM_BuildPage(pageName, parent, yOffset)
                     },
                 })
             end
+
+            local vertical = ind.growDirection == "UP" or ind.growDirection == "DOWN"
+            SettingsRow({ type="dropdown", text="Wrap Direction",
+                values=vertical and { auto="Automatic", LEFT="Left", RIGHT="Right" }
+                    or { auto="Automatic", UP="Up", DOWN="Down" },
+                order=vertical and { "auto", "LEFT", "RIGHT" } or { "auto", "UP", "DOWN" },
+                disabled=Anchored, disabledTooltip="Remove the Anchor To position",
+                tooltip="Choose the direction of the next row or column when Icons Per Row is enabled.",
+                getValue=function()
+                    local w = ind.wrapDirection
+                    if vertical then return (w == "LEFT" or w == "RIGHT") and w or "auto" end
+                    return (w == "UP" or w == "DOWN") and w or "auto"
+                end,
+                setValue=function(v) ind.wrapDirection = v ~= "auto" and v or nil; ReloadAndUpdate() end },
+                EllesmereUI.BlankRowCfg())
 
             -- Cog for position offset X/Y (rides the Position slot, LEFT in both modes)
             do
