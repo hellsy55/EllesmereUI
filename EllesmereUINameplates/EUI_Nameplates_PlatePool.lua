@@ -820,6 +820,14 @@ function ns.NP_HitboxEdges(db, cast)
     local castH = GetCastBarHeight()
     -- LayoutCastBar's Y offset: + up, - down; Classic WoW UI hangs the bar lower.
     local offsetY = db.castBarOffsetY or defaults.castBarOffsetY
+    -- Independent Element Positions moves the bar by its own Y offset as well (E.PlaceCastBar).
+    -- A bar anchored to another element keeps the native reach: its spot follows that element.
+    local EP = ns.NP_ElementPositions
+    if EP and db.independentAuraPositions == true and db.auraPositionSchema == 2
+        and not EP.Anchors.Get(db, "castBar") then
+        local _, dy = EP.Offset(db, "castBar")
+        offsetY = offsetY + dy
+    end
     if ns.NP_Classic() then
         local _, _, drop = ns.NP_ClassicCastLayout(0, hh, castH)
         offsetY = offsetY + drop
@@ -977,6 +985,7 @@ function ns.RefreshAllSettings()
     -- (spec-linked profiles). All color lookups via _C() read this local.
     SetProfile(ENP.db.profile)
     if ns.ApplyScreenInsets then ns.ApplyScreenInsets() end
+    if ns.NP_ConfigureAuraProfile then ns.NP_ConfigureAuraProfile() end
     -- Before any plate repaints: the Text Coloring slot flags the health pass reads
     -- and the name text's combo formats.
     ns.NP_RefreshSlotClassFlags()
