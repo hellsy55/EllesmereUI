@@ -1990,6 +1990,8 @@ function ns.UFO_BuildFoTToTOptions(W, parent, y, settingsTable, unitKey)
               getValue=function() return db.profile.enabledFrames[unitKey] ~= false end,
               setValue=function(v)
                 db.profile.enabledFrames[unitKey] = v
+                -- Spawn now so the reload prompt below only fires in combat.
+                if v and ns.UF_EnsureMiniFrames then ns.UF_EnsureMiniFrames() end
                 ReloadAndUpdate()
                 EllesmereUI:RefreshPage(true)
                 PromptReloadIfUnspawned({ unitKey })
@@ -2058,6 +2060,8 @@ function ns.UFO_BuildPetOptions(W, parent, y)
               getValue=function() return db.profile.enabledFrames.pet ~= false end,
               setValue=function(v)
                 db.profile.enabledFrames.pet = v
+                -- Spawn now so the reload prompt below only fires in combat.
+                if v and ns.UF_EnsureMiniFrames then ns.UF_EnsureMiniFrames() end
                 ReloadAndUpdate()
                 EllesmereUI:RefreshPage(true)
                 PromptReloadIfUnspawned({ "pet" })
@@ -3145,6 +3149,7 @@ do  -- Arrows button on Debuff Size (X/Y cluster offset)
                 if EllesmereUI._prebuilding or (auraBorderTex ~= "solid" and auraBorderTex ~= "") then
                     EllesmereUI.BuildInlineCog(borderRow._leftRegion, { title="Border Options",
                         disabled=function() return EllesmereUI.BlizzStyle.Get("unitframes") end,
+                        disabledTooltip=EllesmereUI.BlizzStyle.Label("unitframes"), requireState="disabled",
                         rows={
                         { type="slider",label="Shift X",min=-10,max=10,step=1,
                           get=function() local v=B.auraBorderTextureShiftX;if v~=nil then return v end;local _,_,x=EllesmereUI.GetBorderDefaults("unitframes",B.auraBorderTexture or "solid",B.auraBorderSize or 1);return x end,

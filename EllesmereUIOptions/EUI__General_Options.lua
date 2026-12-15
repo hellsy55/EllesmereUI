@@ -222,11 +222,11 @@ EllesmereUI._LEGENDS = {
         "Thias", "StickyMittens", "Xeno", "Delasteve",
         "Toxik", "Lily", "Pelleas", "Khardi",
         "Kulia", "GamingGrammers", "Cartridgebros", "Ani",
-        "Lurn", "fizzle_crunk", "Tzahal", "Venalis",
-        "Natasi", "Drekonus", "Quiim", "Ferniss",
-        "Keato03", "Capa", "e_luvin", "ccpoppin1",
-        "Arjax", "Excelvior", "Marple_V", "shy_x00",
-        "Vall", "Collie", "arxTank",
+        "Lurn", "fizzle_crunk", "Kalamazi", "Tzahal",
+        "Venalis", "Natasi", "Drekonus", "Quiim",
+        "Ferniss", "Keato03", "Capa", "e_luvin",
+        "ccpoppin1", "Arjax", "Excelvior", "Marple_V",
+        "shy_x00", "Vall", "Collie", "arxTank",
     },
 }
 -- END GENERATED DONORS
@@ -254,7 +254,7 @@ EllesmereUI._LEGENDS.staff = {
         "grant-shoemaker", "mariusch", "Nialoshaar", "lkshrk", "PeluxGit",
         "tekert", "friberg1991", "steakbbq", "suhteevah", "kk-on-gh",
         "marco-bic", "nizar-zouaoui", "tester617", "Zac", "Delwing",
-        "galaxai", "derpyburp", "Omar-Kurdi",
+        "galaxai", "derpyburp", "Omar-Kurdi", "manaste",
     } },
     { group = "Multi-language Support Contributors", members = {
         "LoChinAn", "Crazyyoungs", "Barbiero", "Dlarge", "labrie75",
@@ -324,6 +324,53 @@ end
 --  deep-links via NavigateToElementSettings(module, page, section, preSelect, highlight).
 -------------------------------------------------------------------------------
 EllesmereUI._WHATSNEW_PATCHES = {
+    {
+        version = "10.1.6",
+        releaseDate = "15/12/2026",
+        thanks = true,
+        heroes = {
+            {
+                -- The Profession Crafting card on the Window Skins page (both clients; PR #3934, #3967).
+                module = "Blizzard Skins+",
+                title  = "Profession Tabs",
+                desc   = "Tabs for every profession sit in the profession window's title row, and recipes show their quality color and chance of a skill point. Skill-up and materials filters sit under the search, with a breakdown below the recipe.",
+                nav    = { module = "EllesmereUIBlizzardSkin", page = "Blizzard Window Skins" },
+            },
+        },
+        features = {
+            {
+                -- The Quest Icons row of QUEST LIST on the EUI Quest Tracker page (owner 2026-12-15: retail; PR #3977).
+                module = "Quest Tracker",
+                retail = true,
+                title  = "Quest Type Icons",
+                desc   = "Quest icons show campaign, important, daily and other quest types, and world quest badges",
+                nav    = (not EllesmereUI.IS_FOREVER) and { module = "EllesmereUIQuestTracker", page = "EUI Quest Tracker", section = "QUEST LIST", highlight = "Quest Icons" } or nil,
+            },
+            {
+                -- A cooldown bar's spell picker on the CDM Bars page (WoW Forever Shamans).
+                module = "Cooldown Manager",
+                forever = true,
+                title  = "Shaman Lightning Bolt",
+                desc   = "Add Lightning Bolt from the spell picker, its icon showing your Maelstrom Weapon stacks",
+                nav    = EllesmereUI.IS_FOREVER and { module = "EllesmereUICooldownManager", page = "CDM Bars" } or nil,
+            },
+        },
+        fixes = {
+            { module = "AuraBuff Reminders", retail = true, text = "Click to Request Buff now names the buff as a spell link, so groupmates can read it in their own language." },
+            { module = "Cooldown Manager", text = "An icon hidden by a Shift Icons mode no longer shows its tooltip over the icon that took its place." },
+            { module = "Cooldown Manager", text = "Turning Vertical Orientation on or off keeps a centered bar centered and in place, instead of switching it to Grow Down or Grow Right." },
+            { module = "Cooldown Manager", forever = true, text = "A Shaman's Fire Nova no longer looks ready while no Fire totem is down." },
+            { module = "Damage Meters", text = "Undo after picking a window, bar or icon Border Style also restores the border's size, color and offsets." },
+            { module = "Minimap", text = "With Visibility set to Mouseover, the minimap no longer hides when the cursor moves onto its buttons, so they can be clicked." },
+            { module = "Nameplates", retail = true, text = "Automatic Target Arrows under Independent Element Positions now move out past the Kick Tracker's icons, as they do under Slot Based." },
+            { module = "Quest Tracker", retail = true, text = "The EUI Quest Tracker shows the group finder button on quests you can find a group for, as Blizzard's tracker does." },
+            { module = "Quest Tracker", text = "Buttons other addons add to the quest tracker's Professions header, such as an auction house search button, now show on the EUI Quest Tracker's Professions header." },
+            { module = "Raid & Party Frames", text = "The Healer Mana Display keeps a Druid's mana while they are in Cat or Bear Form instead of showing 0." },
+            { module = "Unit Frames", text = "The Player Frame Dragon now also shows under Blizzard Style, Classic WoW UI and WoW Forever Style." },
+            { module = "Unit Frames", text = "Target of Target, Focus Target and Pet frames now follow a Spec Override or profile that turns them on or off, without a /reload." },
+            { module = "Localization", text = "Brazilian Portuguese, Spanish and Traditional Chinese translations updated." },
+        },
+    },
     {
         version = "10.1.4",
         releaseDate = "15/12/2026",
@@ -399,14 +446,6 @@ EllesmereUI._WHATSNEW_PATCHES = {
                 desc   = "Pick the screen corner the bag and bank windows each grow and shrink toward, wherever they stand",
                 nav    = { module = "EllesmereUIBags", page = "Bags", section = "LAYOUT", highlight = "Window Scale" },
             },
-            -- HELD BACK from the 10.1.4 release with Profession Tabs: restore this entry when it ships.
-            -- {
-            --     -- The Profession Tabs row on the Profession Crafting card of Window Skins (both clients; PR #3934).
-            --     module = "Blizzard Skins+",
-            --     title  = "Profession Tabs",
-            --     desc   = "Profession tabs, quality-colored recipes with skill-up chances, and a Most profitable list",
-            --     nav    = { module = "EllesmereUIBlizzardSkin", page = "Blizzard Window Skins" },
-            -- },
             {
                 -- The Whisper Sound row's cog in EXTRAS on the Chat page (both clients; PR #3926).
                 module = "Chat",
