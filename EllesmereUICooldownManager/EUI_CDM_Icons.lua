@@ -1218,7 +1218,7 @@ local function RefreshCDMIconAppearance(barKey)
                             if ns._cdmSoundSuppressed and ns._cdmSoundSuppressed() then
                                 isUsable = true
                             else
-                                isUsable = C_Spell.IsSpellUsable and C_Spell.IsSpellUsable(glowLive)
+                                isUsable = ns.CdmIsSpellUsable(glowLive)
                             end
                         end
                         if isUsable == true and ns.CdStateGlowCombatOK(ss) then
@@ -1356,7 +1356,7 @@ local function RefreshCDMIconAppearance(barKey)
                                 if ns._cdmSoundSuppressed and ns._cdmSoundSuppressed() then
                                     isUsable = true
                                 else
-                                    isUsable = C_Spell.IsSpellUsable and C_Spell.IsSpellUsable(csLive)
+                                    isUsable = ns.CdmIsSpellUsable(csLive)
                                 end
                             end
                             if isUsable == true and ifd and ns.CdStateGlowCombatOK(csSs) then
