@@ -96,6 +96,7 @@ end
 -- the color picker) passes keys on; the window under it must not act on them.
 local function ModalOpen()
     if EllesmereUI.PopupShowing() then return true end
+    if EllesmereUI._optionsEditorOpen then return true end
     local cp = EllesmereUI._colorPickerPopup
     return cp and cp:IsShown() or false
 end
@@ -117,7 +118,9 @@ end
 
 local held = {}  -- One undo or redo per key press.
 function ApplyShortcuts()
-    if keys then keys:SetShown(EllesmereUI.OptionsShortcutsOn()) end
+    if keys then
+        keys:SetShown(EllesmereUI.OptionsShortcutsOn() and not EllesmereUI._optionsEditorOpen)
+    end
 end
 EllesmereUI._ApplyOptionsShortcuts = ApplyShortcuts
 
@@ -136,16 +139,17 @@ local function Setup()
     EllesmereUI.PopupTakeKeys(keys, keys)
     keys:SetScript("OnKeyDown", function(self, key)
         if InCombatLockdown() then return end
-        if ((key == "F" and ShortcutOn("search")) or (key == "Z" and ShortcutOn("undo"))
-            or (key == "Y" and ShortcutOn("redo")))
+        local upperKey = type(key) == "string" and key:upper() or key
+        if ((upperKey == "F" and ShortcutOn("search")) or (upperKey == "Z" and ShortcutOn("undo"))
+            or (upperKey == "Y" and ShortcutOn("redo")))
            and IsControlKeyDown() and not IsAltKeyDown() and not IsShiftKeyDown() and not ModalOpen() then
             self:SetPropagateKeyboardInput(false)
-            if key == "F" then
+            if upperKey == "F" then
                 FocusSearch()
             elseif not held[key] then
                 held[key] = true
                 CloseMenus()
-                if key == "Z" then EllesmereUI.UndoLast()
+                if upperKey == "Z" then EllesmereUI.UndoLast()
                 else EllesmereUI.RedoLast() end
             end
             return

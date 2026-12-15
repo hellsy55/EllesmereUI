@@ -308,7 +308,7 @@ local function GripStop(grip)
         grip._drag = nil
         grip:GetParent()._resizing = nil
         grip._cfg.finish()
-        -- Back to its nearest corner; without Anchor to Nearest Corner the pin
+        -- Back to its corner; without Anchor to Corner the pin
         -- saved as the drag began stands
         local cfg = grip._cfg
         if ns.WindowCornerOn() and not (cfg.corner and cfg.corner()) then

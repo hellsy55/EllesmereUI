@@ -1975,8 +1975,8 @@ local function BuildDisplayFields(frame, fontPath, sy, cfg, apply, isBuff)
     return sy
 end
 
--- Default Buffs and Debuffs bars only. The shared Visibility row picks when the bar
--- is shown; outside those conditions it dims to Hidden Opacity (0 = fully hidden).
+-- Default and custom Buffs/Debuffs bars. The shared Visibility row picks when the
+-- bar is shown; outside those conditions it dims to Hidden Opacity (0 = fully hidden).
 local function BuildVisibilityFields(frame, fontPath, sy, cfg)
     local W = EllesmereUI.Widgets
     -- Neither row changes how the bar is drawn: only the visibility pass runs.
@@ -2501,6 +2501,7 @@ local function BuildBuffBarDetail(frame, fontPath, bar)
     by = BuildAssignedBuffsFields(body, fontPath, by, bar, ApplyBar)
     by = BuildCoreFields(body, fontPath, by, bar, ApplyBar, true)
     by = BuildDisplayFields(body, fontPath, by, bar, ApplyBar, true)
+    by = BuildVisibilityFields(body, fontPath, by, bar)
     FinalizeCompensatedBody(body, by)
 end
 
@@ -2528,6 +2529,7 @@ local function BuildDebuffBarDetail(frame, fontPath, bar)
     by = BuildAssignedDebuffsFields(body, fontPath, by, bar, ApplyBar)
     by = BuildCoreFields(body, fontPath, by, bar, ApplyBar, false)
     by = BuildDisplayFields(body, fontPath, by, bar, ApplyBar, false)
+    by = BuildVisibilityFields(body, fontPath, by, bar)
     by = BuildDispelColorFields(body, fontPath, by, bar, ApplyBar)
     by = BuildFxEffects(body, by, bar, ApplyBar)
     FinalizeCompensatedBody(body, by)

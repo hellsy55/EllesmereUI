@@ -1009,6 +1009,7 @@ do
         ["target:first"] = TargetShaped("first"), ["target:last"] = TargetShaped("last"),
         ["target:abbr"] = TargetShaped("abbr"),
         ["level"] = function(u) return ns.GetUnitLevelText(u) end,
+        ["level:diff"] = function(u) return ns.GetUnitLevelText(u, "diff") end,
     }
     local CAT = TT.Bind(TT.UNIT, P)
     ns.NP_TextTags = CAT
@@ -1456,6 +1457,7 @@ end
 ns.GetClassPowerYOffset = function()
     return (p and p.classPowerYOffset) or defaults.classPowerYOffset
 end
+I.GetNativeClassPowerYOffset = ns.GetClassPowerYOffset
 ns.GetClassPowerXOffset = function()
     return (p and p.classPowerXOffset) or defaults.classPowerXOffset
 end
@@ -2022,6 +2024,17 @@ end
 -- 12.1 aura containers read layout inputs through these.
 ns.GetAuraSlotOffsets = GetAuraSlotOffsets
 function ns.NP_GetProfile() return p end
+-- Runs fn(...) with every file's profile alias on db, then puts the alias back (also
+-- when fn raises): an options preview drawn from a profile of its own, the Nameplate
+-- Element Editor's draft, reads that profile through every runtime helper too.
+function ns.NP_WithProfile(db, fn, ...)
+    local prev = p
+    I.SetProfile(db)
+    local ok, a, b = pcall(fn, ...)
+    I.SetProfile(prev)
+    if not ok then error(a, 0) end
+    return a, b
+end
 function ns.NP_GetDefaults() return defaults end
 function ns.NP_ClassPowerTopPush(plate)
     if GetClassPowerTopPush then return GetClassPowerTopPush(plate) or 0 end
@@ -2174,6 +2187,17 @@ local function PlaceArrow(plate, arrow, side, extent, aw, ah)
         end
     end
     PP.Width(arrow, aw)
+end
+
+-- The native (Slot Based) arrow placer. Independent Element Positions builds its own
+-- (E.PrepareArrowPosition) and publishes whichever the mode wants below.
+local NativePlaceArrow = PlaceArrow
+function ns.NP_PrepareArrowPosition()
+    return NativePlaceArrow
+end
+
+function ns.NP_PublishArrowPosition(ref)
+    PlaceArrow = ref
 end
 
 -- Position target arrows outside the side elements they meet: the cast icon, the side-slot
