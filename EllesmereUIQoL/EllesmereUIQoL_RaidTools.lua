@@ -1594,6 +1594,8 @@ local function StartPull(secs)
     end
     C_PartyInfo.DoCountdown(secs)
 end
+-- The keystone window's Countdown (EllesmereUIQoL.lua) runs the same pull.
+ns.RT.StartPull = StartPull
 
 local function StopPull()
     local handler = BossModPullHandler()
@@ -1984,7 +1986,7 @@ local function BuildGroupContent()
 
     -- MakeGroupButton runs labels through L itself. Action buttons are born
     -- unplaced at full-row width; LayoutGroupContent re-flows the survivors.
-    readyButton = MakeGroupButton(f, "Ready Check", full, function() DoReadyCheck() end)
+    readyButton = MakeGroupButton(f, "Ready Check", full, function() C_PartyInfo.DoReadyCheck() end)
     roleButton  = MakeGroupButton(f, "Role Check", full, function() InitiateRolePoll() end)
     buffButton  = MakeGroupButton(f, "Buff Check", full, ToggleBuffCheck)
     buffButton.ungated = true   -- only reads auras: needs no leader or assist
@@ -2402,7 +2404,7 @@ function runtime.BuildCompactContent()
             elseif IsShiftKeyDown() and BuffCheckShown() then
                 ToggleBuffCheck()
             else
-                DoReadyCheck()
+                C_PartyInfo.DoReadyCheck()
             end
         end)
 

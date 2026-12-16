@@ -575,8 +575,8 @@ local function BuildVisualIndicators(parent, y, W, onSection, EYE, CustomBorderO
     local readyCheckPositionOrder = EllesmereUI.POSITION_GRID_ORDER
     local rcRow
     rcRow, h = W:DualRow(parent, y,
-        ns.RF_PartyKitGate({ type="dropdown", text="Ready Check / Phasing / Rez", values=readyCheckPositionValues, order=readyCheckPositionOrder,
-          tooltip="Controls where status icons are displayed. Use the individual settings to choose which icons are shown: Ready Check, Resurrection, Other Phase, or Other Party.",
+        ns.RF_PartyKitGate({ type="dropdown", text="Status Icon", values=readyCheckPositionValues, order=readyCheckPositionOrder,
+          tooltip="Choose which status icons to show. Summon has its own position and size.",
           getValue=function() return SVal("readyCheckPosition", "center") end,
           setValue=function(v) SSet("readyCheckPosition", v) end }),
         { type="slider", text="Icon Size", min=8, max=40, step=1,
@@ -584,21 +584,25 @@ local function BuildVisualIndicators(parent, y, W, onSection, EYE, CustomBorderO
           setValue=function(v) SSet("readyCheckSize", v) end });  y = y - h
     do
         local rgn = rcRow._leftRegion
+        -- Show: a view over the five old toggle keys (each entry reads and
+        -- writes its own key, nothing migrated); unset reads the module default.
+        local STATUS_ICON_DEFAULTS = {
+            showReadyCheck = true, showSummonPending = true, showIncomingRez = true,
+            showInOtherPhase = false, showInOtherParty = false,
+        }
         EllesmereUI.BuildInlineCog(rgn, { icon = EllesmereUI.DIRECTIONS_ICON,
-            title = "Ready Check / Phasing / Rez",
+            title = "Status Icon",
             rows = {
-                { type="toggle", label="Show Ready Check",
-                  get=function() return SVal("showReadyCheck", true) end,
-                  set=function(v) SSet("showReadyCheck", v) end },
-                { type="toggle", label="Show Incoming Resurrection",
-                  get=function() return SVal("showIncomingRez", true) end,
-                  set=function(v) SSet("showIncomingRez", v) end },
-                { type="toggle", label="Show In Other Phase",
-                  get=function() return SVal("showInOtherPhase", false) end,
-                  set=function(v) SSet("showInOtherPhase", v) end },
-                { type="toggle", label="Show In Other Party",
-                  get=function() return SVal("showInOtherParty", false) end,
-                  set=function(v) SSet("showInOtherParty", v) end },
+                { type="checkdropdown", label="Show", ddWidth=180, undo=true, countLabel=true,
+                  items={
+                      { key = "showReadyCheck",    label = "Ready Check" },
+                      { key = "showSummonPending", label = "Incoming Summon" },
+                      { key = "showIncomingRez",   label = "Incoming Resurrection" },
+                      { key = "showInOtherPhase",  label = "In Other Phase" },
+                      { key = "showInOtherParty",  label = "In Other Party" },
+                  },
+                  get=function(key) return SVal(key, STATUS_ICON_DEFAULTS[key]) and true or false end,
+                  set=function(key, v) SSet(key, v and true or false) end },
                 { type="slider", label="Offset X", min=-50, max=50, step=1,
                   get=function() return SVal("readyCheckOffsetX", 0) end,
                   set=function(v) SSet("readyCheckOffsetX", v) end },
@@ -625,9 +629,6 @@ local function BuildVisualIndicators(parent, y, W, onSection, EYE, CustomBorderO
         local _, cogShow = EllesmereUI.BuildCogPopup({
             title = "Summon",
             rows = {
-                { type="toggle", label="Show Incoming Summon",
-                  get=function() return SVal("showSummonPending", true) end,
-                  set=function(v) SSet("showSummonPending", v) end },
                 { type="slider", label="Offset X", min=-50, max=50, step=1,
                   get=function() return SVal("summonOffsetX", 0) end,
                   set=function(v) SSet("summonOffsetX", v) end },
