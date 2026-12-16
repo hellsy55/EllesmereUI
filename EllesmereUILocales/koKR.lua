@@ -3727,6 +3727,7 @@ L["Highest group size that uses this layout."] = "이 레이아웃을 사용하�
 L["Group size at which this layout takes over from the 20 Man layout."] = "이 레이아웃이 20인 레이아웃을 대신하는 그룹 크기입니다."
 L["Group size at which this layout takes over from the 25 Man layout."] = "이 레이아웃이 25인 레이아웃을 대신하는 그룹 크기입니다."
 L["Group size at which this layout takes over from the 30 Man layout."] = "이 레이아웃이 30인 레이아웃을 대신하는 그룹 크기입니다."
+L["Group size where this replaces the layouts of smaller raid sizes."] = "더 작은 공격대 규모의 배치 대신 이 배치를 쓰기 시작하는 그룹 인원입니다."
 L["FrameSort sets the order while Sort By is FrameSort."] = "정렬 기준이 FrameSort 이면 FrameSort 가 순서를 정합니다."
 L["Party Frames uses the stock portrait party frames."] = "파티 프레임은 블리자드 기본 초상화 파티 프레임을 사용합니다."
 L["Changing the party frame style requires a UI reload."] = "파티 프레임 스타일을 바꾸려면 UI를 다시 불러와야 합니다."
