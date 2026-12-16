@@ -81,3 +81,14 @@ distributable again. Reopen the decision if material premises change.
   commit. Verify coverage and intended behavior against the EUI v10.1.3 audit.
   The approval does not establish coverage of the ZIP or authorize unrelated
   changes in it. No implementation or publication is recorded here.
+
+### 2026-12-16 - Consolidate status icons and retain independent Summon layout
+
+- The maintainer approved this combination for Retail and XPTR during the
+  v10.1.7 update (d83ea70d7 to 99641b4b7, Retail base aee281edd).
+  Use one Status Icon checklist for the five existing flags, including
+  showSummonPending. Keep showInOtherPhase off by default. Preserve saved
+  choices and the separate summonPosition, summonSize and summonOffsetX/Y
+  controls. Revisit if the runtime stops supporting independent placement.
+- Keep the upstream Patch Notes version list for this release, dropping
+  10.0.4 through 10.0.6 while retaining dates for the remaining entries.
