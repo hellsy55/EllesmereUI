@@ -325,6 +325,40 @@ end
 -------------------------------------------------------------------------------
 EllesmereUI._WHATSNEW_PATCHES = {
     {
+        version = "10.1.8",
+        releaseDate = "16/12/2026",
+        heroes = {},
+        features = {
+            {
+                -- The Recipe Rows dropdown of the Profession Crafting card on the Window Skins page (both clients).
+                module = "Blizzard Skins+",
+                title  = "Recipe Rows",
+                desc   = "The profession window's recipe icons and skill-up chance can each be turned off, and the chance now shows in the recipe's difficulty color in place of the colored square",
+                nav    = { module = "EllesmereUIBlizzardSkin", page = "Blizzard Window Skins" },
+            },
+            {
+                -- The Level Up Toast row in GENERAL on the QoL page (both clients).
+                module = "Quality of Life",
+                title  = "Level Up Toast",
+                desc   = "Enable a toast that shows your new level and rewards, plus spells waiting at your trainer on WoW Forever",
+                nav    = { module = "EllesmereUIQoL", page = "QoL", section = "GENERAL", highlight = "Level Up Toast" },
+            },
+            {
+                -- The Hide Unusable Item Tint row in UI on the QoL page (both clients).
+                module = "Quality of Life",
+                title  = "Hide Unusable Item Tint",
+                desc   = "Pick which of your characters show no red tint on items they cannot use in their bags and bank",
+                nav    = { module = "EllesmereUIQoL", page = "QoL", section = "UI", highlight = "Hide Unusable Item Tint" },
+            },
+        },
+        fixes = {
+            { module = "Quest Tracker", text = "Folding the EUI Quest Tracker's Quests header now folds only the quests and world quests, so Professions, achievements and the other sections stay listed under their own headers." },
+            { module = "Quest Tracker", text = "The EUI Quest Tracker's Quest Log Order no longer reshuffles your quests when you open the map; new quests join beside their zone's quests." },
+            { module = "Quest Tracker", retail = true, text = "The focused quest's campaign or other quest type icon in the EUI Quest Tracker no longer glows." },
+            { module = "Raid & Party Frames", text = "The 30, 35 and 40 Man layouts can switch from 21 players even without a 25 Man layout. The largest configured layout whose Switch At threshold is reached is used." },
+        },
+    },
+    {
         version = "10.1.7",
         releaseDate = "16/12/2026",
         thanks = true,

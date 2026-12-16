@@ -92,3 +92,16 @@ distributable again. Reopen the decision if material premises change.
   controls. Revisit if the runtime stops supporting independent placement.
 - Keep the upstream Patch Notes version list for this release, dropping
   10.0.4 through 10.0.6 while retaining dates for the remaining entries.
+
+### 2026-12-16 - Combine v10.1.8 raid layouts and reintroduce Level Up Toast as opt-in
+
+- The maintainer approved the combination for Retail and its later XPTR
+  integration of upstream release 7c45bb5b266725d48e11d1a5c6b10d3880ebd54f.
+- Keep the 35-player raid layout, individual layout settings and saved
+  thresholds. At upper sizes, choose the largest configured layout whose
+  threshold has been reached. Defaults remain 21, 26, 31 and 36 for the 25,
+  30, 35 and 40-player layouts respectively.
+- Load the Level Up Toast on both clients and enable it only when
+  `EllesmereUIDB.levelUpToast` is explicitly true. Retain explicit opt-outs;
+  an absent value reads as off and resetting the option restores that default.
+- Retain the historical v10.0.7 What's New entry and its established date.

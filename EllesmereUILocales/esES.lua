@@ -11765,6 +11765,7 @@ L["Highest group size that uses this layout."] = "Tamaño de grupo más alto que
 L["Group size at which this layout takes over from the 20 Man layout."] = "Tamaño de grupo en el que este diseño sustituye al diseño de 20 jugadores."
 L["Group size at which this layout takes over from the 25 Man layout."] = "Tamaño de grupo en el que este diseño sustituye al diseño de 25 jugadores."
 L["Group size at which this layout takes over from the 30 Man layout."] = "Tamaño de grupo en el que este diseño sustituye al diseño de 30 jugadores."
+L["Group size where this replaces the layouts of smaller raid sizes."] = "Tamaño de grupo a partir del cual esto sustituye las disposiciones de los tamaños de banda menores."
 L["FrameSort sets the order while Sort By is FrameSort."] = "FrameSort decide el orden cuando Ordenar por está en FrameSort."
 L["Party Frames uses the stock portrait party frames."] = "Marcos de grupo usa los marcos de grupo de serie con retrato."
 L["Changing the party frame style requires a UI reload."] = "Para cambiar el estilo de los marcos de grupo hay que recargar la interfaz."

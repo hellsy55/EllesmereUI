@@ -770,17 +770,20 @@ local function BuildMainPage(pageName, parent, yOffset)
                     -- Custom switch boundary per tier (consumed by
                     -- ns._RFResolveTierOverride): lower tiers set the highest
                     -- count they cover, upper tiers the count they engage at.
+                    -- Every upper tier may engage from 21: a raid with no 25
+                    -- Man size can still have its 30 or 40 Man take over
+                    -- there (the largest added size reached wins).
                     local TIER_BOUNDS = {
                         [10] = { key = "sizeCap", label = "Covers Up To", def = 10, min = 5,  max = 14 },
                         [15] = { key = "sizeCap", label = "Covers Up To", def = 15, min = 11, max = 19 },
                         [25] = { key = "sizeMin", label = "Switch At", def = 21, min = 21, max = 30,
                                  tip = "Group size where this replaces the 20 Man layout." },
-                        [30] = { key = "sizeMin", label = "Switch At", def = 26, min = 22, max = 40,
-                                 tip = "Group size at which this layout takes over from the 25 Man layout." },
-                        [35] = { key = "sizeMin", label = "Switch At", def = 31, min = 27, max = 40,
-                                 tip = "Group size at which this layout takes over from the 30 Man layout." },
-                        [40] = { key = "sizeMin", label = "Switch At", def = 36, min = 32, max = 40,
-                                 tip = "Group size at which this layout takes over from the 35 Man layout." },
+                        [30] = { key = "sizeMin", label = "Switch At", def = 26, min = 21, max = 40,
+                                 tip = "Group size where this replaces the layouts of smaller raid sizes." },
+                        [35] = { key = "sizeMin", label = "Switch At", def = 31, min = 21, max = 40,
+                                 tip = "Group size where this replaces the layouts of smaller raid sizes." },
+                        [40] = { key = "sizeMin", label = "Switch At", def = 36, min = 21, max = 40,
+                                 tip = "Group size where this replaces the layouts of smaller raid sizes." },
                     }
                     local tb = TIER_BOUNDS[tier]
                     EllesmereUI.BuildInlineCog(rgn, {
