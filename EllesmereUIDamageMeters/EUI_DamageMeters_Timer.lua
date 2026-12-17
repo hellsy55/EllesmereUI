@@ -16,21 +16,16 @@ I.broken = true
 local EUI = EllesmereUI
 
 local DB, MAX_WINDOWS, _windows = I.DB, I.MAX_WINDOWS, I._windows
-local GetCurrentViewDuration, FormatTimer = I.GetCurrentViewDuration, I.FormatTimer
+local FormatTimer = I.FormatTimer
 local FormatTimerDecimal, GetAccentRGB = I.FormatTimerDecimal, I.GetAccentRGB
 local SetDMFont, SetSATimer = I.SetDMFont, I.SetSATimer
-local SetUpdateSATimerText = I.SetUpdateSATimerText
 
 -- Shared state: one copy per file. A write goes through the Set<Name>
 -- function of ns._dmInternals, which hands the value to every copy.
-local _inCombat = I._inCombat
-I.inCombatSetters[#I.inCombatSetters + 1] = function(v) _inCombat = v end
-local _needsFinalRefresh = I._needsFinalRefresh
-I.needsFinalRefreshSetters[#I.needsFinalRefreshSetters + 1] = function(v) _needsFinalRefresh = v end
 local _ttFrame
 I.ttFrameSetters[#I.ttFrameSetters + 1] = function(v) _ttFrame = v end
 
--- Assigned below and handed to the earlier files (SetUpdateSATimerText).
+-- Assigned below; the ticker calls the same display updater.
 local UpdateSATimerText
 
 -- Standalone Combat Timer
@@ -40,7 +35,11 @@ I.saTimerSetters[#I.saTimerSetters + 1] = function(v) _saTimer = v end
 local _saTimerBG -- backdrop texture
 local _saTimerBorder -- PP border child frame
 local _saTimerPreview = false
-local _saTimerLive = false  -- last live/idle state seen (drives OOC desaturation)
+local _saTimerStart
+local _saTimerDuration = 0
+local _saTimerEncounter = false
+local _saTimerEnabled = false
+local _saTicker, _saTickerRate
 
 local function GetSATimerPreviewText()
     return DB().standaloneTimerDecimal and "11:37.0" or "11:37"
@@ -68,7 +67,7 @@ local function ApplySATimerColor()
     if not _saTimerFS then return end
     local cfg = DB()
     local r, g, b = GetSATimerColor()
-    if cfg.standaloneTimerDesatOOC and not (_inCombat or _needsFinalRefresh) then
+    if cfg.standaloneTimerDesatOOC and not _saTimerStart then
         -- Luminance gray: desaturation keeps the configured color's brightness
         local l = 0.299 * r + 0.587 * g + 0.114 * b
         r, g, b = l, l, l
@@ -140,55 +139,109 @@ local function ApplySATimerStyle()
     _saTimerFS:SetJustifyH(textAlign)
 end
 
--- Decimal display: API duration is whole seconds, so tenths are derived from a GetTime() anchor
--- reset on every API value change -- display-only smoothing clamped inside the current second; the API stays authoritative and re-anchors each tick, so it cannot drift.
-local _saDecBase, _saDecAnchor = nil, 0
+-- The standalone stopwatch follows combat/encounter edges, not meter sessions.
+local function SyncSATimerTicker(rate)
+    if _saTickerRate == rate then return end
+    if _saTicker then _saTicker:Cancel(); _saTicker = nil end
+    _saTickerRate = rate
+    if rate then _saTicker = C_Timer.NewTicker(rate, UpdateSATimerText) end
+end
 
 UpdateSATimerText = function()
     if not _saTimer or not _saTimerFS then return end
     local cfg = DB()
-    if not cfg.standaloneTimer then return end
-    -- The timer runs on its own ticker and re-shows itself every 0.1s, so the hotkey
-    -- toggle has to be checked here rather than hiding the frame from the outside
-    if ns._toggleHidden and cfg.toggleIncludeTimer and not ns._optionsOpen
-       and not EUI._unlockActive and not _saTimerPreview then
-        if _saTimer:IsShown() then _saTimer:Hide() end
+    local hidden = ns._toggleHidden and cfg.toggleIncludeTimer and not ns._optionsOpen
+        and not EUI._unlockActive and not _saTimerPreview
+    local live = _saTimerStart ~= nil
+    if not cfg.standaloneTimer or hidden or not (live or cfg.standaloneTimerShowOOC or _saTimerPreview) then
+        _saTimer:Hide()
+        SyncSATimerTicker(cfg.standaloneTimer and live and hidden and 0.25 or nil)
         return
     end
-    -- Same source as the window's Current timer so the two can never disagree. Visible while
-    -- combat is live (or polling a group fight we're not in); out of combat it hides unless Show Out of Combat keeps it up (last fight's frozen duration).
-    local live = _inCombat or _needsFinalRefresh
-    if live or cfg.standaloneTimerShowOOC then
-        if not _saTimer:IsShown() and not _saTimerPreview then _saTimer:Show() end
-        if live or not _saTimerPreview then
-            local dur = GetCurrentViewDuration()
-            if cfg.standaloneTimerDecimal then
-                if live then
-                    if dur ~= _saDecBase then
-                        _saDecBase = dur
-                        _saDecAnchor = GetTime()
-                    end
-                    local frac = GetTime() - _saDecAnchor
-                    if frac > 0.9 then frac = 0.9 end
-                    dur = dur + frac
-                end
-                _saTimerFS:SetText(FormatTimerDecimal(dur))
-            else
-                _saTimerFS:SetText(FormatTimer(dur))
-            end
-        end
+
+    local text
+    if _saTimerPreview and not live and not cfg.standaloneTimerShowOOC then
+        text = GetSATimerPreviewText()
     else
-        if not _saTimerPreview then
-            if _saTimer:IsShown() then _saTimer:Hide() end
-            _saTimerFS:SetText("")
-        end
+        local duration = live and (GetTime() - _saTimerStart) or _saTimerDuration
+        text = cfg.standaloneTimerDecimal and FormatTimerDecimal(duration) or FormatTimer(duration)
     end
-    if _saTimerLive ~= live then
-        _saTimerLive = live
+    if _saTimerFS:GetText() ~= text then _saTimerFS:SetText(text) end
+    _saTimer:Show()
+    SyncSATimerTicker(live and (cfg.standaloneTimerDecimal and 0.1 or 0.25) or nil)
+end
+
+local function StartSATimer(encounter)
+    if not _saTimerStart then
+        _saTimerStart = GetTime()
+        _saTimerDuration = 0
         ApplySATimerColor()
     end
+    if encounter then _saTimerEncounter = true end
+    UpdateSATimerText()
 end
-SetUpdateSATimerText(UpdateSATimerText)
+
+local function StopSATimer()
+    if not _saTimerStart then return end
+    _saTimerDuration = GetTime() - _saTimerStart
+    _saTimerStart = nil
+    _saTimerEncounter = false
+    ApplySATimerColor()
+    UpdateSATimerText()
+end
+ns.StopSATimer = StopSATimer
+
+local function EncounterActive()
+    if C_InstanceEncounter and C_InstanceEncounter.IsEncounterInProgress then
+        return C_InstanceEncounter.IsEncounterInProgress()
+    end
+    if IsEncounterInProgress then return IsEncounterInProgress() end
+end
+
+local function SyncSATimerCombat()
+    if EncounterActive() then
+        StartSATimer(true)
+    elseif InCombatLockdown() then
+        _saTimerEncounter = false
+        StartSATimer(false)
+    else
+        StopSATimer()
+    end
+end
+
+local function SATimerEvent(_, event)
+    if event == "ENCOUNTER_START" then
+        StartSATimer(true)
+    elseif event == "PLAYER_REGEN_DISABLED" then
+        if not (_G._EUIDM_PvpBlocked and _G._EUIDM_PvpBlocked()) then StartSATimer(false) end
+    elseif event == "PLAYER_REGEN_ENABLED" then
+        -- A death or temporary loss of personal combat does not end a boss fight.
+        if not _saTimerEncounter or EncounterActive() == false then StopSATimer() end
+    elseif event == "ENCOUNTER_END" then
+        if _saTimerEncounter then StopSATimer() end
+    elseif event == "PLAYER_ENTERING_WORLD" then
+        SyncSATimerCombat()
+    end
+end
+
+local function SyncSATimerEvents()
+    local enabled = DB().standaloneTimer == true
+    if enabled == _saTimerEnabled then return end
+    _saTimerEnabled = enabled
+    if enabled then
+        _saTimer:RegisterEvent("PLAYER_REGEN_DISABLED")
+        _saTimer:RegisterEvent("PLAYER_REGEN_ENABLED")
+        _saTimer:RegisterEvent("ENCOUNTER_START")
+        _saTimer:RegisterEvent("ENCOUNTER_END")
+        _saTimer:RegisterEvent("PLAYER_ENTERING_WORLD")
+        SyncSATimerCombat()
+    else
+        _saTimer:UnregisterAllEvents()
+        _saTimerStart, _saTimerDuration, _saTimerEncounter = nil, 0, false
+        _saTimerPreview = false
+        SyncSATimerTicker(nil)
+    end
+end
 
 local function RepositionSATimer()
     if not _saTimer then return end
@@ -273,7 +326,8 @@ local function SetupSATimer()
 
     RepositionSATimer()
 
-    _saTimer:Hide()  -- starts hidden; combat state controls visibility
+    _saTimer:Hide()
+    SyncSATimerEvents()
     UpdateSATimerText()  -- Show Out of Combat can bring it straight back up
 end
 
@@ -285,6 +339,7 @@ local function CreateSATimer()
     _saTimer:SetSize(1, 1)
     _saTimer:SetClampedToScreen(true)
     _saTimer:SetFrameStrata("HIGH")
+    _saTimer:SetScript("OnEvent", SATimerEvent)
     _saTimer:SetScript("OnMouseDown", function(self, button)
         if button == "LeftButton" and IsShiftKeyDown() then
             local c = DB()
@@ -317,46 +372,27 @@ local function CreateSATimer()
 end
 
 ns.ApplySATimer = function()
-    local cfg = DB()
-    if cfg.standaloneTimer then
+    if DB().standaloneTimer then
         if not _saTimer then CreateSATimer() end
+        SyncSATimerEvents()
         ApplySATimerStyle()
-        local prevText = _saTimerFS:GetText()
         RepositionSATimer()
-        if _saTimerPreview then
-            _saTimerFS:SetText(GetSATimerPreviewText())
-        else
-            _saTimerFS:SetText(prevText or "0:00")
-            UpdateSATimerText()
-        end
-    else
-        if _saTimer then _saTimer:Hide() end
+        UpdateSATimerText()
+    elseif _saTimer then
+        SyncSATimerEvents()
+        _saTimer:Hide()
     end
 end
 
 ns.ShowSATimerPreview = function()
+    if not DB().standaloneTimer then return end
     if not _saTimer then CreateSATimer() end
-    if not _saTimer then return end
-    -- Show Out of Combat already keeps real data on screen (last segment duration, or 0:00) -- never clobber it with the preview value
-    if DB().standaloneTimerShowOOC then
-        UpdateSATimerText()
-        return
-    end
-    _saTimerPreview = true
-    _saTimerFS:SetText(GetSATimerPreviewText())
-    _saTimer:Show()
+    _saTimerPreview = not DB().standaloneTimerShowOOC
+    UpdateSATimerText()
 end
 ns.HideSATimerPreview = function()
-    local wasPreview = _saTimerPreview
     _saTimerPreview = false
-    if not _saTimer then return end
-    local cfg = DB()
-    if cfg.standaloneTimer and cfg.standaloneTimerShowOOC then
-        -- Show Out of Combat was enabled during this preview session: swap the preview value for the real one (last segment, or 0:00)
-        if wasPreview then UpdateSATimerText() end
-        return
-    end
-    if not _inCombat then _saTimer:Hide() end
+    UpdateSATimerText()
 end
 
 -------------------------------------------------------------------------------
@@ -503,5 +539,4 @@ ns.MakeSATimerUnlockElement = function(MK)
 end
 
 I.CreateSATimer, I.SetupSATimer = CreateSATimer, SetupSATimer
-I.UpdateSATimerText = UpdateSATimerText
 I.broken = false

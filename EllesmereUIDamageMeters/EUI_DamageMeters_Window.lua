@@ -338,9 +338,6 @@ end
 
 -- Window Factory: creates a fully independent damage meter window with its own frame tree, bar
 -- pool, scroll state, source window, home screen, and refresh cycle. Returns a window table W with all state and a Destroy method.
-local UpdateSATimerText  -- forward declaration (defined in EUI_DamageMeters_Timer.lua)
-I.updateSATimerTextSetters[#I.updateSATimerTextSetters + 1] = function(v) UpdateSATimerText = v end
-
 local function CreateDMWindow(winIdx)
     -- Function-locals, not upvalues: this function sits at Lua 5.1's
     -- 60-upvalue cap (see the notes at ns._AnchorBreakdownFrame and the
@@ -2132,7 +2129,6 @@ local function CreateDMWindow(winIdx)
         -- A Threat list (WoW Forever) names its mob and has no segments.
         if session and session.threatTitle then W._fullTitle = session.threatTitle end
         W.FitTitle()
-        if winIdx == 1 then UpdateSATimerText() end
 
         if W.sourceOpen then
             W.RefreshBreakdown()
@@ -2201,7 +2197,6 @@ local function CreateDMWindow(winIdx)
         end
         if frame:IsVisible() then return true, feignCacheCleaned end
         W._refreshPending = true
-        if winIdx == 1 then UpdateSATimerText() end
         ns._DMHiddenDeathsPass(W, session or false, feignCacheCleaned)
         return false
     end
@@ -2223,8 +2218,6 @@ local function CreateDMWindow(winIdx)
         if W._visibilitySessionDirty then W._visibilitySessionDirty = nil end
         if not probeHidden and not frame:IsVisible() then
             W._refreshPending = true
-            -- The standalone timer rides window 1's refresh and has its own visibility
-            if winIdx == 1 then UpdateSATimerText() end
             -- A live Deaths view still stamps its in-combat death times
             ns._DMHiddenDeathsPass(W)
             return
