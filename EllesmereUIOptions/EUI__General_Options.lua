@@ -325,6 +325,55 @@ end
 -------------------------------------------------------------------------------
 EllesmereUI._WHATSNEW_PATCHES = {
     {
+        version = "10.2",
+        releaseDate = "17/12/2026",
+        thanks = true,
+        heroes = {
+            {
+                -- Simple Loot Council's release (both clients; it ships off). While it is off the card
+                -- offers to switch it on (enable); once on, the link opens its first page.
+                module = "Simple Loot Council",
+                enable = true,
+                title  = "Loot Council Voting",
+                desc   = "Simple Loot Council, made by Laxx, is now part of EllesmereUI: raiders answer each drop and the council votes with everyone's gear and loot history in view. It is off until you turn it on.",
+                nav    = { module = "EllesmereUISimpleLootCouncil", page = "Loot and Sessions" },
+            },
+            {
+                -- The Open Customization button in EXTRAS on the Bags page (both clients; PR #3941).
+                module = "Bags",
+                title  = "Customization Panel",
+                desc   = "A brush in the bag window's title opens a panel beside your bags for its views, categories, top bar icons, gold and currencies. Several Bags settings moved into it, and WoW Forever adds class tools.",
+                nav    = { module = "EllesmereUIBags", page = "Bags", section = "EXTRAS", highlight = "Open Customization" },
+            },
+        },
+        features = {
+            {
+                -- A spell's right-click menu on the CDM Bars page, under Stance Bar (both clients).
+                module = "Cooldown Manager",
+                title  = "Humanoid Form",
+                desc   = "A druid's spells can be hidden in, or outside, Humanoid Form (no form at all) through their Stance Bar setting",
+                nav    = { module = "EllesmereUICooldownManager", page = "CDM Bars" },
+            },
+            {
+                -- Each indicator's settings on the Buff Manager page (its tab reads Buffs; both clients).
+                module = "Raid & Party Frames",
+                title  = "Cast By",
+                desc   = "Buff Manager indicators can show buffs cast by anyone, only you, or only others, so your own heals and other healers' can be styled apart without showing yours twice",
+                nav    = { module = "EllesmereUIRaidFrames", page = "Buff Manager" },
+            },
+        },
+        fixes = {
+            { module = "Cooldown Manager", forever = true, text = "A spell stored under another rank or form of a tracked spell now has its slot in the options preview, so it can be moved and removed." },
+            { module = "Data Bars", text = "Fixed a Lua error from the Item Level block on profiles whose Decimals setting was saved as -0." },
+            { module = "Nameplates", text = "Less stutter in rooms full of enemies while the quest indicator or Quest Objective Text shows: an enemy coming back into view no longer reads its quest status again, and a quest log update refreshes the nameplates a few at a time." },
+            { module = "Nameplates", text = "Enemy players and their pets keep their own colors instead of threat colors, so a druid in Bear Form or a tank in a battleground no longer sees every enemy turn red, and threat colors stay off in arenas and in battlegrounds without NPCs." },
+            { module = "Quality of Life", text = "Tutorial Popups now follows Blizzard's Settings > Interface > Tutorials checkbox both ways, and a ticked Tutorials box stays ticked after a relog." },
+            { module = "Quest Tracker", text = "With Quest Icons set to Map Style, campaign, important, legendary, meta and daily or weekly quests in the EUI Quest Tracker show their own world map pins." },
+            { module = "Quest Tracker", retail = true, text = "A quest pop-up no longer pushes the EUI Quest Tracker's list down below an empty gap; it shows as a row at the top of the list." },
+            { module = "Localization", text = "Brazilian Portuguese and Traditional Chinese translations updated." },
+        },
+    },
+    {
         version = "10.1.8",
         releaseDate = "16/12/2026",
         heroes = {},
@@ -764,7 +813,7 @@ EllesmereUI._WHATSNEW_PATCHES = {
                 forever = true,
                 title   = "Gold by Faction",
                 desc    = "The gold summaries can list only your current faction's characters",
-                nav     = EllesmereUI.IS_FOREVER and { module = "EllesmereUIBags", page = "Bags", section = "EXTRAS", highlight = "Gold Tracking and History" } or nil,
+                nav     = EllesmereUI.IS_FOREVER and { module = "EllesmereUIBags", page = "Bags", section = "EXTRAS", highlight = "Open Customization" } or nil,
             },
         },
         fixes = {

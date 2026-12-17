@@ -21,7 +21,8 @@ end
 --  cards (2/row), small clickable listings, fix lines. Content:
 --  EllesmereUI._WHATSNEW_PATCHES (newest first). Entry `nav` deep-links via
 --  NavigateToElementSettings (opens page, pulses control); no `nav` = static
---  non-clickable card. File-scope fn so it adds no locals/upvalues to the
+--  non-clickable card; `enable = true` makes a card whose nav module is off offer
+--  to switch it on (the sidebar power button's confirm). File-scope fn so it adds no locals/upvalues to the
 --  deferred options closure. whatsNewOpen: the open cards by version, for the
 --  session (the newest starts open).
 -------------------------------------------------------------------------------
@@ -227,6 +228,27 @@ function EllesmereUI._BuildWhatsNewPage(pageName, parent, yOffset)
         end
     end
 
+    -- entry.enable: while the nav's module is off, the card offers to switch it on
+    -- (the sidebar power button's confirm, entry.module naming it); once it is on,
+    -- the card opens its page as any nav does. Never for a module this client leaves out.
+    local function EnableTarget(entry)
+        local folder = entry.enable and entry.nav and entry.nav.module
+        if not folder or NavTarget(entry.nav) or EllesmereUI._CLIENT_HIDDEN_ADDONS[folder] then return nil end
+        return folder
+    end
+    local function Clickable(entry)
+        return entry.onClick or NavTarget(entry.nav) or EnableTarget(entry)
+    end
+    local function Click(entry)
+        if entry.onClick then entry.onClick(); return end
+        local folder = EnableTarget(entry)
+        if folder then
+            EllesmereUI.ConfirmModuleToggle(folder, entry.module)
+        else
+            GoTo(entry.nav)
+        end
+    end
+
     -- Tier 1: clickable hero card -- dark fill, faint border, green top accent, title + wrapping description, hover lift.
     -- host: the frame it sits on (default the page; a milestone banner passes itself). Returns the card and the
     -- height its title and description need.
@@ -257,7 +279,7 @@ function EllesmereUI._BuildWhatsNewPage(pageName, parent, yOffset)
         descFs:SetText(EllesmereUI.L(entry.desc) or "")
 
         -- Clickable only with a nav target. No nav renders a static card: no hover lift, no click, mouse disabled so nothing invites a dead click.
-        if entry.onClick or NavTarget(entry.nav) then
+        if Clickable(entry) then
             card:SetScript("OnEnter", function()
                 bg:SetColorTexture(0.119, 0.111, 0.104, 0.50); brd:SetColor(1, 1, 1, 0.22)
                 titleFs:SetAlpha(1)
@@ -267,7 +289,7 @@ function EllesmereUI._BuildWhatsNewPage(pageName, parent, yOffset)
                 titleFs:SetAlpha(0.9)
             end)
             card:SetScript("OnClick", function()
-            if entry.onClick then entry.onClick() else GoTo(entry.nav) end
+            Click(entry)
         end)
         else
             card:EnableMouse(false)
@@ -372,7 +394,7 @@ function EllesmereUI._BuildWhatsNewPage(pageName, parent, yOffset)
         local bh = 18 + 11 + 8 + headH + 10 + dh + 28
         PP.Size(card, w, bh)
 
-        if entry.onClick or NavTarget(entry.nav) then
+        if Clickable(entry) then
             card:SetScript("OnEnter", function()
                 brd:SetColor(1, 1, 1, 0.30)
                 descFs:SetAlpha(0.65)
@@ -382,7 +404,7 @@ function EllesmereUI._BuildWhatsNewPage(pageName, parent, yOffset)
                 descFs:SetAlpha(0.5)
             end)
             card:SetScript("OnClick", function()
-            if entry.onClick then entry.onClick() else GoTo(entry.nav) end
+            Click(entry)
         end)
         else
             card:EnableMouse(false)
@@ -650,7 +672,7 @@ function EllesmereUI._BuildWhatsNewPage(pageName, parent, yOffset)
         PP.Size(row, w, rowH)
 
         -- Clickable only with a nav target (see MakeHeroCard); else static.
-        if entry.onClick or NavTarget(entry.nav) then
+        if Clickable(entry) then
             row:SetScript("OnEnter", function()
                 hov:SetAlpha(1); titleFs:SetAlpha(1)
             end)
@@ -658,7 +680,7 @@ function EllesmereUI._BuildWhatsNewPage(pageName, parent, yOffset)
                 hov:SetAlpha(0); titleFs:SetAlpha(0.9)
             end)
             row:SetScript("OnClick", function()
-            if entry.onClick then entry.onClick() else GoTo(entry.nav) end
+            Click(entry)
         end)
         else
             row:EnableMouse(false)
