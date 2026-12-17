@@ -24,7 +24,7 @@ local IsGroupInCombat, _srcKeyGuid = I.IsGroupInCombat, I._srcKeyGuid
 local AppendDMSharedMedia, SnapshotSourceKeys = I.AppendDMSharedMedia, I.SnapshotSourceKeys
 local _hoverPollFrame, EnsureTooltipFrame = I._hoverPollFrame, I.EnsureTooltipFrame
 local CreateDMWindow, CreateSATimer = I.CreateDMWindow, I.CreateSATimer
-local SetupSATimer, UpdateSATimerText = I.SetupSATimer, I.UpdateSATimerText
+local SetupSATimer = I.SetupSATimer
 local SetInCombat, SetNeedsFinalRefresh = I.SetInCombat, I.SetNeedsFinalRefresh
 local SetSharedTicker, SetCombatEndTime = I.SetSharedTicker, I.SetCombatEndTime
 local SetCurViewFrozenDur, SetInEncounter = I.SetCurViewFrozenDur, I.SetInEncounter
@@ -69,30 +69,25 @@ local _regenTimestamp = 0  -- GetTime() when player left combat
 -- State's zone-in group poll drops a stale stamp through this (State loads first).
 ns.DMClearRegenStamp = function() _regenTimestamp = 0 end
 
--- Dedicated combat-timer ticker: keeps header clocks (and the standalone timer) ticking once per displayed second regardless of refresh rate, only while the shared ticker runs (combat); the second
+-- Dedicated combat-timer ticker: keeps header clocks ticking regardless of refresh rate, only while the shared ticker runs (combat); the second
 -- memo in UpdateTimerText makes redundant ticks free. Historical-session windows are skipped -- their duration is static and already painted by RefreshUI.
 local _timerTicker
-local _saDecimalTicker
 
 local function TimerTick()
     for _, w in ipairs(_windows) do
         if not w.curSessionID and w.UpdateTimerText then w.UpdateTimerText() end
     end
-    if _windows[1] and UpdateSATimerText then UpdateSATimerText() end
 end
 
 local function StopTimerTicker()
     if _timerTicker then _timerTicker:Cancel(); _timerTicker = nil end
-    if _saDecimalTicker then _saDecimalTicker:Cancel(); _saDecimalTicker = nil end
 end
 
--- What the ticks feed: true while something is on screen (a visible window, or the enabled
--- standalone timer, whose clock lives on these tickers); "stamp" while only hidden windows
+-- What the ticks feed: true while a meter window is on screen; "stamp" while only hidden windows
 -- need them, no clock: one on the live Current Deaths view (ns._DMHiddenDeathsPass) or one
 -- that waits on Has Data (its probe, at the Refresh Rate, after a session event marked it
 -- dirty); false otherwise.
 local function AnyTickViewer()
-    if DB().standaloneTimer then return true end
     local stamp = false
     for _, w in ipairs(_windows) do
         local f = w.frame
@@ -173,11 +168,6 @@ StartSharedTicker = function()
     -- The poll or a hidden live Deaths view alone (nothing on screen) needs no clock
     if viewers ~= true then return end
     _timerTicker = C_Timer.NewTicker(0.5, TimerTick)
-    -- Tenths display needs a faster brush than the 0.5s timer tick; combat-only, opt-in only, standalone timer only
-    local cfg = DB()
-    if cfg.standaloneTimer and cfg.standaloneTimerDecimal then
-        _saDecimalTicker = C_Timer.NewTicker(0.1, UpdateSATimerText)
-    end
 end
 SetStartSharedTicker(StartSharedTicker)
 
@@ -397,6 +387,7 @@ do
             _pvpMatchActive = true
         elseif not active and _pvpMatchActive then
             _pvpMatchActive = false
+            if ns.StopSATimer then ns.StopSATimer() end
             C_Timer.After(1.5, function()
                 if _pvpMatchActive then return end
                 if _combatEndTime > 0 then return end
@@ -530,7 +521,7 @@ initFrame:SetScript("OnEvent", function(self)
         ns.RegisterDMUnlock()
         -- The standalone timer is kept: set up again as built, or hidden while disabled
         if _saTimer then
-            if c.standaloneTimer then SetupSATimer() else _saTimer:Hide() end
+            if c.standaloneTimer then SetupSATimer() else ns.ApplySATimer() end
         elseif c.standaloneTimer then
             CreateSATimer()
         end

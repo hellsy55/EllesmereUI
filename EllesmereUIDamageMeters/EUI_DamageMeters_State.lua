@@ -425,7 +425,7 @@ function ns.AutoCurrentOnCombat()
     end
 end
 
--- Single source of truth for the "Current" session timer (window and standalone both read this).
+-- Single source of truth for the header's "Current" session timer.
 -- Live, it reads the SAME session the bars render so a server-side roll (chain-pull boss) resets
 -- it in lockstep with no separate clock to drift; once combat ends every caller is gated off and returns the value pinned at the freeze instant.
 local function GetCurrentViewDuration()
@@ -697,8 +697,7 @@ instanceFrame:SetScript("OnEvent", function(_, event, arg1, arg2)
             if wasLive and _combatEndTime == 0 then FreezeCombat() end
         end
         CheckAskReset(arg1, arg2)
-        -- Refresh after zone-in to pick up visibility/data changes (window 1's
-        -- refresh also applies the standalone timer's visibility)
+        -- Refresh after zone-in to pick up visibility/data changes.
         for _, w in ipairs(_windows) do
             w._barCacheKey = nil
         end

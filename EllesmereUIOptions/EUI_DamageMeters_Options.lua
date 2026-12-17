@@ -2414,8 +2414,8 @@ initFrame:SetScript("OnEvent", function(self)
         -- Mirrors RegisterOnHide below: SA Timer Preview + forced-visible
         -- meter windows, on module switch instead of just window close.
         onModuleLeave = function()
-            if ns.HideSATimerPreview then ns.HideSATimerPreview() end
             ns._optionsOpen = false
+            if ns.HideSATimerPreview then ns.HideSATimerPreview() end
             for _, w in ipairs(ns._windows or {}) do
                 if w.UpdateVisibility then w.UpdateVisibility() end
             end
@@ -2427,15 +2427,15 @@ initFrame:SetScript("OnEvent", function(self)
     EllesmereUI:RegisterOnShow(function()
         if EllesmereUI:GetActiveModule() == "EllesmereUIDamageMeters" then
             SyncTestBarsButton(EllesmereUI:GetActivePage())
-            if ns.ShowSATimerPreview and Cfg("standaloneTimer") then ns.ShowSATimerPreview() end
             ns._optionsOpen = true
+            if ns.ShowSATimerPreview and Cfg("standaloneTimer") then ns.ShowSATimerPreview() end
             ShowMeterWindows()
             if ns.ApplySpellHistory then ns.ApplySpellHistory() end
         end
     end)
     EllesmereUI:RegisterOnHide(function()
-        if ns.HideSATimerPreview then ns.HideSATimerPreview() end
         ns._optionsOpen = false
+        if ns.HideSATimerPreview then ns.HideSATimerPreview() end
         for _, w in ipairs(ns._windows or {}) do
             if w.UpdateVisibility then w.UpdateVisibility() end
         end

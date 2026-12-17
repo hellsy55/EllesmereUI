@@ -241,7 +241,7 @@ EllesmereUI.NewInternals(ns, "_dmInternals", {
     needsFinalRefreshSetters = {}, curViewFrozenDurSetters = {}, stopSharedTickerSetters = {},
     startSharedTickerSetters = {}, sharedTickerSetters = {}, ttFrameSetters = {},
     activeRowSetters = {}, ttLastScaleSetters = {}, playerGUIDSetters = {},
-    updateSATimerTextSetters = {}, saTimerSetters = {},
+    saTimerSetters = {},
 }, {
     SetInCombat = "inCombatSetters", SetInEncounter = "inEncounterSetters",
     SetCombatEndTime = "combatEndTimeSetters",
@@ -251,5 +251,5 @@ EllesmereUI.NewInternals(ns, "_dmInternals", {
     SetStartSharedTicker = "startSharedTickerSetters", SetSharedTicker = "sharedTickerSetters",
     SetTTFrame = "ttFrameSetters", SetActiveRow = "activeRowSetters",
     SetTTLastScale = "ttLastScaleSetters", SetPlayerGUID = "playerGUIDSetters",
-    SetUpdateSATimerText = "updateSATimerTextSetters", SetSATimer = "saTimerSetters",
+    SetSATimer = "saTimerSetters",
 })
