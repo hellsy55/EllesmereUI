@@ -3518,12 +3518,27 @@ function ns.BM_BuildPage(pageName, parent, yOffset)
             return row
         end
 
-        -- Own Only is per-INDICATOR (no per-source dropdown).
-        local function OwnOnlyCfg()
-            return { type="toggle", text="Own Only",
-                tooltip="Only show buffs cast by you.",
-                getValue=function() return ind.ownOnly == true end,
-                setValue=function(v) ind.ownOnly = v and true or false; ReloadAndUpdate() end }
+        -- Cast By is per-INDICATOR, a view over ownOnly + othersOnly (Me =
+        -- ownOnly, Others = othersOnly, Anyone = neither); the containers read
+        -- it through BmCaster.
+        local function CastByCfg()
+            return { type="dropdown", text="Cast By",
+                values={ any = "Anyone", me = "Me", others = "Others" },
+                order={ "any", "me", "others" },
+                tooltip="Whose buffs this indicator shows. Others shows every caster's buffs except yours.",
+                getValue=function()
+                    if ind.ownOnly == true then return "me" end
+                    if ind.othersOnly == true then return "others" end
+                    return "any"
+                end,
+                setValue=function(v)
+                    ind.ownOnly = (v == "me")
+                    ind.othersOnly = (v == "others") or nil
+                    ReloadAndUpdate()
+                end }
+        end
+        local function BuildOwnOnlyRow()
+            SettingsRow(CastByCfg(), { type="label", text="" })
         end
 
         -- Auto-default growth direction based on position
@@ -3597,13 +3612,8 @@ function ns.BM_BuildPage(pageName, parent, yOffset)
             _, h = W:SectionHeader(leftFrame, "CORE", sy); sy = sy - h
 
             -- Assignment lives in ASSIGNED BUFFS: rows are Position | Growth
-            -- Direction, then Own Only.
-            -- Own Only is per-INDICATOR (no per-source dropdown).
-            local ownCfg =
-                { type="toggle", text="Own Only",
-                  tooltip="Only show buffs cast by you.",
-                  getValue=function() return ind.ownOnly == true end,
-                  setValue=function(v) ind.ownOnly = v and true or false; ReloadAndUpdate() end }
+            -- Direction, then Cast By.
+            local ownCfg = CastByCfg()
             -- Position gains an "Anchor To" subnav (v2): picking another indicator
             -- of the SAME type continues its run; anchored position/growth/wrap come from the target.
             local posValues, posOrder = {}, {}
@@ -4075,10 +4085,7 @@ function ns.BM_BuildPage(pageName, parent, yOffset)
                       -- RefreshPage(true) = full rebuild so the Width/Height + Full
                       -- Width/Height labels re-evaluate isVert and flip live (fast path only re-reads values, not static labels).
                       setValue=function(v) ind.orientation = v; ReloadAndUpdate(); EllesmereUI:RefreshPage(true) end },
-                    { type="toggle", text="Own Only",
-                      tooltip="Only show buffs cast by you.",
-                      getValue=function() return ind.ownOnly == true end,
-                      setValue=function(v) ind.ownOnly = v and true or false; ReloadAndUpdate() end })
+                    CastByCfg())
 
                 local posRow = SettingsRow(
                     { type="dropdown", text="Position", values=POSITION_VALUES, order=POSITION_ORDER,
@@ -4194,7 +4201,7 @@ function ns.BM_BuildPage(pageName, parent, yOffset)
                           ReloadAndUpdate()
                           EllesmereUI:RefreshPage()
                       end },
-                    OwnOnlyCfg())
+                    CastByCfg())
                 do
                     local rgn = posRow._leftRegion
                     EllesmereUI.BuildInlineCog(rgn, {
@@ -4225,10 +4232,7 @@ function ns.BM_BuildPage(pageName, parent, yOffset)
                       tooltip=SHOW_WHEN_EFFECT_TIP,
                       getValue=function() return "present" end,
                       setValue=function(v) ind.showWhen = "present"; ReloadAndUpdate() end },
-                    { type="toggle", text="Own Only",
-                      tooltip="Only show buffs cast by you.",
-                      getValue=function() return ind.ownOnly == true end,
-                      setValue=function(v) ind.ownOnly = v and true or false; ReloadAndUpdate() end })
+                    CastByCfg())
 
                 -----------------------------------------------------------
                 --  FRAME BORDER: DISPLAY
@@ -4336,10 +4340,7 @@ function ns.BM_BuildPage(pageName, parent, yOffset)
                       tooltip=SHOW_WHEN_EFFECT_TIP,
                       getValue=function() return "present" end,
                       setValue=function(v) ind.showWhen = "present"; ReloadAndUpdate() end },
-                    { type="toggle", text="Own Only",
-                      tooltip="Only show buffs cast by you.",
-                      getValue=function() return ind.ownOnly == true end,
-                      setValue=function(v) ind.ownOnly = v and true or false; ReloadAndUpdate() end })
+                    CastByCfg())
 
                 -----------------------------------------------------------
                 --  HEALTH BAR COLOR: DISPLAY
@@ -4371,10 +4372,7 @@ function ns.BM_BuildPage(pageName, parent, yOffset)
                     { type="dropdown", text="Show When", values=SHOW_WHEN_VALUES, order=SHOW_WHEN_ORDER,
                       getValue=function() return ind.showWhen or "present" end,
                       setValue=function(v) ind.showWhen = v; ReloadAndUpdate() end },
-                    { type="toggle", text="Own Only",
-                      tooltip="Only show buffs cast by you.",
-                      getValue=function() return ind.ownOnly == true end,
-                      setValue=function(v) ind.ownOnly = v and true or false; ReloadAndUpdate() end })
+                    CastByCfg())
 
                 -----------------------------------------------------------
                 --  FRAME ALPHA: DISPLAY

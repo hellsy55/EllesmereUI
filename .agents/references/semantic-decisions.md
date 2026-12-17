@@ -105,3 +105,18 @@ distributable again. Reopen the decision if material premises change.
   `EllesmereUIDB.levelUpToast` is explicitly true. Retain explicit opt-outs;
   an absent value reads as off and resetting the option restores that default.
 - Retain the historical v10.0.7 What's New entry and its established date.
+
+### 2026-12-17 - Integrate v10.2 Bags, Raid Frames and Simple Loot Council
+
+- The fork maintainer approved these outcomes for Retail and the subsequent XPTR
+  integration of upstream release f3f47482864a72795f54973420c982f07a425f59.
+- Adopt the Bags customization panel and conditional class tools. Preserve saved
+  layout, header order, collapsible categories, the optionally hidden recent-item
+  duplicates, and the Syndicator-backed offline view. Keep the WoW Forever low
+  reagent warning independent of the Retail reagent-slot badge. Keep the
+  disabled-category setting in live and offline reagent classification.
+- Use one Cast By selector for buff indicators. Honor saved ownOnly values,
+  support othersOnly, and preserve independent wrap direction and display above
+  ready checks and markers.
+- Distribute Simple Loot Council as a sibling addon while retaining separate
+  standard and Camelot TOCs and the target-specific Interface policy.

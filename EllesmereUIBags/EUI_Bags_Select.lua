@@ -736,6 +736,20 @@ function EUI_Bags:SyncHeaderIcons(showSell)
     for i = 1, #DEFAULT_HEADER_ICON_ORDER do
         Place(DEFAULT_HEADER_ICON_ORDER[i])
     end
+    local function PlaceClassTool(sync)
+        local btn = sync and sync(prev)
+        if not btn then return end
+        if prev == search then
+            btn:ClearAllPoints()
+            btn:SetPoint("RIGHT", header, "TOPRIGHT", -9, header._foreverToolsY)
+        end
+        prev = btn
+    end
+    if forever then
+        PlaceClassTool(ns.SyncShardIcon)
+        PlaceClassTool(ns.SyncReagentIcon)
+        PlaceClassTool(ns.SyncConjuredIcon)
+    end
     -- The leftmost visible control bounds the title and item count.
     self._hdrEdge = prev
     if forever then
@@ -779,6 +793,7 @@ GatherJunkSlots = function(slots, ids, greys)
                 local info = C_Container.GetContainerItemInfo(bag, slot)
                 local junk = info and info.itemID and (greys
                     and info.quality == Enum.ItemQuality.Poor and not ns.IsItemProtected(info.itemID)
+                        and not EUI_CategoryManager:IsJunkBlocked(info.itemID)
                     or not greys and EUI_CategoryManager:IsJunk(info.itemID, info.quality))
                 if junk then
                     local keep = info.hasNoValue or setGear[bag * 1000 + slot]
