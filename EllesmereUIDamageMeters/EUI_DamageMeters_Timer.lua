@@ -67,12 +67,14 @@ local function ApplySATimerColor()
     if not _saTimerFS then return end
     local cfg = DB()
     local r, g, b = GetSATimerColor()
-    if cfg.standaloneTimerDesatOOC and not _saTimerStart then
-        -- Luminance gray: desaturation keeps the configured color's brightness
+    local desaturate = cfg.standaloneTimerShowOOC and cfg.standaloneTimerDesatOOC and not _saTimerStart
+    if desaturate then
+        -- Luminance gray and reduced opacity, even with a white timer color.
         local l = 0.299 * r + 0.587 * g + 0.114 * b
         r, g, b = l, l, l
     end
     _saTimerFS:SetTextColor(r, g, b, 1)
+    _saTimer:SetAlpha(desaturate and 0.5 or 1)
 end
 
 local function ApplySATimerStyle()
