@@ -700,9 +700,14 @@ local function Classified(list, bags, src, owner)
                 local cat = cats and cats[idx]
                 if catchAll and cat and cat._defaultName and disabled[cat._defaultName] then idx = catchAll end
                 name = name or ""
-                local _, _, _, _, instIcon, classID = GetItemInfoInstant(id or str)
+                local _, _, _, equipLoc, instIcon, classID = GetItemInfoInstant(id or str)
+                local _, _, _, _, _, itemType, itemSubType = GetItemInfo(str)
+                -- Offline items have no live bag slot for Blizzard's tooltip search.
+                -- Match cached names, item classes and localized equipment slots.
+                local searchText = table.concat({ name, itemType or "", itemSubType or "",
+                    (equipLoc and _G[equipLoc]) or "" }, " "):lower()
                 items[#items + 1] = {
-                    str = str, id = id, name = name, lower = name:lower(), q = q or 1,
+                    str = str, id = id, name = name, lower = searchText, q = q or 1,
                     bag = pos, slot = slot, icon = icon or instIcon, cat = idx, reagent = reagentShortcut,
                     n = (t.counts and t.counts[slot]) or 1,
                     gear = classID == ITEM_CLASS_WEAPON or classID == ITEM_CLASS_ARMOR,
@@ -1180,6 +1185,15 @@ end
 Offline.OnChange(function(_, key)
     for _, v in ipairs(views) do
         if v.panel and v.panel:IsVisible() and Shows(v, key) then Soon(v) end
+    end
+end)
+
+-- Offline panels must repaint when the search text changes, independently
+-- of Blizzard's inventory-search event (which tracks live container slots).
+-- The regular bags/bank still use their existing event-driven refresh.
+hooksecurefunc(EUI_Bags, "SetSearchText", function()
+    for _, v in ipairs(views) do
+        if v.panel and v.panel:IsVisible() then Soon(v) end
     end
 end)
 
