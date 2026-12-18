@@ -160,6 +160,8 @@ integration or correction. Run Stage A before checkout or mutation for each
 incoming Retail or XPTR operation, including a separate origin fast-forward
 when one precedes the planned sync. Apply Stage B whenever there is a material
 functional decision. Keep the packaging gate and textual conflict checkpoint.
+Apply the [patch-note history checkpoint](../../references/patch-note-history.md)
+in Stage A and again on the final candidate, including clean integrations.
 Use the packaging report for the required vendored external reconciliation
 when the eligible delta changes a declaration in `.pkgmeta`, even if the user
 declines the optional online library check.
