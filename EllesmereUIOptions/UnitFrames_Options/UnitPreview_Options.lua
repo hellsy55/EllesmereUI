@@ -548,7 +548,7 @@ function ns.UFO_BuildUnitPreview(parent, unitKey, side)
         local function _pvPct(p01)
             if not _G._EUI_TextDecimals then return tostring(math.floor(p01 * 100)) end
             local trim = _G._EUI_PctTrim
-            if trim then return AbbreviateNumbers(trim.curve:Evaluate(p01), trim.cfg) end
+            if trim then return ns.FormatTrimmedHealthPercent(p01 * 100, "%.1f") end
             return string.format("%.1f", p01 * 100)
         end
         local function _pvName()

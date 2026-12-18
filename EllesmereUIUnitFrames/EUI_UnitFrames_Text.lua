@@ -318,25 +318,42 @@ function ns.AbbreviateShortHealth(hp)
     end
     return AbbreviateNumbers(hp, cfg)
 end
--- "Hide Trailing Zeros": AbbreviateNumbers drops a zero fraction ("100") but keeps a
--- real one ("99.5"), which "%.1f" cannot do and a SECRET percent forbids doing with
--- Lua string ops. It TRUNCATES though, so a fractional significandDivisor reads a tenth
--- low (0.1 renders 33.3 as "33.2"); the curve scales instead, handing over whole
--- tenths/hundredths, +0.5 so truncation lands where "%.1f" would have rounded.
-local function MakePctTrim(scale, fractionDivisor)
+-- Format a percent without inspecting a secret value or its formatted string.
+-- A rejected native abbreviation config must not prevent the text from painting.
+function ns.FormatTrimmedHealthPercent(pct, fmt)
+    local text = string_format(fmt, pct)
+    if issecretvalue(pct) or issecretvalue(text) then return text end
+    return (text:gsub("0+$", ""):gsub("[.,]$", ""))
+end
+
+-- "Hide Trailing Zeros": keep the rounding bias in the curve, but scale both
+-- the input and the significand divisor by 100. Even a zero percent then
+-- reaches a positive, multiple-of-ten breakpoint without rounding it up.
+local function MakePctTrim(scale, fractionDivisor, fmt)
     local curve = C_CurveUtil.CreateCurve()
     curve:SetType(Enum.LuaCurveType.Linear)
-    curve:AddPoint(0.0, 0.5)
-    curve:AddPoint(1.0, scale + 0.5)
-    return {
-        curve = curve,
-        cfg = { breakpointData = {
-            { breakpoint = 0, abbreviation = "", significandDivisor = 1, fractionDivisor = fractionDivisor, abbreviationIsGlobal = false },
-        } },
+    curve:AddPoint(0.0, 50)
+    curve:AddPoint(1.0, scale * 100 + 50)
+    local trim = { curve = curve }
+    local rows = {
+        { breakpoint = 10, abbreviation = "", significandDivisor = 100, fractionDivisor = fractionDivisor, abbreviationIsGlobal = false },
     }
+    local ok, cfg = pcall(CreateAbbreviateConfig, rows)
+    if not ok or not cfg then return trim end
+    -- Probe only public example values; never compare secret health values.
+    local samples = { 0, 0.00337, 0.333, 0.995, 1 }
+    for i = 1, #samples do
+        local p = samples[i]
+        local valid, text = pcall(AbbreviateNumbers, curve:Evaluate(p), cfg)
+        if not valid or issecretvalue(text) or text ~= ns.FormatTrimmedHealthPercent(p * 100, fmt) then
+            return trim
+        end
+    end
+    trim.cfg = cfg
+    return trim
 end
-ns._pctTrim  = MakePctTrim(1000, 10)
-ns._pctTrim2 = MakePctTrim(10000, 100)
+ns._pctTrim  = MakePctTrim(1000, 10, "%.1f")
+ns._pctTrim2 = MakePctTrim(10000, 100, "%.2f")
 -- Show Decimal on Health Percent (global); values follow the Number
 -- Format above. Tags read these _G flags:
 --   _G._EUI_TextDecimals     = true/false, selects "%.1f" vs "%d" for percents
@@ -418,13 +435,17 @@ do
     local boss = _G._EUI_BossExtraDecimal and IS_BOSS_UNIT[unit]
     local trim = _G._EUI_PctTrim
     if boss then trim = _G._EUI_PctTrim2 end
-    if trim then
+    if trim and trim.cfg then
       local scaled = UnitHealthPercent(unit, true, trim.curve)
       if not scaled then return "0" end
-      return AbbreviateNumbers(scaled, trim.cfg)
+      local ok, text = pcall(AbbreviateNumbers, scaled, trim.cfg)
+      if ok then return text end
+      -- Do not repeatedly call a config the client refused during a repaint.
+      trim.cfg = nil
     end
     local pct = UnitHealthPercent(unit, true, CurveConstants.ScaleTo100)
     if not pct then return "0" end
+    if trim then return ns.FormatTrimmedHealthPercent(pct, boss and "%.2f" or "%.1f") end
     if boss then return string_format("%.2f", pct) end
     return string_format(_G._EUI_TextDecimals and "%.1f" or "%d", pct)
   end
