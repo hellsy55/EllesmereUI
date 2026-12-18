@@ -78,17 +78,22 @@ unverified preparation. Record exactly `eui_snapshot_export: 1`,
 must independently reproduce the inventory and bytes from that published
 snapshot. Compare final packaged bytes after the required normalization.
 
-The snapshot locator carries no authorized removals. The
-[protected incremental XPTR installer contract](incremental-zip-delivery.md#protected-incremental-xptr-installers)
-requires v2 records for every payload file and the protected deletions. That
-contract uses the ZIP alone with the required local Git verification. Its
-native ZIP comment is limited to 65,535 UTF-8 bytes, and the current full XPTR
-inventory alone exceeds that limit. The v2 TOC guard also
-refuses TOC removals. Withhold the complete XPTR delivery when the delta has
-removals and no compatible protected complete format can be verified.
-Never deliver an unprotected v1 XPTR ZIP, strip removals, substitute a delta
-for the complete payload, or upload an incompatible artifact. Retail retains
-its existing Cloud producer and delivery when XPTR is withheld.
+Snapshot locator 1 carries no authorized removals. Once the protected full
+XPTR producer and consumer are explicitly adopted, use the [protected full
+XPTR snapshot contract](incremental-zip-delivery.md#protected-full-xptr-snapshot)
+for complete distributions with supported removals. Prepare the verified base
+and final from native Git archives with system and global configuration
+isolated, replace objects disabled and `core.autocrlf=false`. Preserve Git
+attributes and the canonical package transforms. Use PowerShell 7 with
+`New-EuiPackage -ForInstall -PortableCopy` and `Convert-EuiPortableText`.
+Prove the exact distributed delta and final inventory, then reopen and
+verify the ZIP. Use the homologated generic producer with exact published XPTR revisions.
+Run `python3 -B .tools/install/build-protected-xptr.py --repo <checkout> --base <base-sha> --final <final-sha> --output <isolated-output>/EllesmereUI_<name>_XPTR_installer.zip` as one command with a single output path.
+Save its inventory, removal hashes and archive digest with delivery evidence.
+
+Withhold an artifact when the adopted producer, compatible Windows consumer,
+branch identity, hashes or policy cannot be verified. Retain Retail delivery
+and the existing protected incremental contract where applicable.
 
 Retail can use native Git and Python 3 without PowerShell to generate its ZIP. The independent
 [packaging integration gate](packaging-integration.md) and its audit requirements

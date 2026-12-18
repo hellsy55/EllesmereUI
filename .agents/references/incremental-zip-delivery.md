@@ -103,6 +103,29 @@ independently. If the 65,535-byte comment limit is exceeded, report it and
 reconcile the delivery scope without stripping protection. An unproven base
 blocks protected commit delivery; never invent a base or silently downgrade.
 
+## Protected full XPTR snapshot
+
+Use this route for a verified complete
+XPTR distribution with supported removals or ordinary-file case changes.
+Retain snapshot locator 1 for the established no-removal route.
+Keep commit ZIPs and protected incremental installer manifests on their
+existing contracts. Retail and the reserved PTR route retain their policies.
+
+The complete ZIP has AddOns-relative files and compact UTF-8 EOCD JSON with
+exactly five fields: integer `eui_snapshot_export: 2`,
+`repository: "hellsy55/EllesmereUI"`, `branch: "12.2-PTR-features"`,
+`base_revision` and `revision`. Both revisions are full lowercase SHAs in
+published XPTR ancestry, with the base a strict ancestor of the final
+revision. Derive runtime removals and base hashes from the two independently
+prepared payloads. Reject a TOC removal or case-only parent-directory rename.
+
+Use the approved Windows consumer on a local fixed NTFS XPTR destination.
+The preview retains the terminal summary and full diagnostic change list.
+Approval, verified quarantine and the durable journal are required. The
+operator may resume an interrupted rollback with the transaction ID and
+the configured XPTR client. Preserve the journal and quarantine if the
+state is ambiguous. Do not overwrite a new occupant during recovery.
+
 ## Protected incremental XPTR installers
 
 Deliver one `EllesmereUI_<description>_XPTR_installer.zip` for the applicable
