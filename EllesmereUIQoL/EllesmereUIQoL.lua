@@ -1212,6 +1212,61 @@ qolFrame:SetScript("OnEvent", function(self)
     end
 
     ---------------------------------------------------------------------------
+    --  Auto-focus AH and customer crafting orders search (Retail only)
+    ---------------------------------------------------------------------------
+    if not EllesmereUI.IS_FOREVER then
+        local focusFrame, pendingFocus
+
+        local function SearchFocusEnabled()
+            return EllesmereUIDB and EllesmereUIDB.autoFocusSearchBar == true
+        end
+
+        local function CancelSearchFocus()
+            if pendingFocus then
+                pendingFocus:Cancel()
+                pendingFocus = nil
+            end
+        end
+
+        local function ApplySearchFocus()
+            if not SearchFocusEnabled() then
+                CancelSearchFocus()
+                if focusFrame then focusFrame:UnregisterAllEvents() end
+                return
+            end
+            if not focusFrame then
+                focusFrame = CreateFrame("Frame")
+                focusFrame:SetScript("OnEvent", function(_, event)
+                    CancelSearchFocus()
+                    if not SearchFocusEnabled() or InCombatLockdown() then return end
+                    -- Let Blizzard finish opening the load-on-demand panel.
+                    pendingFocus = C_Timer.NewTimer(0, function()
+                        pendingFocus = nil
+                        if not SearchFocusEnabled() or InCombatLockdown() then return end
+                        local bar
+                        if event == "AUCTION_HOUSE_SHOW" then
+                            bar = AuctionHouseFrame and AuctionHouseFrame.SearchBar
+                        else
+                            local browse = ProfessionsCustomerOrdersFrame and ProfessionsCustomerOrdersFrame.BrowseOrders
+                            bar = browse and browse.SearchBar
+                        end
+                        local box = bar and bar.SearchBox
+                        if box and box:IsVisible() and box.SetFocus
+                            and (not box.IsEnabled or box:IsEnabled()) then
+                            box:SetFocus()
+                        end
+                    end)
+                end)
+            end
+            focusFrame:RegisterEvent("AUCTION_HOUSE_SHOW")
+            focusFrame:RegisterEvent("CRAFTINGORDERS_SHOW_CUSTOMER")
+        end
+
+        EllesmereUI._applySearchFocus = ApplySearchFocus
+        ApplySearchFocus()
+    end
+
+    ---------------------------------------------------------------------------
     --  Auto Sell Junk + Auto Repair
     ---------------------------------------------------------------------------
     -- Coin icons (opt-in via the Auto Repair cog) use the game's localized coin
