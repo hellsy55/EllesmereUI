@@ -1520,7 +1520,7 @@ function ns.BM_ApplyPreviewIndicators(f, index, s)
                                             if ind.showDurationText and fr._durText then
                                                 local dtc = ind.durationTextColor or { r=1, g=1, b=1 }
                                                 local fp = (EllesmereUI.GetFontPath("raidFrames")) or "Fonts\\FRIZQT__.TTF"
-                                                EllesmereUI.ApplyIconTextFont(fr._durText, fp, ind.durationTextSize or 8, "raidFrames")
+                                                EllesmereUI.ApplyIconTextFont(fr._durText, fp, (ind.durationTextSize or 8) * iscale, "raidFrames")
                                                 fr._durText:SetTextColor(dtc.r, dtc.g, dtc.b)
                                                 fr._durText:ClearAllPoints()
                                                 fr._durText:SetPoint("CENTER", fr, "CENTER",

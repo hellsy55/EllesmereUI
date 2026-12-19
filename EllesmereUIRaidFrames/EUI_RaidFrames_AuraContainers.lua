@@ -1745,13 +1745,13 @@ local function BuildBmIconStyle(ind, iscale, size)
         hideSwipe = hideIcon or (ind.showDuration == false),
         noDefaultFonts = true,
         hideDurationText = not ind.showDurationText,
-        durSize = ind.durationTextSize,
+        durSize = (ind.durationTextSize or 8) * iscale,
         durColor = ind.durationTextColor,
         durOffX = ind.durationTextOffsetX,
         durOffY = ind.durationTextOffsetY,
         durationColorCurve = BmThresholdCurve(ind),
         showStacks = ind.showStacks ~= false,
-        stackSize = ind.stacksTextSize,
+        stackSize = (ind.stacksTextSize or 8) * iscale,
         stackColor = ind.stacksTextColor,
         stackOffX = ind.stacksOffsetX or -1,
         stackOffY = ind.stacksOffsetY or 2,
@@ -2103,13 +2103,13 @@ local function BuildBmStyleFor(kind, ind, iscale, size, spellID)
             bmGlowInd = ind,
             hideSwipe = (ind.showDuration == false),
             hideDurationText = not ind.showDurationText,
-            durSize = ind.durationTextSize,
+            durSize = (ind.durationTextSize or 8) * iscale,
             durColor = ind.durationTextColor,
             durOffX = ind.durationTextOffsetX,
             durOffY = ind.durationTextOffsetY,
             durationColorCurve = BmThresholdCurve(ind),
             showStacks = ind.showStacks ~= false,
-            stackSize = ind.stacksTextSize,
+            stackSize = (ind.stacksTextSize or 8) * iscale,
             stackColor = ind.stacksTextColor,
             stackOffX = ind.stacksOffsetX or -1,
             stackOffY = ind.stacksOffsetY or 2,
@@ -2508,11 +2508,11 @@ local bmStyleFP = {}
 -- filters live (slots support that) instead of swapping containers.
 local bmOwnFP = {}
 
-local function BmVisualKey(kind, ind, size, font, spellID)
+local function BmVisualKey(kind, ind, size, font, iscale, spellID)
     -- BmTipsOff joins every interactive kind's key so the "Hide Buff
     -- Tooltips" toggle restyles (the fingerprint guards skip otherwise).
     if kind == "icon" then
-        return FP(font, size, (ns.db and ns.db.profile and ns.db.profile.bmIconZoom) or 0.08, BmCropKey(),
+        return FP(font, size, iscale, (ns.db and ns.db.profile and ns.db.profile.bmIconZoom) or 0.08, BmCropKey(),
             ind.iconOpacity, ind.hideIcon, ind.showRank,
             ind.showRank == true and ns.BM2_IndicatorRank and ns.BM2_IndicatorRank(ind),
             ind.indBorderSize, CK(ind.indBorderColor),
@@ -2531,7 +2531,7 @@ local function BmVisualKey(kind, ind, size, font, spellID)
             ns.RF_GlowClassFP(ind.displayGlowColorMode, ind.displayGlowClassColor))
     end
     if kind == "square" then
-        return FP(font, size, CK(BmSquareColor(ind, spellID)), ind.showDuration, ind.indBorderSize,
+        return FP(font, size, iscale, CK(BmSquareColor(ind, spellID)), ind.showDuration, ind.indBorderSize,
             ns.RFC_AuraBorderFP(ind, "indBorder"),
             CK(ind.indBorderColor), ind.frameLevel, ind.showDurationText, ind.durationTextSize,
             CK(ind.durationTextColor), ind.durationTextOffsetX, ind.durationTextOffsetY,
@@ -2691,7 +2691,7 @@ local function BmAcquireChain(button, d, health, ch, iscale, counters)
         local sk = (j == 1) and styleBase or (styleBase .. ":" .. j)
         styleKeys[j] = sk
         local msize = ns.RFC_BmSize(mInd, iscale)
-        local vk = BmVisualKey(kind, mInd, msize, font)
+        local vk = BmVisualKey(kind, mInd, msize, font, iscale)
         if bmStyleFP[sk] ~= vk then
             bmStyleFP[sk] = vk
             AK.styles[sk] = BuildBmStyleFor(kind, mInd, iscale, msize)
@@ -2945,7 +2945,7 @@ local function CreateBmContainer(button, health, d, unit)
     for i = 1, #meta do
         local m = meta[i]
         if m.styleKey then
-            bmStyleFP[m.styleKey] = BmVisualKey(m.kind, m.ind, m.size, font, m.spellID)
+            bmStyleFP[m.styleKey] = BmVisualKey(m.kind, m.ind, m.size, font, iscale, m.spellID)
             if m.kind == "bgcolor" then
                 bmStyleFP[m.styleKey] = bmStyleFP[m.styleKey] .. ns.RFC_BmTexBgKey(ProxyFor(d))
             end
@@ -3054,7 +3054,7 @@ local function BmCheckStyles(cls, meta)
     for i = 1, #meta do
         local m = meta[i]
         if m.styleKey then
-            local vk = BmVisualKey(m.kind, m.ind, m.size, font, m.spellID)
+            local vk = BmVisualKey(m.kind, m.ind, m.size, font, cls.iscale, m.spellID)
             if m.kind == "bgcolor" then vk = vk .. ns.RFC_BmTexBgKey(cls.s) end
             if bmStyleFP[m.styleKey] ~= vk then
                 bmStyleFP[m.styleKey] = vk
