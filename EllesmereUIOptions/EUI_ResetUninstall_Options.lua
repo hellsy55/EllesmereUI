@@ -75,7 +75,7 @@ local function ResetAllNow()
     local qolKeys = {
         "autoOpenContainers", "autoSellJunk", "autoRepair",
         "autoRepairGuild", "hideScreenshotStatus", "autoUnwrapCollections",
-        "trainAllButton", "ahCurrentExpansion", "quickLoot",
+        "trainAllButton", "ahCurrentExpansion", "autoFocusSearchBar", "quickLoot",
         "autoFillDelete", "skipCinematics", "skipCinematicsAuto",
         "bonusRollConfirmation", "bonusRollOnly", "tintKnownItems", "tintKnownItemsColor",
         "autoInsertKeystone", "keystoneGroupButtons", "quickSignup",

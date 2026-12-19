@@ -1161,7 +1161,18 @@ initFrame:SetScript("OnEvent", function(self)
         );  y = y - h
 
         if not EllesmereUI.IS_FOREVER then
-            _, h = W:DualRow(parent, y, levelUpCfg, EllesmereUI.BlankRowCfg());  y = y - h
+            _, h = W:DualRow(parent, y, levelUpCfg,
+                { type="toggle", text=EllesmereUI.L("Auto-Focus Search Bar"),
+                  tooltip=EllesmereUI.L("Focus the search box when opening the Auction House or Crafting Orders."),
+                  getValue=function()
+                      return EllesmereUIDB and EllesmereUIDB.autoFocusSearchBar == true
+                  end,
+                  setValue=function(v)
+                      if not EllesmereUIDB then EllesmereUIDB = {} end
+                      EllesmereUIDB.autoFocusSearchBar = v == true
+                      if EllesmereUI._applySearchFocus then EllesmereUI._applySearchFocus() end
+                  end }
+            );  y = y - h
         end
 
         _, h = W:Spacer(parent, y, 20);  y = y - h
@@ -2958,6 +2969,8 @@ initFrame:SetScript("OnEvent", function(self)
                 EllesmereUIDB.persistSignupNote = false
                 EllesmereUIDB.signupNote = nil
                 EllesmereUIDB.ahCurrentExpansion = false
+                EllesmereUIDB.autoFocusSearchBar = false
+                if EllesmereUI._applySearchFocus then EllesmereUI._applySearchFocus() end
                 EllesmereUIDB.hideTalkingHead = false
                 EllesmereUIDB.muteTalkingHead = nil
                 EllesmereUIDB.hideScreenshotStatus = false
