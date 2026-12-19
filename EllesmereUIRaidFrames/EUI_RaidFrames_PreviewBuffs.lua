@@ -58,6 +58,7 @@ local function GetConfiguredBuffSpells()
                         indType = ind.type,
                         color = (ind.spellColors and ind.spellColors[sid]) or ind.color,
                         size = size,
+                        scale = iscale,
                         -- Cropped Icons: an icon is shorter than wide.
                         height = ns.RFC_BmIconH(ind.type, size),
                         position = ind.position or "TOPLEFT",
@@ -125,7 +126,7 @@ ns.PvBuffApply = function(spellInfo, frameIndex, slot)
             icon._rank:SetPoint("TOPLEFT", icon, "TOPLEFT", 1, -1)
         end
         EllesmereUI.ApplyIconTextFont(icon._rank, EllesmereUI.GetFontPath("raidFrames") or "Fonts\\FRIZQT__.TTF",
-            ind.stacksTextSize or 8, "raidFrames")
+            (ind.stacksTextSize or 8) * spellInfo.scale, "raidFrames")
         icon._rank:SetText(rank)
         icon._rank:Show()
     elseif icon._rank then

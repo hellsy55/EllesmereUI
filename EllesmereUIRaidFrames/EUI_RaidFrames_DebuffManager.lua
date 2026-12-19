@@ -190,7 +190,7 @@ end
 -- INDICATOR_SCALE_KEYS. Keep their physical size on the same class-specific
 -- scale as the base debuff grid. Snapped to whole physical pixels: styles,
 -- flow layouts and row widths all take this one value.
-local function EffectiveIconSizeForClass(rawSize, classToken)
+local function IndicatorScaleForClass(classToken)
     local scale
     if classToken == "party" then
         scale = ns._partyIndicatorScale or 1
@@ -200,7 +200,11 @@ local function EffectiveIconSizeForClass(rawSize, classToken)
             scale = scale * (ns._xfExtraRatio or 1)
         end
     end
-    return ns.RFC_SnapSize((tonumber(rawSize) or 18) * scale)
+    return scale
+end
+
+local function EffectiveIconSizeForClass(rawSize, classToken)
+    return ns.RFC_SnapSize((tonumber(rawSize) or 18) * IndicatorScaleForClass(classToken))
 end
 
 local function EffectiveIconSize(d, rawSize)
@@ -549,12 +553,16 @@ local TILE_STYLE_KEYS = {
     stacksOffsetX = "debuffStacksOffsetX", stacksOffsetY = "debuffStacksOffsetY",
     hideTooltips = "debuffHideTooltips",
 }
-local function TileStyleView(s, t)
+local function TileStyleView(s, t, scale)
     local o
     for tk, bk in pairs(TILE_STYLE_KEYS) do
         if t[tk] ~= nil then
             if not o then o = {} end
-            o[bk] = t[tk]
+            if scale and (tk == "durTextSize" or tk == "stacksTextSize") then
+                o[bk] = t[tk] * scale
+            else
+                o[bk] = t[tk]
+            end
         end
     end
     if not o then return s end
@@ -2553,7 +2561,7 @@ local dmTileFP = {}
 -- Grid-tile style core, shared by EnsureTileStyle and DM_RefreshSizedStyles: tile styles VIEW the base debuff
 -- style keys, so a pure base-style edit must re-derive them here too or they render stale (same as sized siblings).
 local function RefreshTileGridStyle(key, st, s, t, renderSize, font)
-    local sv = TileStyleView(s, t)
+    local sv = TileStyleView(s, t, IndicatorScaleForClass(st.cls))
     local v = ((ns.RFC_DebuffStyleFP and ns.RFC_DebuffStyleFP(sv, font)) or "")
         .. "|" .. tostring(renderSize)
         .. "|" .. FxListFP(t.fxList)
