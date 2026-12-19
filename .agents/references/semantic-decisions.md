@@ -120,3 +120,18 @@ distributable again. Reopen the decision if material premises change.
   ready checks and markers.
 - Distribute Simple Loot Council as a sibling addon while retaining separate
   standard and Camelot TOCs and the target-specific Interface policy.
+
+### 2026-12-19 - Integrate v10.2.1 Bags, aura controls and Patch Notes
+
+- Approved by the fork maintainer for Retail and subsequent XPTR integration
+  of upstream release a2225d6477a45cd9052b941bf515500886978db0.
+- Use the upstream Bags page for the reagent badge, gold tracking and Forever
+  class tools. Keep saved badge size and X/Y offsets, separate reagent counts,
+  the optional recent-item suppression and the Syndicator offline view.
+- Keep the Raid Frames Cast By modes, independent wrap and marker placement,
+  and the 35-player layout alongside upstream rank, self-visibility and icon
+  scale options. Use the upstream Unit Frames aura stacking anchors for both
+  orders and keep the fork's debuff clipping aligned with the same anchor.
+- Use the upstream Patch Notes version list with the official v10.2.1 date and
+  retained dates for surviving versions. Retire v10.0.9, v10.0.8 and v10.0.7
+  from the displayed history. This supersedes the earlier v10.0.7 retention.
