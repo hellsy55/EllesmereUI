@@ -122,7 +122,10 @@ end
 
 -- Public: run all migrations. Called once from the parent ADDON_LOADED handler.
 function EllesmereUI.RunRegisteredMigrations()
-    if not EllesmereUIDB then EllesmereUIDB = {} end
+    if EllesmereUIDB == nil then
+        -- Seed only a first account, before any child can create account data.
+        EllesmereUIDB = { goldLedger = { tracking = false } }
+    end
     if not (EllesmereUIDB.profiles and next(EllesmereUIDB.profiles)) then
         -- Fresh install (no SavedVariables yet) or the Reset All wipe (a table
         -- with no profiles: a few preserved keys, nothing to migrate). Must
@@ -166,6 +169,33 @@ end
 --------------------------------------------------------------------------------
 --  Registered migrations
 --------------------------------------------------------------------------------
+
+-- The old true default was stripped on logout. Seed existing profiles once so
+-- a missing legacy value keeps its behavior, while new profiles use opt-in.
+EllesmereUI.RegisterMigration({
+    id          = "raid_groups_nsrt_opt_in_v1",
+    scope       = "global",
+    description = "Preserve the old NSRT import default in existing profiles",
+    body        = function(ctx)
+        for _, profile in pairs(ctx.db.profiles or {}) do
+            if type(profile) == "table" then
+                if profile.addons == nil then profile.addons = {} end
+                local addons = profile.addons
+                if type(addons) == "table" then
+                    if addons.EllesmereUIQoL == nil then addons.EllesmereUIQoL = {} end
+                    local qol = addons.EllesmereUIQoL
+                    if type(qol) == "table" then
+                        if qol.raidGroups == nil then qol.raidGroups = {} end
+                        local groups = qol.raidGroups
+                        if type(groups) == "table" and groups.nsrtAutoImport == nil then
+                            groups.nsrtAutoImport = true
+                        end
+                    end
+                end
+            end
+        end
+    end,
+})
 
 -- Hovercast macro bindings ignored their Friendly/Enemy toggles (filter applied
 -- only to spell bindings). Now honored: creation defaults (hoverFriendly=true,

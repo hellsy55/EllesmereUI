@@ -1198,12 +1198,23 @@ function EllesmereUI._QueueIndexBuild(fn, ...)
     else _queuedIndexBuilds[#_queuedIndexBuilds + 1] = q end
 end
 
+local function ReportPrebuildFailure(folder, page, key, err)
+    if EllesmereUI.IsDevModeActive() then
+        print("|cffff6060EUI GlobalSearch:|r prebuild failed for "
+            .. tostring(folder) .. "::" .. tostring(page)
+            .. (key and " [" .. tostring(key) .. "]" or "") .. ": " .. tostring(err))
+    end
+end
+
 local function RunQueuedIndexBuild(q)
+    local module, page = EllesmereUI._buildingModule, EllesmereUI._buildingPage
+    local selector, context = EllesmereUI._buildingSelector, EllesmereUI._searchContext
     EllesmereUI._buildingModule, EllesmereUI._buildingPage = q.module, q.page
     EllesmereUI._buildingSelector, EllesmereUI._searchContext = q.sel, q.card
-    EllesmereUI._IndexOnlyBuild(q.fn, unpack(q.args, 1, q.n))
-    EllesmereUI._buildingModule, EllesmereUI._buildingPage = nil, nil
-    EllesmereUI._buildingSelector, EllesmereUI._searchContext = nil, nil
+    local ok, err = pcall(EllesmereUI._IndexOnlyBuild, q.fn, unpack(q.args, 1, q.n))
+    EllesmereUI._buildingModule, EllesmereUI._buildingPage = module, page
+    EllesmereUI._buildingSelector, EllesmereUI._searchContext = selector, context
+    if not ok then ReportPrebuildFailure(q.module, q.page, q.sel, err) end
 end
 
 -- Builds fn(wrapper, ...) as the index pass would, from inside a live build:
@@ -1217,18 +1228,17 @@ function EllesmereUI._IndexOnlyBuild(fn, ...)
     local ok, err = pcall(fn, wrapper, ...)
     EllesmereUI._prebuilding, EllesmereUI.Widgets, _absSection = wasPre, realWidgets, sec
     if refreshSnap then EllesmereUI._RestoreWidgetRefreshList(refreshSnap) end
-    if not ok and EllesmereUI.IsDevModeActive() then
-        print("|cffff6060EUI GlobalSearch:|r index-only build failed: " .. tostring(err))
+    if not ok then
+        ReportPrebuildFailure(EllesmereUI._buildingModule, EllesmereUI._buildingPage,
+            EllesmereUI._buildingSelector, err)
     end
 end
 
 local function PrebuildOnce(config, folder, page, selectorSetter, selectorKey)
-    if selectorSetter and selectorKey then selectorSetter(selectorKey) end
-    local wrapper = HiddenWrapper()
-    EllesmereUI._buildingModule = folder
-    EllesmereUI._buildingPage = page
-    EllesmereUI._prebuilding = true
-
+    local wrapper
+    local module, previousPage = EllesmereUI._buildingModule, EllesmereUI._buildingPage
+    local selector, context = EllesmereUI._buildingSelector, EllesmereUI._searchContext
+    local wasPre, section = EllesmereUI._prebuilding, _absSection
     -- Isolate the shared widget-refresh registry so this off-screen build's
     -- widgets can never leak their refresh closures into whatever page the
     -- user is actually looking at (or into that page's cache snapshot).
@@ -1242,17 +1252,23 @@ local function PrebuildOnce(config, folder, page, selectorSetter, selectorKey)
     -- this synchronous call (builders fetch `local W = EllesmereUI.Widgets`
     -- inside their bodies -- verified no file-scope captures 2026-08-03),
     -- and restored on EVERY exit before anything else can read it.
-    _absSection = nil
     local realWidgets = EllesmereUI.Widgets
-    EllesmereUI.Widgets = AbsorberW
-    local ok, err = pcall(config.buildPage, page, wrapper, -6)
-    EllesmereUI.Widgets = realWidgets
-    if not ok and EllesmereUI.IsDevModeActive() then
-        print("|cffff6060EUI GlobalSearch:|r prebuild failed for "
-            .. tostring(folder) .. "::" .. tostring(page) .. ": " .. tostring(err))
-    end
+    local ok, err = pcall(function()
+        if selectorSetter and selectorKey then selectorSetter(selectorKey) end
+        wrapper = HiddenWrapper()
+        EllesmereUI._buildingModule = folder
+        EllesmereUI._buildingPage = page
+        EllesmereUI._prebuilding = true
+        _absSection = nil
+        EllesmereUI.Widgets = AbsorberW
+        config.buildPage(page, wrapper, -6)
+    end)
+    EllesmereUI.Widgets, _absSection = realWidgets, section
+    EllesmereUI._buildingModule, EllesmereUI._buildingPage = module, previousPage
+    EllesmereUI._buildingSelector, EllesmereUI._searchContext = selector, context
+    EllesmereUI._prebuilding = wasPre
     if refreshSnap then EllesmereUI._RestoreWidgetRefreshList(refreshSnap) end
-    EllesmereUI._searchContext = nil
+    if not ok then ReportPrebuildFailure(folder, page, selectorKey, err) end
 
     -- Some buildPage implementations register cleanup (event listeners, etc.) via
     -- parent:HookScript("OnHide", ...), expecting it to fire once the user navigates
@@ -1262,12 +1278,7 @@ local function PrebuildOnce(config, folder, page, selectorSetter, selectorKey)
     -- called on it. Any buildPage that registers session-long listeners (event frames,
     -- etc.) must guard their creation with EllesmereUI._prebuilding itself rather than
     -- depend on this to clean them up.
-    wrapper:Hide()
-
-    EllesmereUI._buildingModule = nil
-    EllesmereUI._buildingPage = nil
-    EllesmereUI._buildingSelector = nil
-    EllesmereUI._prebuilding = nil
+    if wrapper then wrapper:Hide() end
 end
 
 -- One job = ONE hidden page build. Selector variants are expanded into
@@ -1290,15 +1301,17 @@ local function PrebuildJob(job)
             savedMethods[name] = EllesmereUI[name]
             EllesmereUI[name] = function() end
         end
-        PrebuildOnce(config, job.folder, job.page, job.selectorSetter, job.selectorKey)
+        local ok, err = pcall(PrebuildOnce, config, job.folder, job.page, job.selectorSetter, job.selectorKey)
         for _, name in ipairs(_CONTENT_HEADER_METHODS) do
             EllesmereUI[name] = savedMethods[name]
         end
+        if not ok then ReportPrebuildFailure(job.folder, job.page, job.selectorKey, err) end
     end
     -- Set on the LAST variant job of a page: restore whatever the player actually had
     -- selected so a later live visit isn't left showing the last-built variant.
     if job.restoreSetter and job.restoreKey then
-        job.restoreSetter(job.restoreKey)
+        local ok, err = pcall(job.restoreSetter, job.restoreKey)
+        if not ok then ReportPrebuildFailure(job.folder, job.page, job.restoreKey, err) end
     end
 end
 
@@ -1333,7 +1346,12 @@ local function RunPrebuildPass(onComplete)
                     -- Selector-driven pages (CDM bar / unit dropdowns) expand to one
                     -- job PER variant so each tick stays one build; the last variant
                     -- job carries the restore of the player's own selection.
-                    local variants = config.getPrebuildVariants and config.getPrebuildVariants(page)
+                    local variants
+                    if config.getPrebuildVariants then
+                        local ok, result = pcall(config.getPrebuildVariants, page)
+                        if ok then variants = result
+                        else ReportPrebuildFailure(folder, page, nil, result) end
+                    end
                     if variants and variants.keys and #variants.keys > 0 then
                         for k, key in ipairs(variants.keys) do
                             local job = {

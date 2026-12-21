@@ -1429,6 +1429,7 @@ local REFRESH_ADDON_STEPS = {
         if EllesmereUI._applyGroupDeathAlert then EllesmereUI._applyGroupDeathAlert() end
         if EllesmereUI._syncDurWarnEvents then EllesmereUI._syncDurWarnEvents() end
         if EllesmereUI._applyWaypointArrow then EllesmereUI._applyWaypointArrow() end
+        if EllesmereUI._syncRaidGroupsNotes then EllesmereUI._syncRaidGroupsNotes() end
     end,
     -- QoL Battle Res and Bloodlust (enable state, visibility, position;
     -- neither exists on WoW Forever)

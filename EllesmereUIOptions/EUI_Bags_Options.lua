@@ -28,6 +28,83 @@ local function ManagedOr(why)
     return function() return ItemIconsManaged() and ITEM_ICONS_TIP or why end
 end
 
+local function AddGoldCharacterRows(rows, owner)
+    local ledger = EllesmereUI.GetGoldLedger()
+    local pendingDeletion = {}
+    local function CharacterItems(localOnly)
+        local items, counts = {}, {}
+        for key, data in pairs(ledger.Inventory(localOnly)) do
+            local label = data.name or key
+            if data.name and data.realm then label = label .. " - " .. data.realm end
+            counts[label] = (counts[label] or 0) + 1
+            items[#items + 1] = { key = key, label = label }
+        end
+        for _, item in ipairs(items) do
+            if counts[item.label] > 1 then item.label = item.label .. " (" .. item.key .. ")" end
+        end
+        table.sort(items, function(a, b)
+            if a.label == b.label then return a.key < b.key end
+            return a.label < b.label
+        end)
+        return items
+    end
+    local function SetAllShown(show)
+        for key in pairs(ledger.Inventory()) do ledger.SetShown(key, show) end
+        ledger.NotifyChanged()
+    end
+    local function ShownItems()
+        local items = CharacterItems()
+        table.insert(items, 1, { isTopAction=true, label="Deselect All", undo=true,
+            onClick=function() SetAllShown(false) end })
+        table.insert(items, 1, { isTopAction=true, label="Select All", undo=true,
+            onClick=function() SetAllShown(true) end })
+        return items
+    end
+    local function ConfirmHistoryDeletion()
+        local keys, names = {}, {}
+        for _, item in ipairs(CharacterItems(true)) do
+            if pendingDeletion[item.key] then
+                keys[item.key] = true
+                names[#names + 1] = item.label
+            end
+        end
+        if #names == 0 then return end
+        EllesmereUI:ShowConfirmPopup({
+            title = "Delete Character History",
+            message = EllesmereUI.Lf("Permanently delete local gold history for: %1$s?", table.concat(names, ", ")),
+            confirmText = "Delete",
+            cancelText = "Cancel",
+            onConfirm = function()
+                if ledger.DeleteHistory(keys) then
+                    for key in pairs(keys) do pendingDeletion[key] = nil end
+                    EllesmereUI._NotifySettingWrite(owner)
+                    EllesmereUI:RefreshPage(true)
+                end
+            end,
+        })
+    end
+    local function DeleteItems()
+        local items = CharacterItems(true)
+        table.insert(items, 1, { isTopAction=true, label="Delete Selected",
+            lockedFn=function()
+                for _, item in ipairs(items) do
+                    if item.key and pendingDeletion[item.key] then return false end
+                end
+                return true
+            end,
+            onClick=ConfirmHistoryDeletion })
+        return items
+    end
+    rows[#rows + 1] = { type="checkdropdown", label="Shown Characters", ddWidth=190,
+        items=ShownItems, get=ledger.IsShown, set=ledger.SetShown, onChanged=ledger.NotifyChanged,
+        countLabel="always", undo=true, noCapture=true, maxVisibleItems=10, searchable=true }
+    rows[#rows + 1] = { type="checkdropdown", label="Delete Character History", ddWidth=190,
+        items=DeleteItems, get=function(key) return pendingDeletion[key] == true end,
+        set=function(key, value) pendingDeletion[key] = value and true or nil end,
+        tooltip="Select local gold records, then choose Delete Selected.",
+        countLabel="always", undo=false, noCapture=true, maxVisibleItems=10, searchable=true }
+end
+
 local initFrame = CreateFrame("Frame")
 initFrame:RegisterEvent("PLAYER_LOGIN")
 initFrame:SetScript("OnEvent", function(self)
@@ -1429,6 +1506,7 @@ initFrame:SetScript("OnEvent", function(self)
                     get=function() return EllesmereUI.GetGoldLedger().FactionMode() end,
                     set=function(v) EllesmereUI.GetGoldLedger().SetFactionMode(v) end }
             end
+            AddGoldCharacterRows(goldRows, goldRow._leftRegion)
             EllesmereUI.BuildInlineCog(goldRow._leftRegion, {
                 disabled = function() return not EllesmereUI.GetGoldLedger().IsTracking() end,
                 disabledTooltip = "Gold Tracking and History",

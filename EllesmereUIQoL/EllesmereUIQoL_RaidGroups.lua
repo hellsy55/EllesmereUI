@@ -91,7 +91,7 @@ local DEFAULTS = { profile = { raidGroups = { scale = 1, showNicknames = true, p
     guestRightClick = true, guestFillSeats = true, guestAutoEmptySeats = true,
     unlistedFeatures = true, unlistedAsterisk = true, unlistedList = true, unlistedGuild = true,
     nicknameLearning = true, nicknameRosterLearn = true, nicknameNSRTUpdates = true,
-    nsrtAutoImport = true, nsrtAutoImportDifficulty = "both",
+    nsrtAutoImport = false, nsrtAutoImportDifficulty = "both",
     splitRaidEnabled = true,
     chatNotifications = true, chatNicknames = true, chatCombat = true,
     chatLeader = true, chatMissing = true, chatSuccess = true,
@@ -109,6 +109,7 @@ local DEFAULTS = { profile = { raidGroups = { scale = 1, showNicknames = true, p
 local function P() return db and db.profile and db.profile.raidGroups end
 local function Enabled(key)
     local p=P()
+    if key == "nsrtAutoImport" then return p ~= nil and p[key] == true end
     return not p or p[key] ~= false
 end
 -- Options page uses the same live QoL profile as the runtime; reads never
@@ -119,7 +120,8 @@ function ns.RaidGroupsOption(key, value)
     if p then
         p[key]=value and true or false
         if key=="windowScalingEnabled" then RGStyle.ApplyAllPanelScales()
-        elseif key=="playerNamesFontEnabled" then ApplyFonts() end
+        elseif key=="playerNamesFontEnabled" then ApplyFonts()
+        elseif key=="nsrtAutoImport" then RGStyle.RegisterRaidNoteUpdates() end
         if Refresh then Refresh() end
     end
 end
@@ -2807,7 +2809,7 @@ end
 -- Once Refresh consumes these parsed fields, there is no import object to
 -- delete from SavedVariables. The resulting draft remains available to Apply.
 function RGStyle.LoadNSRTInvitelist(noteName, noteText)
-    if not data or not Enabled("nsrtAutoImport") or applyState then return false end
+    if not data or not Enabled("nsrtAutoImport") or applyState or dirty or previewDraftState then return false end
     local noteDifficulty=RGStyle.NSRTNoteDifficulty(noteText)
     local selectedDifficulty=ns.RaidGroupsNSRTDifficulty()
     if not noteDifficulty or (selectedDifficulty~="both" and selectedDifficulty~=noteDifficulty) then
@@ -6648,23 +6650,30 @@ function RGStyle.OnNSRTSharedNote(sharedText)
     -- replacing draft edits on unrelated NSRT personal-note notifications.
     local signature=sharedText
     if RGStyle.lastNSRTSignature==signature then return end
-    RGStyle.lastNSRTSignature=signature
     local nsrt=_G.NSRT
     local selected=nsrt and nsrt.ActiveReminder
     local saved=selected and nsrt.Reminders and nsrt.Reminders[selected]
     local name=saved==sharedText and selected or
         header:match("[Nn]ame%s*:%s*([^;\r\n]+)") or "Received NSRT Note"
-    RGStyle.LoadNSRTInvitelist(name,sharedText)
+    if RGStyle.LoadNSRTInvitelist(name,sharedText) then RGStyle.lastNSRTSignature=signature end
 end
 function RGStyle.RegisterRaidNoteUpdates()
     if not data then return end
     local api=_G.NSAPI
+    if not Enabled("nsrtAutoImport") then
+        RGStyle.lastNSRTSignature=nil
+        if RGStyle.nsrtNoteRegistered and api and type(api.UnregisterCallback)=="function" then
+            local ok, result=pcall(api.UnregisterCallback,"EllesmereUIRaidGroupsNotes","NSRT_REMINDER_CHANGED")
+            if ok and result~=false then RGStyle.nsrtNoteRegistered=false end
+        end
+        return
+    end
     if not RGStyle.nsrtNoteRegistered and api and type(api.RegisterCallback)=="function" then
-        local ok=pcall(api.RegisterCallback,"EllesmereUIRaidGroupsNotes",
+        local ok, result=pcall(api.RegisterCallback,"EllesmereUIRaidGroupsNotes",
             "NSRT_REMINDER_CHANGED",function(_, _, sharedText)
                 RGStyle.OnNSRTSharedNote(sharedText)
             end)
-        if ok then RGStyle.nsrtNoteRegistered=true end
+        if ok and result~=false then RGStyle.nsrtNoteRegistered=true end
     end
     -- NSRT's received-note 'Load & Send' path broadcasts the edited active
     -- shared note without calling SetReminder / NSRT_REMINDER_CHANGED.
@@ -6673,13 +6682,14 @@ function RGStyle.RegisterRaidNoteUpdates()
     if not RGStyle.nsrtBroadcastHooked and engine and type(engine.Broadcast)=="function" and
         type(hooksecurefunc)=="function" then
         local ok=pcall(hooksecurefunc,engine,"Broadcast",function(_,event,channel,sharedText)
-            if event=="NSI_REM_SHARE" and channel=="RAID" then
+            if event=="NSI_REM_SHARE" and channel=="RAID" and Enabled("nsrtAutoImport") then
                 RGStyle.OnNSRTSharedNote(sharedText)
             end
         end)
         if ok then RGStyle.nsrtBroadcastHooked=true end
     end
 end
+EllesmereUI._syncRaidGroupsNotes=RGStyle.RegisterRaidNoteUpdates
 local boot=CreateFrame("Frame")
 boot:RegisterEvent("PLAYER_LOGIN")
 boot:SetScript("OnEvent",function(self)
@@ -6724,7 +6734,7 @@ events:SetScript("OnEvent",function(self,event,addonName)
         if addonName=="NorthernSkyRaidTools" then
             RegisterRaidNicknameUpdates()
             RGStyle.RegisterRaidNoteUpdates()
-            if nsrtRegistered and RGStyle.nsrtNoteRegistered then
+            if nsrtRegistered and (not Enabled("nsrtAutoImport") or RGStyle.nsrtNoteRegistered) then
                 self:UnregisterEvent("ADDON_LOADED")
             end
         end
