@@ -460,6 +460,60 @@ fs(100); as(180)
 assert(not ft.shown and at.shown and factions.offset==0)
 """)
 
+
+    def test_click_to_edit_exit_reopens_options_after_leaving(self):
+        source = read("EllesmereUIOptions/EUI_ClickToEdit.lua")
+        handler = section(source, b'    exit:SetScript("OnClick",', b"    -- The card fits")
+        run(b"""
+local left, opened
+local CTE = { Leave = function() left = true end }
+local EUI = { Show = function(self) assert(self and left); opened = true end }
+local exit = { SetScript = function(_, event, cb) assert(event == "OnClick"); cb() end }
+""" + handler + b"assert(left and opened)")
+
+    def test_undo_redo_require_committed_values_before_advancing(self):
+        source = read("EllesmereUIOptions/EUI_Options_Undo.lua")
+        apply = section(source, b"local function Apply(e, side)", b"local function StartRedoTimer()")
+        redo = section(source, b"Redo = function(index)", b"--  Undo")
+        run(b"""
+local value, errors = 2, 0
+local EllesmereUI = { RefreshPage = function() end, GetActiveProfileName = function() return "Default" end }
+local popupWhileApplying
+local function Seen() end
+local function DropNavHighlight() end
+local function geterrorhandler() return function() errors = errors + 1 end end
+local function Holds(e, side) return e.get() == e[side][1] end
+local function Current(e) return Holds(e, "new") end
+local function InCombatLockdown() return false end
+local SessionActive, EditorActive, PickerOpen = InCombatLockdown, InCombatLockdown, InCombatLockdown
+local btn = { IsVisible = function() return true end }
+local function OpenStep() return true, true end
+local function UpdateButton() end
+local function Trim() end
+local function HideRedoHistory() end
+local function HideCard() end
+local gen, list, redoList = 1, {}, {}
+""" + apply + redo + b"""
+local step = {
+    kind = "slider", old = { n = 1, 1 }, new = { n = 1, 2 },
+    get = function() return value end, set = function(v) value = v end,
+    gen = 1, profile = "Default",
+}
+assert(Apply(step, "old") ~= false and value == 1)
+redoList[1] = step
+local function reject(fn)
+    step.set = fn
+    assert(not Redo(1) and value == 1 and redoList[1] == step and not list[1])
+end
+reject(function() return false end)
+reject(function() end)
+reject(function() error("rejected") end)
+assert(errors == 1)
+reject(function() popupWhileApplying = true end)
+step.set = function(v) value = v end
+assert(Redo(1) and value == 2 and not redoList[1] and list[1] == step)
+""")
+
     def test_clean_merge_can_break_a_fork_caller_in_another_file(self):
         git = shutil.which("git")
         self.assertIsNotNone(git, "Git is required for the semantic audit fixture")
