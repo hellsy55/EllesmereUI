@@ -1768,8 +1768,12 @@ local function Apply(e, side)
         if not ok2 then geterrorhandler()(err2) end
         full = true
     end
+    -- A confirmation can defer the write. Keep the existing popup flow;
+    -- otherwise verify the replay before a refresh can rebind its controls.
+    local checked, matches = true, true
+    if ok and not popupWhileApplying then checked, matches = pcall(Holds, e, side) end
     EllesmereUI:RefreshPage(full and true or nil)
-    if swatch and not reached then return false end
+    if not ok or not checked or not matches or (swatch and not reached) then return false end
     -- The previous jump's highlight goes before this one comes up.
     DropNavHighlight()
     -- An open module popup (Resource Bars editor) covers the row it belongs
@@ -1906,6 +1910,8 @@ Redo = function(index)
         return
     end
     if e.gen ~= gen then return end
+    -- A deferred confirmation has not redone the step until its write lands.
+    if popupWhileApplying and not Holds(e, "new") then return end
     table.remove(redoList, index)
     e.t = nil   -- never merged with the next slider write
     list[#list + 1] = e
@@ -1992,8 +1998,9 @@ function EllesmereUI.UndoLast()
             return
         end
         if onPage and (viewOk or not e.get) and Current(e) then
-            -- A swatch click that could not be clicked back counts as a barrier.
             if Apply(e, "old") == false then
+                -- Retry is safe only when the failed replay left the value intact.
+                if e.gen == gen and Current(e) then list[#list + 1] = e end
                 UpdateButton()
                 Notice(EllesmereUI.L("The last change can't be undone."), false)
                 return
