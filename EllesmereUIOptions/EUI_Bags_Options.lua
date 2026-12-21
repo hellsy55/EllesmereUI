@@ -1209,7 +1209,7 @@ initFrame:SetScript("OnEvent", function(self)
 
             -- Merge Duplicate Items | Reagent Bag Icon (+ inline cog: its size). Group
             -- Gear by Slot: on the All Items row of the bags' customization panel
-            local badges = BagsNS.BAG_REAGENT_BADGES
+            local badges = EllesmereUI.BAG_REAGENT_BADGES
             local reagentBadgeValues, reagentBadgeOrder = { none = "None" }, badges.order
             for key, s in pairs(badges.styles) do reagentBadgeValues[key] = s.label end
             reagentBadgeValues._menuOpts = {
