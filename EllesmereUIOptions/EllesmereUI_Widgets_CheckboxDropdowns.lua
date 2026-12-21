@@ -292,7 +292,8 @@ function EllesmereUI.BuildVisOptsCBDropdown(parentFrame, ddW, fLevel, items, get
         -- opts.separatorFn lets a modifier row rename the join, so the summary reads
         -- the way the conditions actually combine.
         local sep = opts.separatorFn and opts.separatorFn() or ", "
-        if #names == 0 then base = opts.emptyLabel and EllesmereUI.L(opts.emptyLabel) or EllesmereUI.L("None")
+        if opts.countLabel == "always" then base = EllesmereUI.Lf("%1$d of %2$d", #names, total)
+        elseif #names == 0 then base = opts.emptyLabel and EllesmereUI.L(opts.emptyLabel) or EllesmereUI.L("None")
         elseif #names == total and not opts.noAllLabel then base = EllesmereUI.L("All")
         elseif opts.countLabel then base = EllesmereUI.Lf("%1$d of %2$d", #names, total)
         else base = table.concat(names, sep) end
@@ -568,6 +569,7 @@ function EllesmereUI.BuildVisOptsCBDropdown(parentFrame, ddW, fLevel, items, get
                         end
                     end
                     if item.onClick then item.onClick() end
+                    UpdateLabel()
                     -- Without item.undo the click is a barrier (the contract
                     -- above), so undo never reaches past what it wrote.
                     EndUndo(u)

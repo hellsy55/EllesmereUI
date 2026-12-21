@@ -8,7 +8,7 @@ if EUI_CLIENT_BLOCKED then return end -- pre-12.1 client failsafe (EllesmereUI_C
 --
 --  EllesmereUIDB.goldLedger = {
 --      warband  = { money, updated },    -- nil until first successful read
---      tracking = false,                 -- only present when switched off
+--      tracking = false,                 -- account-wide preference
 --      factionMode = "all" | "faction", -- Forever character list scope
 --  }
 --  Each character's balance is in the roster (EllesmereUI.Chars):
@@ -73,15 +73,32 @@ local function Build()
         return type(key) == "string" and key or nil
     end
 
-    -- One of its characters: the balance and the details table. nil when it has
-    -- no usable balance, or keeps the character out of its own gold list.
-    local function OtherChar(api, key)
-        if not api.GetByCharacterFullName then return nil end
-        local ok, src = pcall(api.GetByCharacterFullName, key)
-        local d = ok and type(src) == "table" and src.details
-        if type(d) ~= "table" or not IsUsable(src.money) then return nil end
-        if type(d.show) == "table" and d.show.gold == false then return nil end
-        return src.money, d
+    -- Saved character records can extend the API's list for management. Read
+    -- only the character inventory, never guild, warband or inventory records.
+    local function OtherInventory()
+        local data = _G.SYNDICATOR_DATA
+        local chars = type(data) == "table" and data.Characters
+        return type(chars) == "table" and chars or nil
+    end
+
+    local function OtherRecord(src)
+        if type(src) == "table" and type(src.details) == "table" and IsUsable(src.money) then
+            return src.money, src.details
+        end
+    end
+
+    local function OtherChar(api, key, management, stored)
+        if api and type(api.GetByCharacterFullName) == "function" then
+            local ok, src = pcall(api.GetByCharacterFullName, key)
+            if ok then
+                local money, d = OtherRecord(src)
+                if money ~= nil then
+                    if management or type(d.show) ~= "table" or d.show.gold ~= false then return money, d end
+                    return nil
+                end
+            end
+        end
+        if management then return OtherRecord(stored) end
     end
 
     -- Two spellings of one realm differ by spaces and hyphens only
@@ -148,8 +165,31 @@ local function Build()
         end
 
         local roster = EUI.Chars()
-        if roster then
-            for key, e in pairs(chars) do
+        if not roster then return end
+        local guid = EUI.CharGUID()
+        local name = guid and UnitName("player")
+        if type(name) ~= "string" or (issecretvalue and issecretvalue(name))
+            or name == UNKNOWNOBJECT then name = nil end
+        local current = {}
+        if name then
+            local realms = { EUI.RealmGroupName(), GetRealmName(), GetNormalizedRealmName and GetNormalizedRealmName() }
+            for _, realm in pairs(realms) do
+                if type(realm) == "string" and realm ~= "" then current[name .. "-" .. realm] = true end
+            end
+        end
+        -- Prefer the newest dated balance when legacy aliases disagree.
+        for key, e in pairs(chars) do
+            if current[key] then
+                local best = current.entry
+                if not best or (e.updated or 0) > (best.updated or 0)
+                    or ((e.updated or 0) == (best.updated or 0) and key < current.key) then
+                    current.entry, current.key = e, key
+                end
+            end
+        end
+        if current.entry then chars[guid] = chars[guid] or current.entry end
+        for key, e in pairs(chars) do
+            if not current[key] then
                 local c = roster[key]
                 if type(c) ~= "table" then c = {}; roster[key] = c end
                 if c.gold == nil then c.gold = { money = e.money, updated = e.updated } end
@@ -189,6 +229,7 @@ local function Build()
         end
         MigrateLegacy(db, ledger)
         AbsorbTrackingSwitch(db, ledger)
+        if type(ledger.tracking) ~= "boolean" then ledger.tracking = true end
         return ledger
     end
 
@@ -203,44 +244,103 @@ local function Build()
     --- when name and realm match (an entry recorded before it had an alias; the
     --- name is compared whole and by its first word, since WoW Forever's full
     --- name carries a surname).
-    function GL.Chars()
+    local function CollectChars(localOnly, management)
         local ledger = GL.Data()
         local out = {}
         local seen, mine, spelled = {}, {}, {}
         for key, c in pairs(EUI.Chars() or {}) do
             local g = type(c) == "table" and c.gold
             if type(g) == "table" and IsUsable(g.money) then
-                out[key] = { money = g.money, updated = g.updated, name = c.name, realm = c.realm, class = c.class, faction = c.faction }
+                out[key] = { money = g.money, updated = g.updated, name = c.name, realm = c.realm, class = c.class, faction = c.faction, hidden = g.hidden }
                 if g.alias then seen[g.alias] = true end
                 local fold = Fold(c.realmKey or c.realm)
                 if spelled[fold] == nil then spelled[fold] = c.realm end
                 if type(c.name) == "string" then
-                    mine[c.name .. "\n" .. fold] = true
-                    mine[(c.name:match("^%S+") or c.name) .. "\n" .. fold] = true
-                end
-            end
-        end
-
-        local api = Other()
-        if not (api and api.GetAllCharacters) then return out end
-        local ok, list = pcall(api.GetAllCharacters)
-        if not ok or type(list) ~= "table" then return out end
-        local selfKey, me = EUI.CharGUID(), OtherKey(api)
-        if me and selfKey and out[selfKey] then seen[me] = true end
-        local dropped = ledger.dropped
-        for _, key in ipairs(list) do
-            if type(key) == "string" and out[key] == nil and not seen[key] and not (dropped and dropped[key]) then
-                local money, d = OtherChar(api, key)
-                if money then
-                    local name = type(d.character) == "string" and d.character or key
-                    local realm, fold = OtherRealm(d, spelled)
-                    if not mine[name .. "\n" .. fold] then
-                        out[key] = { money = money, name = name, realm = realm, class = d.className, other = true }
+                    if not management or fold ~= "" then mine[c.name .. "\n" .. fold] = true end
+                    if not management then
+                        mine[(c.name:match("^%S+") or c.name) .. "\n" .. fold] = true
                     end
                 end
             end
         end
+
+        if localOnly then return out end
+        local api = Other()
+        local inventory = management and OtherInventory() or nil
+        local list
+        if api and type(api.GetAllCharacters) == "function" then
+            local ok, value = pcall(api.GetAllCharacters)
+            if ok and type(value) == "table" then list = value end
+        end
+        if not list and not inventory then return out end
+        local selfKey, me = EUI.CharGUID(), api and OtherKey(api)
+        if me and selfKey and out[selfKey] then seen[me] = true end
+        local dropped = ledger.dropped
+        local function AddOther(key)
+            if type(key) ~= "string" or out[key] or seen[key] or (dropped and dropped[key]) then return end
+            local money, d = OtherChar(api, key, management, inventory and inventory[key])
+            if money == nil then return end
+            local name, realm, fold
+            if management then
+                local keyName, keyRealm = SplitKey(key)
+                name = type(d.character) == "string" and d.character or keyName
+                realm = d.realm or d.realmNormalized or keyRealm
+                fold = Fold(d.realmNormalized or realm)
+            else
+                name = type(d.character) == "string" and d.character or key
+                realm, fold = OtherRealm(d, spelled)
+            end
+            if not mine[name .. "\n" .. fold] then
+                out[key] = { money = money, name = name, realm = realm, class = d.className, other = true,
+                    hidden = ledger.hiddenOthers and ledger.hiddenOthers[key] }
+            end
+        end
+        if list then for _, key in ipairs(list) do AddOther(key) end end
+        if inventory then for key in pairs(inventory) do AddOther(key) end end
         return out
+    end
+
+    function GL.Chars(localOnly)
+        return CollectChars(localOnly, false)
+    end
+
+    -- Management uses the available inventory, independent of display settings.
+    function GL.Inventory(localOnly)
+        return CollectChars(localOnly, true)
+    end
+
+    -- Visibility belongs to the gold record so roster adoption carries it to the GUID.
+    -- Syndicator-only entries have no local gold record and keep a ledger mask.
+    function GL.IsShown(key)
+        local c = (EUI.Chars() or {})[key]
+        local gold = type(c) == "table" and c.gold
+        if type(gold) == "table" then return gold.hidden ~= true end
+        local hidden = GL.Data().hiddenOthers
+        return not (hidden and hidden[key])
+    end
+
+    function GL.SetShown(key, show)
+        local c = (EUI.Chars() or {})[key]
+        local gold = type(c) == "table" and c.gold
+        local hidden = not show and true or nil
+        if type(gold) == "table" then
+            gold.hidden = hidden
+        else
+            local ledger = GL.Data()
+            local inventory = OtherInventory()
+            if (ledger.dropped and ledger.dropped[key])
+                or OtherChar(Other(), key, true, inventory and inventory[key]) == nil then return end
+            if hidden and not ledger.hiddenOthers then ledger.hiddenOthers = {} end
+            if ledger.hiddenOthers then ledger.hiddenOthers[key] = hidden end
+        end
+    end
+
+    function GL.ShownChars()
+        local chars = GL.Chars()
+        for key, c in pairs(chars) do
+            if c.hidden then chars[key] = nil end
+        end
+        return chars
     end
 
     -- WoW Forever has separate faction economies. Unknown saved faction data
@@ -318,10 +418,17 @@ local function Build()
         GL.Data()
         local e = EUI.CharData("gold", true)
         if not e then return money end
+        local first = e.money == nil
         e.money, e.updated = money, time()
         local api = Other()
         local alias = api and OtherKey(api)
-        if alias then e.alias = alias end
+        if alias then
+            e.alias = alias
+            local hidden = first and GL.Data().hiddenOthers
+            if hidden and hidden[alias] then
+                e.hidden, hidden[alias] = true, nil
+            end
+        end
         return money
     end
 
@@ -338,20 +445,16 @@ local function Build()
         return money
     end
 
-    --- Account-wide tracking switch. On by default; only the off state is stored.
+    --- An existing account with no explicit choice keeps its legacy behavior.
     function GL.IsTracking()
-        return GL.Data().tracking ~= false
+        return GL.Data().tracking == true
     end
 
     function GL.SetTracking(on)
         local ledger = GL.Data()
-        if on == false then
-            ledger.tracking = false
-        else
-            ledger.tracking = nil
-        end
+        ledger.tracking = on == true
         GL.SyncEvents()
-        if on ~= false then
+        if ledger.tracking then
             GL.RecordCharacter()
             GL.RecordWarband()
         end
@@ -393,6 +496,19 @@ local function Build()
         if dirtyWarband then dirtyWarband = false; GL.RecordWarband() end
     end
 
+    local function NotifyConsumers(event, money)
+        for _, fn in pairs(consumers) do
+            if fn ~= true then
+                local ok, err = pcall(fn, event, money)
+                if not ok then geterrorhandler()(err) end
+            end
+        end
+    end
+
+    function GL.NotifyChanged()
+        NotifyConsumers("GOLD_LEDGER_CHANGED")
+    end
+
     local function OnMoneyEvent(_, event)
         local money
         if event ~= "ACCOUNT_MONEY" and event ~= "BANKFRAME_OPENED" then
@@ -404,12 +520,7 @@ local function Build()
             flushQueued = true
             C_Timer.After(WRITE_DELAY, FlushWrites)
         end
-        for _, fn in pairs(consumers) do
-            if fn ~= true then
-                local ok, err = pcall(fn, event, money)
-                if not ok then geterrorhandler()(err) end
-            end
-        end
+        NotifyConsumers(event, money)
     end
 
     --- Start money tracking for `owner` (any unique key). `fn` is optional.
@@ -460,6 +571,38 @@ local function Build()
             EUI.ForgetCharField(key, "gold")
             DropOthers(ledger, GL.Chars(), before)
         end
+    end
+
+    -- Delete only local gold fields. Keep the roster and all foreign saved data.
+    function GL.DeleteHistory(keys)
+        local ledger, roster = GL.Data(), EUI.Chars() or {}
+        local current = EUI.CharGUID()
+        local removed = false
+        for key in pairs(keys) do
+            local c = roster[key]
+            local gold = type(c) == "table" and c.gold
+            if type(gold) == "table" then
+                -- Suppress only a proven Syndicator alias in this ledger's view.
+                -- Syndicator keeps its own record intact.
+                local alias = gold.alias
+                if not alias and key == current then
+                    local api = Other()
+                    alias = api and OtherKey(api)
+                end
+                if not alias and type(c.name) == "string" and type(c.realm) == "string" then
+                    alias = c.name .. "-" .. c.realm
+                end
+                if alias then
+                    if not ledger.dropped then ledger.dropped = {} end
+                    ledger.dropped[alias] = true
+                end
+                c.gold = nil
+                if key == current then dirtyChar = false end
+                removed = true
+            end
+        end
+        if removed then GL.NotifyChanged() end
+        return removed
     end
 
     --- Wipe every character and the warband figure; the second source's

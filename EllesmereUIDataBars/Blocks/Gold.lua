@@ -88,7 +88,7 @@ local function GoldResetAll()
 end
 
 -- Ledger callback, after it recorded. `money` is the live balance for character events (nil for warband ones or an unusable read, which the ledger refuses, so session math only ever sees numbers).
-local function GoldOnMoney(_, money)
+local function GoldOnMoney(event, money)
     if money and goldLedger.lastMoney then
         local diff = money - goldLedger.lastMoney
         if diff > 0 then goldLedger.profit = goldLedger.profit + diff
@@ -96,7 +96,8 @@ local function GoldOnMoney(_, money)
     end
     if money then goldLedger.lastMoney = money end
     for gi in pairs(goldInstances) do
-        gi:QueueRefresh()
+        if event == "GOLD_LEDGER_CHANGED" and gi.RefreshGoldTooltip then gi:RefreshGoldTooltip()
+        else gi:QueueRefresh() end
     end
 end
 
@@ -387,7 +388,7 @@ ns.BlockFactories.gold = function(blockCfg, slot, content, barCtx)
         -- unlisted: stored characters the roster leaves out (the hint offers them all)
         local charCount, unlisted = 0, 0
         if showChars then
-            local store = GL.FactionChars(GL.Chars())
+            local store = GL.FactionChars(GL.ShownChars())
             -- The list holds store KEYS (GUIDs): a delete needs the key, and the entry itself does not carry one.
             local selfKey = GL.CharKey()
             -- Roster shows only balances above 10,000 gold (copper threshold) plus the live char; the total includes every faction-matched character.
@@ -482,6 +483,10 @@ ns.BlockFactories.gold = function(blockCfg, slot, content, barCtx)
         end
         ns.Tip_Show()
     end)
+    function inst:RefreshGoldTooltip()
+        if mouseOver and goldButton:IsVisible() then goldButton:GetScript("OnEnter")(goldButton)
+        else self:QueueRefresh() end
+    end
     goldButton:SetScript("OnLeave", function()
         mouseOver = false
         -- The character rows are clickable, so the tooltip has to survive the cursor leaving the block to be reachable at all.

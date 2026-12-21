@@ -156,7 +156,7 @@ local function BuildToggleControl(parent, frameLevel, getValue, setValue, opts)
             local u = EllesmereUI._UndoBegin(parent, getValue, _s, "toggle")
             local snap = EllesmereUI._SOAttribution(parent)
             local serial = EllesmereUI._pageRefreshSerial or 0
-            _s(...)
+            local result = _s(...)
             EllesmereUI._NotifySettingWrite(parent, snap)
             if u then EllesmereUI._UndoEnd(u) end
             -- Setters that already refresh do not need another pass. Others
@@ -164,9 +164,17 @@ local function BuildToggleControl(parent, frameLevel, getValue, setValue, opts)
             if (EllesmereUI._pageRefreshSerial or 0) == serial then
                 EllesmereUI:RefreshPage()
             end
+            return result
         end
     end
-    do local _r = setValue; setValue = function(...) _r(...); EllesmereUI._settingsChanged = true end end
+    do
+        local write = setValue
+        setValue = function(...)
+            local result = write(...)
+            EllesmereUI._settingsChanged = true
+            return result
+        end
+    end
     opts = opts or {}
     local RealPP = EllesmereUI.PP
 
@@ -240,8 +248,9 @@ local function BuildToggleControl(parent, frameLevel, getValue, setValue, opts)
         toggle:SetScript("OnClick", function()
             local v = not getValue()
             local g = PoolGen(toggle)
-            setValue(v)
+            local accepted = setValue(v)
             if PoolGen(toggle) ~= g then return end
+            if accepted == false then v = getValue() end
             animProgress = v and 1 or 0
             animTarget = animProgress
             ApplyVisual(animProgress)
@@ -276,8 +285,9 @@ local function BuildToggleControl(parent, frameLevel, getValue, setValue, opts)
         toggle:SetScript("OnClick", function()
             local v = not getValue()
             local g = PoolGen(toggle)
-            setValue(v)
+            local accepted = setValue(v)
             if PoolGen(toggle) ~= g then return end
+            if accepted == false then v = getValue() end
             animTarget = v and 1 or 0
             -- Relaxed Animations: the eased glide starts where the knob stands
             -- (a click during a glide turns it from there; nil while off).

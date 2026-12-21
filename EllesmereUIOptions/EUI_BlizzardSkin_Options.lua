@@ -1249,8 +1249,16 @@ initFrame:SetScript("OnEvent", function(self)
             disabledTooltip="This option is not available on this client.",
             getValue=function() return AuraCasterValue() == "1" end,
             setValue=function(v)
-                if AuraCasterValue() ~= nil then
-                    pcall(C_CVar.SetCVar, "tooltipShowAuraCasterNames", v and "1" or "0")
+                local wanted = v and "1" or "0"
+                local current = AuraCasterValue()
+                if current == wanted then return end
+                local ok, result
+                if current ~= nil then
+                    ok, result = pcall(C_CVar.SetCVar, "tooltipShowAuraCasterNames", wanted)
+                end
+                if not ok or result == false or AuraCasterValue() ~= wanted then
+                    EllesmereUI.PrintError(EllesmereUI.L("Could not change the aura caster tooltip setting."))
+                    return false
                 end
             end }
         if not EllesmereUI.IS_FOREVER then

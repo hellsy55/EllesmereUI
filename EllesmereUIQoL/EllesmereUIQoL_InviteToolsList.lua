@@ -2899,6 +2899,28 @@ function IL:SaveNames()
     self.db["List" .. (self.currentList or 1)] = table.concat(self.names, "\n")
 end
 
+local function AttachInviteListScrollbar(scroll, content, step, canScroll)
+    local width, inset = 4, 1
+    local _, scrollTo = EllesmereUI.AttachSmoothScrollbar(scroll, {
+        child = content, step = step, smooth = false, width = width, rightInset = inset,
+        canScroll = canScroll,
+    })
+    local function Sync()
+        local viewWidth, viewHeight = scroll:GetWidth(), scroll:GetHeight()
+        if viewWidth <= 0 or viewHeight <= 0 then return end
+        local overflow = content:GetHeight() > viewHeight
+        local contentWidth = math_max(1, viewWidth - (overflow and (width + inset + 2) or 0))
+        if content:GetWidth() ~= contentWidth then content:SetWidth(contentWidth) end
+        scrollTo(scroll:GetVerticalScroll() or 0)
+    end
+    scroll:HookScript("OnSizeChanged", Sync)
+    scroll:HookScript("OnShow", Sync)
+    return function(height)
+        content:SetHeight(math_max(1, height))
+        Sync()
+    end
+end
+
 function IL:CreateFrame()
     listScale = ClampScale(IL.db.ListScale)
     headerH = M(HEADER_H)
@@ -3346,6 +3368,9 @@ function IL:CreateFrame()
 
     local rows = {}
     local locked = false
+    local function CanScrollSideList()
+        return not locked and not InCombatLockdown()
+    end
     local friendlyFill
     local sharedFill
     local layingOut = false
@@ -4146,11 +4171,11 @@ function IL:CreateFrame()
     local hscroll = CreateFrame("ScrollFrame", nil, histHolder)
     hscroll:SetPoint("TOPLEFT", histHolder, "TOPLEFT", 4, -4)
     hscroll:SetPoint("BOTTOMRIGHT", histHolder, "BOTTOMRIGHT", -4, 4)
-    hscroll:EnableMouseWheel(true)
     local hcontent = CreateFrame("Frame", nil, hscroll)
     hcontent:SetPoint("TOPLEFT", hscroll, "TOPLEFT", 0, 0)
     hcontent:SetSize(HIST_W - 28, 1)
     hscroll:SetScrollChild(hcontent)
+    local sizehcontent = AttachInviteListScrollbar(hscroll, hcontent, HIST_ROW_H * 2)
     local hrows = {}
     local function CloseHistoryBlank(_, button)
         if button ~= "RightButton" then return end
@@ -4159,11 +4184,6 @@ function IL:CreateFrame()
         end
         hist:Hide()
     end
-    hscroll:SetScript("OnMouseWheel", function(self, delta)
-        local range = self:GetVerticalScrollRange() or 0
-        local cur = self:GetVerticalScroll() or 0
-        self:SetVerticalScroll(math_max(0, math_min(range, cur - delta * HIST_ROW_H * 2)))
-    end)
 
     local histEmpty = histHolder:CreateFontString(nil, "OVERLAY")
     histEmpty:SetPoint("CENTER", histHolder, "CENTER", 0, 0)
@@ -4329,7 +4349,7 @@ function IL:CreateFrame()
             hrows[i].entry = nil
             hrows[i]:Hide()
         end
-        hcontent:SetHeight(math_max(1, #list * (HIST_ROW_H + HIST_GAP)))
+        sizehcontent(#list * (HIST_ROW_H + HIST_GAP) - HIST_GAP)
         histEmpty:SetShown(#list == 0)
         histCount:SetText(#list .. "/" .. HISTORY_MAX)
     end
@@ -4455,17 +4475,11 @@ function IL:CreateFrame()
     local fscroll = CreateFrame("ScrollFrame", nil, friendsHolder)
     fscroll:SetPoint("TOPLEFT", friendsHolder, "TOPLEFT", 4, -4)
     fscroll:SetPoint("BOTTOMRIGHT", friendsHolder, "BOTTOMRIGHT", -4, 4)
-    fscroll:EnableMouseWheel(true)
     local fcontent = CreateFrame("Frame", nil, fscroll)
     fcontent:SetPoint("TOPLEFT", fscroll, "TOPLEFT", 0, 0)
     fcontent:SetSize(FR_W - 28, 1)
     fscroll:SetScrollChild(fcontent)
-    fscroll:SetScript("OnMouseWheel", function(self, delta)
-        if InCombatLockdown() or locked then return end
-        local range = self:GetVerticalScrollRange() or 0
-        local cur = self:GetVerticalScroll() or 0
-        self:SetVerticalScroll(math_max(0, math_min(range, cur - delta * FR_ROW_H * 2)))
-    end)
+    local sizefcontent = AttachInviteListScrollbar(fscroll, fcontent, FR_ROW_H * 2, CanScrollSideList)
 
     local frows = {}
     local function CloseFriendsBlank(_, button)
@@ -4901,7 +4915,7 @@ function IL:CreateFrame()
             frows[i].entry = nil
             frows[i]:Hide()
         end
-        fcontent:SetHeight(math_max(1, #list * (FR_ROW_H + FR_GAP)))
+        sizefcontent(#list * (FR_ROW_H + FR_GAP) - FR_GAP)
         friendsEmpty:SetShown(#list == 0)
         friendsCount:SetText(string.format(L["%d online"], online))
 
@@ -5050,17 +5064,11 @@ function IL:CreateFrame()
         local ascroll = CreateFrame("ScrollFrame", nil, factionHolder)
         ascroll:SetPoint("TOPLEFT", factionHolder, "TOPLEFT", 4, -4)
         ascroll:SetPoint("BOTTOMRIGHT", factionHolder, "BOTTOMRIGHT", -4, 4)
-        ascroll:EnableMouseWheel(true)
         local acontent = CreateFrame("Frame", nil, ascroll)
         acontent:SetPoint("TOPLEFT", ascroll, "TOPLEFT", 0, 0)
         acontent:SetSize(FA_W - 28, 1)
         ascroll:SetScrollChild(acontent)
-        ascroll:SetScript("OnMouseWheel", function(self, delta)
-            if InCombatLockdown() or locked then return end
-            local range = self:GetVerticalScrollRange() or 0
-            local cur = self:GetVerticalScroll() or 0
-            self:SetVerticalScroll(math_max(0, math_min(range, cur - delta * FA_ROW_H * 2)))
-        end)
+        local sizeacontent = AttachInviteListScrollbar(ascroll, acontent, FA_ROW_H * 2, CanScrollSideList)
 
         local factionEmpty = factionHolder:CreateFontString(nil, "OVERLAY")
         factionEmpty:SetPoint("CENTER", factionHolder, "CENTER", 0, 0)
@@ -5218,7 +5226,7 @@ function IL:CreateFrame()
                 row:Show()
             end
             for i = #list + 1, #arows do arows[i].entry = nil; arows[i]:Hide() end
-            acontent:SetHeight(math_max(1, #list * (FA_ROW_H + FA_GAP)))
+            sizeacontent(#list * (FA_ROW_H + FA_GAP) - FA_GAP)
             factionEmpty:SetShown(#list == 0)
             factionCount:SetText(string.format("|cff4d94ff%s %d|r   |cffe64040%s %d|r", FACTION_ALLIANCE or "Alliance", nA, FACTION_HORDE or "Horde", nH))
         end

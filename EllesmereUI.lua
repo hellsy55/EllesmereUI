@@ -3023,8 +3023,9 @@ function EllesmereUI.AttachSmoothScrollbar(sf, opts)
     end)
     sf:EnableMouseWheel(true)
     local panelWheel, passWheel = opts.panelWheel, opts.passWheel
-    local instant = opts.smooth == false
+    local instant, canScroll = opts.smooth == false, opts.canScroll
     sf:SetScript("OnMouseWheel", function(self, delta)
+        if canScroll and not canScroll() then return end
         if panelWheel and EllesmereUI._ShiftWheelScale(delta) then return end
         local maxScroll = MaxScroll()
         if maxScroll <= 0 then
@@ -3059,6 +3060,7 @@ function EllesmereUI.AttachSmoothScrollbar(sf, opts)
     -- and shown only when a controller is in use as the bar appears.
     local padSteps
     local function PadScrollBy(delta)
+        if canScroll and not canScroll() then return end
         local maxScroll = MaxScroll()
         if maxScroll <= 0 then return end
         local base = smoothing and target or sf:GetVerticalScroll()
@@ -3114,13 +3116,16 @@ function EllesmereUI.AttachSmoothScrollbar(sf, opts)
     end)
 
     thumb:SetScript("OnMouseDown", function(self, button)
-        if button ~= "LeftButton" then return end
+        if button ~= "LeftButton" or (canScroll and not canScroll()) then return end
         Stop()
         local _, cy = GetCursorPosition()
         local startY = cy / self:GetEffectiveScale()
         local startScroll = sf:GetVerticalScroll()
         self:SetScript("OnUpdate", function(self2)
-            if not IsMouseButtonDown("LeftButton") then self2:SetScript("OnUpdate", nil); return end
+            if not IsMouseButtonDown("LeftButton") or (canScroll and not canScroll()) then
+                self2:SetScript("OnUpdate", nil)
+                return
+            end
             Stop()
             local _, cy2 = GetCursorPosition()
             local maxTravel = track:GetHeight() - self2:GetHeight()

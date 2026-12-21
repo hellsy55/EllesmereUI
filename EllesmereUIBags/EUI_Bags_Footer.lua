@@ -131,17 +131,10 @@ local function ResetAllGoldData()
     GoldLedger.RecordWarband()
 end
 
--- Ledger callback: repaint the money readouts after every recorded change.
-local function OnGoldChanged(event)
-    UpdateBagMoneyDisplay(event)
-    local bank = _G.EUI_BankFrame
-    if bank and bank.UpdateFooterGold and bank:IsVisible() then bank:UpdateFooterGold() end
-end
-
 -------------------------------------------------------------------------------
 --  Gold tooltip (custom multi-column, matches vault tooltip pattern)
 -------------------------------------------------------------------------------
-local _goldTT
+local _goldTT, goldTooltipAnchor
 local _goldTTRows = {}
 local GOLD_COL_GAP = 20
 local GOLD_ROW_H = 14
@@ -252,7 +245,7 @@ local function ShowGoldTooltip(anchor)
 
     local totalGold = 0
     local charList = {}
-    for charID, data in pairs(GoldLedger.FactionChars(GoldLedger.Chars())) do
+    for charID, data in pairs(GoldLedger.FactionChars(GoldLedger.ShownChars())) do
         charList[#charList + 1] = { id = charID, data = data }
         totalGold = totalGold + data.money
     end
@@ -264,7 +257,10 @@ local function ShowGoldTooltip(anchor)
     if warbandGold then
         totalGold = totalGold + warbandGold
     end
-    if #charList == 0 and not warbandGold then return end
+    if #charList == 0 and not warbandGold then
+        if _goldTT then EllesmereUI.HideTooltipFrame(_goldTT) end
+        return
+    end
 
     local rowCount = #charList + 1
     if warbandGold then rowCount = rowCount + 1 end
@@ -335,11 +331,23 @@ local function ShowGoldTooltip(anchor)
     tt:SetScale(EllesmereUI.TooltipFontScale())
     tt:ClearAllPoints()
     tt:SetPoint("BOTTOMRIGHT", anchor, "TOPRIGHT", 0, 4)
+    goldTooltipAnchor = anchor
     EllesmereUI.ShowTooltipFrame(tt)
 end
 
 local function HideGoldTooltip()
     EllesmereUI.HideTooltipFrame(_goldTT)
+    goldTooltipAnchor = nil
+end
+
+local function OnGoldChanged(event)
+    UpdateBagMoneyDisplay(event)
+    local bank = _G.EUI_BankFrame
+    if bank and bank.UpdateFooterGold and bank:IsVisible() then bank:UpdateFooterGold() end
+    if event == "GOLD_LEDGER_CHANGED" and goldTooltipAnchor and goldTooltipAnchor:IsVisible()
+        and goldTooltipAnchor:IsMouseOver() then
+        ShowGoldTooltip(goldTooltipAnchor)
+    end
 end
 
 local function PositionBagMoney(inset)
