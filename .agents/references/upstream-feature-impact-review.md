@@ -86,6 +86,31 @@ when the caller has no diff.
 For an options overlap, compare both registrations and exercise affected
 conditions before deciding whether both controls serve the same purpose.
 
+### Verify cross-file options dependencies
+
+When an incoming change affects an options builder or a provider it uses,
+trace the affected fields and helpers in both directions, including unchanged
+consumers and providers. In Stage A, compare the upstream and fork bindings.
+Record the consumer, provider, actual table behind each alias, expected value
+or callable, and TOC/dependency load order for each affected client and mode.
+
+Repeat this trace on the final candidate for each destination, even after a
+clean integration. Verify that the provider populates the same table the
+consumer reads and does so before the first read. Check module-disabled guards,
+load-on-demand and search prebuilding where applicable. Follow builder
+execution through the affected section so an early error cannot leave later
+controls missing. When tracing cannot establish the binding or availability,
+use a focused Lua 5.1 fixture that exercises the affected provider and builder
+paths, asserts that the dependent controls are reached, and substitutes only
+unrelated WoW APIs. Do not inject the field under review into the consumer
+fixture. Apply the final checkpoint's blocking rules to unresolved material
+failures.
+
+For example, the v10.2.1 Bags merge read `BagsNS.BAG_REAGENT_BADGES` while the
+fork's `EUI_Bags_Data.lua` published `EllesmereUI.BAG_REAGENT_BADGES`. Reading
+`badges.order` aborted the Extras builder immediately after its section
+header, despite the field name matching and the Lua syntax being valid.
+
 ### Reconcile vendored external dependencies
 
 When an eligible change removes, replaces, moves, or changes an external in

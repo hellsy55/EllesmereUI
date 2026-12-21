@@ -135,3 +135,24 @@ distributable again. Reopen the decision if material premises change.
 - Use the upstream Patch Notes version list with the official v10.2.1 date and
   retained dates for surviving versions. Retire v10.0.9, v10.0.8 and v10.0.7
   from the displayed history. This supersedes the earlier v10.0.7 retention.
+
+### 2026-12-21 - Integrate v10.2.3 Patch Notes history
+
+- The fork maintainer approved combining the Retail Patch Notes changes from
+  upstream release c31cfb9c0ef6f61a4b99bcc5a0878ab799f6d37a for the update covering
+  Retail and subsequent XPTR integration.
+- Keep the incoming version order and Premade Search link corrections. Apply
+  the official v10.2.3 date and preserve established dates and applicable fork
+  entries on retained versions. Retire the displayed v10.1.1 block and its
+  exclusive content. This decision affects Patch Notes history only.
+
+### 2026-12-21 - Preserve XPTR health text while integrating v10.2.3
+
+- The fork maintainer approved combining XPTR 15b6317c30dd50d5553f33035a54db59e2a940ec
+  with Retail 92207299ec16e4d8d4a3a599754192593680b3fc.
+- Apply the shared-font duplicate rule, notice and undo in Nameplates. Preserve
+  per-slot fonts for Custom and Effective Health and use the same ownership
+  rule in the preview.
+- Keep the XPTR Unit Frames percentage configuration, public-value probes
+  and fallback when the client rejects abbreviation. Preserve the existing
+  trailing-zero setting and normal and boss precision.
