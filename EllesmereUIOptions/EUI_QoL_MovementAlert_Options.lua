@@ -208,6 +208,7 @@ local function ShowAddSpellPopup(onAdded)
             if not popup:IsMouseOver() then self:Hide() end
         end)
 
+        EllesmereUI._ModalPopup(dimmer)
         popup._dimmer = dimmer
         addSpellPopup = popup
     end
@@ -215,6 +216,7 @@ local function ShowAddSpellPopup(onAdded)
     addSpellPopup._status:SetText("")
     addSpellPopup._sidBox:SetText("")
     addSpellPopup._onAdded = onAdded
+    EllesmereUI._MarkPanelPrompt(addSpellPopup._dimmer)
     addSpellPopup._dimmer:Show()
     addSpellPopup._sidBox:SetFocus()
 end
@@ -300,6 +302,7 @@ local function ShowCustomTextPopup(titleText, initial, onSave)
             if not popup:IsMouseOver() then self:Hide() end
         end)
 
+        EllesmereUI._ModalPopup(dimmer)
         popup._dimmer = dimmer
         customTextPopup = popup
     end
@@ -307,6 +310,7 @@ local function ShowCustomTextPopup(titleText, initial, onSave)
     customTextPopup._title:SetText(titleText or "")
     customTextPopup._box:SetText(initial or "")
     customTextPopup._onSave = onSave
+    EllesmereUI._MarkPanelPrompt(customTextPopup._dimmer)
     customTextPopup._dimmer:Show()
     customTextPopup._box:SetFocus()
 end
@@ -686,6 +690,12 @@ local function BuildMovementAlertPage(pageName, parent, yOffset)
             Refresh()
         end
 
+        -- One grid edit (fn writes only the saved spells) as one undo step
+        -- named label; the tracker re-reads them after an undo or redo.
+        local function SpellStep(label, fn)
+            EllesmereUI._UndoDo(parent, label, nil, MA, GridChanged, fn)
+        end
+
         -- Cell list: presets (all classes), then customs, then the add cell.
         local items = {}
         local byClassName = {}
@@ -821,7 +831,9 @@ local function BuildMovementAlertPage(pageName, parent, yOffset)
                     end)
                     addBtn:SetScript("OnClick", function()
                         ShowAddSpellPopup(function(spellId)
-                            ma.spellOverrides[spellId] = ma.spellOverrides[spellId] or { enabled = true, class = playerClass }
+                            SpellStep("Add Spell", function()
+                                ma.spellOverrides[spellId] = ma.spellOverrides[spellId] or { enabled = true, class = playerClass }
+                            end)
                             GridChanged()
                             EllesmereUI:RefreshPage(true)
                         end)
@@ -896,17 +908,22 @@ local function BuildMovementAlertPage(pageName, parent, yOffset)
                         if mouseButton == "RightButton" then
                             local ov = ma.spellOverrides[item.spellId]
                             ShowCustomTextPopup(item.label, ov and ov.customText or "", function(txt)
-                                for i = 1, #item.ids do
-                                    local id = item.ids[i]
-                                    ma.spellOverrides[id] = ma.spellOverrides[id] or {}
-                                    ma.spellOverrides[id].customText = (txt ~= "") and txt or nil
-                                end
+                                SpellStep(item.label, function()
+                                    for i = 1, #item.ids do
+                                        local id = item.ids[i]
+                                        -- No text for a spell with nothing saved: nothing to write.
+                                        if txt ~= "" or ma.spellOverrides[id] then
+                                            ma.spellOverrides[id] = ma.spellOverrides[id] or {}
+                                            ma.spellOverrides[id].customText = (txt ~= "") and txt or nil
+                                        end
+                                    end
+                                end)
                                 if EllesmereUI._CacheMovementSpells then EllesmereUI._CacheMovementSpells() end
                                 Refresh()
                             end)
                             return
                         end
-                        item.setVal(not item.getVal())
+                        SpellStep(item.label, function() item.setVal(not item.getVal()) end)
                         ApplyVisual()
                         GridChanged()
                     end)
@@ -937,7 +954,7 @@ local function BuildMovementAlertPage(pageName, parent, yOffset)
                         delBtn:SetScript("OnEnter", function() delIcon:SetAlpha(0.9) end)
                         delBtn:SetScript("OnLeave", function() delIcon:SetAlpha(0.4) end)
                         delBtn:SetScript("OnClick", function()
-                            ma.spellOverrides[item.spellId] = nil
+                            SpellStep(item.label, function() ma.spellOverrides[item.spellId] = nil end)
                             GridChanged()
                             EllesmereUI:RefreshPage(true)
                         end)

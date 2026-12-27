@@ -61,7 +61,8 @@ local function BuildDisplayBars(parent, y, ctx)
             DB().healthBarWidth = extra
             -- Classic WoW UI: the cast bar's width and shift are derived
             -- from the footprint so the two borders stay edge to edge, so
-            -- it re-lays out rather than taking the raw width.
+            -- it re-lays out rather than taking the raw width, at its own
+            -- height (a focus plate keeps its Focus Cast Height).
             local classic = ns.NP_Classic and ns.NP_Classic()
             -- Pooled plates re-run their appearance pass at next spawn.
             ns._npAppearanceGen = (ns._npAppearanceGen or 0) + 1
@@ -70,7 +71,7 @@ local function BuildDisplayBars(parent, y, ctx)
                 PP.Width(plate.absorb, v)
                 PP.Width(plate.absorbForward, v)
                 if classic then
-                    ns.LayoutCastBar(plate, v, ns.GetCastBarHeight())
+                    ns.LayoutCastBar(plate, v, plate.cast:GetHeight())
                 else
                     PP.Width(plate.cast, v)
                 end
@@ -96,7 +97,7 @@ local function BuildDisplayBars(parent, y, ctx)
                 ns.NP_FitPlateGlows(plate, v)
                 if classic then
                     ns.NP_ApplyClassicHealthArt(plate, v)
-                    ns.LayoutCastBar(plate, ns.GetHealthBarWidth(), ns.GetCastBarHeight())
+                    ns.LayoutCastBar(plate, ns.GetHealthBarWidth(), plate.cast:GetHeight())
                 elseif forever then
                     -- WoW Forever: the level box follows the bar's height.
                     ns.NP_ApplyForeverLevelBox(plate, v)
@@ -114,11 +115,16 @@ local function BuildDisplayBars(parent, y, ctx)
           getValue=function() return DBVal("castBarHeight") or defaults.castBarHeight end,
           setValue=function(v)
             DB().castBarHeight = v
+            -- Pooled plates re-run their appearance pass at next spawn.
+            ns._npAppearanceGen = (ns._npAppearanceGen or 0) + 1
             local barW = ns.GetHealthBarWidth()
+            -- The focus target's plate takes its Focus Cast Height share.
+            local focusH = math.floor(v * ns.GetFocusCastHeight() / 100 + 0.5)
             for _, plate in pairs(plates) do
-                ns.LayoutCastBar(plate, barW, v)
-                ns.LayoutCastIcon(plate, v)
-                plate.castSpark:SetHeight(v)
+                local castH = (plate.unit and UnitIsUnit(plate.unit, "focus")) and focusH or v
+                ns.LayoutCastBar(plate, barW, castH)
+                ns.LayoutCastIcon(plate, castH)
+                ns.NP_SetSparkHeight(plate, castH)
             end
             -- The click area reaches the cast bar's bottom edge.
             if ns.ApplyNamePlateClickArea then ns.ApplyNamePlateClickArea() end
@@ -157,8 +163,13 @@ local function BuildDisplayBars(parent, y, ctx)
                   set=function(v)
                     DB().castIconScale = v
                     if not (DB() and DB().castIconFullSize) then
+                        ns._npAppearanceGen = (ns._npAppearanceGen or 0) + 1
+                        local barW = ns.GetHealthBarWidth()
                         for _, plate in pairs(plates) do
                             plate.castIconFrame:SetScale(v)
+                            -- Make Icon Part of the Bar: the bar makes room for the resized icon,
+                            -- at its own height (a focus plate keeps its Focus Cast Height).
+                            ns.LayoutCastBar(plate, barW, plate.cast:GetHeight())
                             -- a cast glow art showing on the plate goes around the resized icon
                             ns.NP_PlaceCastGlowArt(plate)
                         end
@@ -264,6 +275,7 @@ local function BuildDisplayBars(parent, y, ctx)
           setValue=function(v)
             DB().castBgAlpha = v / 100
             local c = (DB() and DB().castBgColor) or defaults.castBgColor
+            ns._npAppearanceGen = (ns._npAppearanceGen or 0) + 1
             for _, plate in pairs(plates) do
                 plate.castBG:SetColorTexture(c.r, c.g, c.b, v / 100)
             end
@@ -285,6 +297,7 @@ local function BuildDisplayBars(parent, y, ctx)
         local castBgColorSet = function(r, g, b)
             DB().castBgColor = { r = r, g = g, b = b }
             local a = DBVal("castBgAlpha") or defaults.castBgAlpha
+            ns._npAppearanceGen = (ns._npAppearanceGen or 0) + 1
             for _, plate in pairs(plates) do
                 plate.castBG:SetColorTexture(r, g, b, a)
             end
@@ -358,6 +371,7 @@ local function BuildDisplayBars(parent, y, ctx)
         end
         local ctColorSet = function(r, g, b)
             DB().castTimerColor = { r = r, g = g, b = b }
+            ns._npAppearanceGen = (ns._npAppearanceGen or 0) + 1
             for _, plate in pairs(plates) do
                 if plate.castTimer then plate.castTimer:SetTextColor(r, g, b, 1) end
             end
@@ -583,6 +597,7 @@ local function BuildDisplayBars(parent, y, ctx)
                   end,
                   set = function(v)
                     DB().castBarSparkEnabled = v
+                    ns._npAppearanceGen = (ns._npAppearanceGen or 0) + 1
                     for _, plate in pairs(plates) do
                         if plate.castSpark then plate.castSpark:SetShown(v ~= false) end
                     end
@@ -1108,6 +1123,7 @@ local function BuildDisplayBars(parent, y, ctx)
                 return c.r, c.g, c.b
             end
             local colorSet = function(r, g, b)
+                EllesmereUI._PickerKeys(DB(), nil, kind .. "DurationTextColor")
                 DB()[kind .. "DurationTextColor"] = { r = r, g = g, b = b }
                 RefreshDuration()
             end

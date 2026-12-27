@@ -218,6 +218,8 @@ function PaletteView:Layout(paletteIndex)
     -- takes the trailing slot, and adding an action visibly re-fans them.
     local isArc = self:LayoutMode() == "ARC"
     local arcCenter = opts.interactive and isArc
+    -- The slam-open is the arc's alone: a close can land before its window ends.
+    if not isArc then self._slamT0 = nil end
     -- The FAN editor's add button leaves the strip entirely -- above a
     -- horizontal strip (which drops a little to make the room), left of a
     -- vertical one -- so the strip holds only real entries and the editor
@@ -633,7 +635,11 @@ function PaletteView:SlotIsPipped(slot)
         end
         if id == nil or id < 1 or id > 8 then return false end
         -- Return the raw boolean; only the client's alpha API may inspect it.
-        return IsRaidMarkerActive(WORLD_MARKER_ENGINE[id])
+        local active = IsRaidMarkerActive(WORLD_MARKER_ENGINE[id])
+        if EllesmereUI.IS_122 == true and not EllesmereUI.SecretTakes("IsRaidMarkerActive", "Toggle", active) then
+            return false
+        end
+        return active
 
     elseif slot.kind == "spec" or slot.kind == "dynamicspec" then
         -- The spec this entry would switch to, lit up when it is already the

@@ -115,7 +115,10 @@ local function BuildCoreTextColoring(parent, y, W)
                     { type="colorpicker", label="Name Color",
                       hidden=function() return DBVal(nameOnKey) ~= true end,
                       get=function() return PartColor(nameColorKey) end,
-                      set=function(r, g, b) DB()[nameColorKey] = { r = r, g = g, b = b }; Apply() end },
+                      set=function(r, g, b)
+                        EllesmereUI._PickerKeys(DB(), nil, nameColorKey)
+                        DB()[nameColorKey] = { r = r, g = g, b = b }; Apply()
+                      end },
                     { type="toggle", label="Custom Level Color",
                       get=function() return DBVal(lvlOnKey) == true end,
                       set=function(v)
@@ -126,7 +129,10 @@ local function BuildCoreTextColoring(parent, y, W)
                     { type="colorpicker", label="Level Color",
                       hidden=function() return DBVal(lvlOnKey) ~= true end,
                       get=function() return PartColor(lvlColorKey) end,
-                      set=function(r, g, b) DB()[lvlColorKey] = { r = r, g = g, b = b }; Apply() end },
+                      set=function(r, g, b)
+                        EllesmereUI._PickerKeys(DB(), nil, lvlColorKey)
+                        DB()[lvlColorKey] = { r = r, g = g, b = b }; Apply()
+                      end },
                     -- The whole text already takes the difficulty color in Level
                     -- Difficulty mode.
                     { type="toggle", label="Level Difficulty Color",
@@ -153,6 +159,7 @@ local function BuildCoreTextColoring(parent, y, W)
                 return c.r, c.g, c.b
             end,
             function(r, g, b)
+                EllesmereUI._PickerKeys(DB(), nil, colorKey)
                 DB()[colorKey] = { r = r, g = g, b = b }
                 Apply()
             end, nil, EllesmereUI.INLINE_SWATCH_SIZE)
@@ -180,6 +187,7 @@ local function BuildCoreTextColoring(parent, y, W)
                     end,
                     -- Read live by the per-unit painter, so a health color pass repaints.
                     function(r, g, b)
+                        EllesmereUI._PickerKeys(DB(), nil, key)
                         DB()[key] = { r = r, g = g, b = b }
                         RefreshAllPlates()
                         UpdatePreview()

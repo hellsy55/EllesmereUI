@@ -241,7 +241,9 @@ local function UpdateAbsorbBarReverseFill(frame, isReversed, settingsOverride)
     --   overlay = backfill into the filled health from the HP edge (default)
     --   right   = full bar, fill from the frame's right edge
     --   left    = full bar, fill from the frame's left edge
-    local s = settingsOverride or GetSettingsForUnit(frame._euiUnit)
+    -- Boss frames are told by their own unit: Boss Preview shows the player on them.
+    local isBoss = IS_BOSS_UNIT[frame._euiBaseUnit]
+    local s = settingsOverride or GetSettingsForUnit(isBoss and frame._euiBaseUnit or frame._euiUnit)
     local absorbMode = (s and s.absorbEdgeMode) or "overlay"
     local healMode = (s and s.healAbsorbEdgeMode) or "overlay"
     -- Overshield "From Left" (overlay placement only): the excess grows from
@@ -860,12 +862,13 @@ function ns.UF_AbsorbGlowApply(frame, unit)
     local ab = hpe and hpe.damageAbsorb
     if not (ab and ab._forward) then return end
     local s
-    if unit and unit:match("^boss") then
+    if IS_BOSS_UNIT[frame._euiBaseUnit] or (unit and unit:match("^boss")) then
         s = db.profile.boss
     else
         s = GetSettingsForUnit(unit)
     end
-    local on = s and s.absorbGlowLine == true and (s.showPlayerAbsorb or "none") ~= "none"
+    local on = s and (not IS_BOSS_UNIT[frame._euiBaseUnit] or s.showAbsorbs ~= false)
+        and s.absorbGlowLine == true and (s.showPlayerAbsorb or "none") ~= "none"
         and not ab._isVert
     local rev = ab._isReversed and true or false
     local ge, anc
@@ -1290,30 +1293,23 @@ local function CreateAbsorbBar(frame, unit, settings)
             -- only the shield segments, and the whole update is skipped only when BOTH
             -- are off, so unit events can't re-Show() bars ReloadFrames hid. (Heal
             -- Absorb Style defaults to "clean", so it shows even with shield "none".)
-            -- Style resolution must key off `unit` (captured once when this bar
-            -- was created -- always "boss1".."boss5" for boss frames), NOT
-            -- `updUnit` (the frame's LIVE real unit token). Boss Preview swaps
-            -- the frame's real unit to "player" so it has live data to show
-            -- (see SetBossPreview), which would otherwise make this resolve to
-            -- the Player frame's settings instead of the Boss tab's own.
-            local isBossBar = unit and IS_BOSS_UNIT[unit]
+            -- Boss Preview changes the live unit, but its styling stays on Boss.
+            local isBossBar = IS_BOSS_UNIT[self._euiBaseUnit]
             local s = isBossBar and db.profile.boss or GetSettingsForUnit(updUnit)
-            -- Boss frames render with their own absorb settings (Boss tab).
-            -- Absorb Style itself is the shield on/off switch: None disables it,
-            -- any texture enables it.
+            local bossAbsorbOff = isBossBar and s and s.showAbsorbs == false
             local ha = ab._healAbsorb
             local topBar = ab._topBar
             local healTopBar = ab._healTopBar
             local barPos = ns.UF_GetAbsorbBarPos(s)
-            local barOn = topBar and barPos ~= "none"
+            local barOn = not bossAbsorbOff and topBar and barPos ~= "none"
             local healBarPos = ns.UF_GetHealAbsorbBarPos(s)
-            local healBarOn = healTopBar and healBarPos ~= "none"
+            local healBarOn = not bossAbsorbOff and healTopBar and healBarPos ~= "none"
             local maxBar = ab._maxTopBar
             local maxBarPos = ns.UF_GetMaxHealthBarPos(s)
             local maxBarOn = maxBar and maxBarPos ~= "none"
             local maxStyleOn = ((s and s.maxHealthStyle) or "none") ~= "none"
-            local shieldOff = s and (not s.showPlayerAbsorb or s.showPlayerAbsorb == "none")
-            local healOff = (((s and s.healAbsorbStyle) or "clean") == "none")
+            local shieldOff = bossAbsorbOff or (s and (not s.showPlayerAbsorb or s.showPlayerAbsorb == "none"))
+            local healOff = bossAbsorbOff or ((s and s.healAbsorbStyle) or "clean") == "none"
             if shieldOff and healOff and not barOn and not healBarOn and not maxBarOn and not maxStyleOn then
                 ab:Hide()
                 if fw then fw:Hide() end
@@ -1371,12 +1367,14 @@ local function CreateAbsorbBar(frame, unit, settings)
             if isSecD and (isSecD(absorbAmt) or isSecD(maxHealth) or isSecD(haAmtD)) then
                 ab._mAbs = nil
             elseif event ~= "ForceUpdate" and event ~= "Resettle" and event ~= "UNIT_MAX_HEALTH_MODIFIERS_CHANGED"
+               and ab._mBossAbsorbOff == bossAbsorbOff
                and ab._mAbs == absorbAmt and ab._mHeal == haAmtD
                and ab._mMax == maxHealth and ab._mW == hpW and ab._mH == hpH then
                 return
             else
                 ab._mAbs, ab._mHeal, ab._mMax = absorbAmt, haAmtD, maxHealth
                 ab._mW, ab._mH = hpW, hpH
+                ab._mBossAbsorbOff = bossAbsorbOff
             end
             -- Bars track the health-bar size; size-gated (sizes never secret).
             if ab._szW ~= hpW or ab._szH ~= hpH then

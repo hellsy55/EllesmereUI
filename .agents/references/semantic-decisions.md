@@ -156,3 +156,41 @@ distributable again. Reopen the decision if material premises change.
 - Keep the XPTR Unit Frames percentage configuration, public-value probes
   and fallback when the client rejects abbreviation. Preserve the existing
   trailing-zero setting and normal and boss precision.
+
+### 2026-12-26 - Consolidate Flyout Direction and update v10.2.5 Patch Notes
+
+- The fork maintainer approved these outcomes for Retail and its subsequent XPTR
+  integration of release b5d8c1f8a8113047a1fefc6ec6bb006b2c5bcd60.
+- Keep one Flyout Direction control in the Number of Rows cog. Accept existing
+  uppercase fixed directions and lowercase values, preserving automatic direction
+  and the fork's Auto-Compact behavior.
+- Keep the incoming Patch Notes version order, apply the official v10.2.5 date
+  of 26/12/2026, preserve dates and applicable fork entries for retained
+  versions, and retire the displayed v10.1.2 block and its exclusive entries.
+  This retirement applies to the displayed history.
+
+### 2026-12-26 - Keep independent Boss absorb styling in v10.2.5
+
+- The fork maintainer selected independent Boss absorb styling for Retail and
+  its subsequent XPTR integration of release b5d8c1f8a8113047a1fefc6ec6bb006b2c5bcd60.
+- Keep Boss style and placement settings for live frames and the Boss preview.
+  Use the upstream visibility key, with nil meaning enabled. The switch affects
+  shield and heal absorbs and leaves Max Health styling independent.
+
+### 2026-12-26 - Keep the configured bank view on every normal open
+
+- The fork maintainer selected the saved Default Bank Type for each normal bank
+  opening in Retail and the later XPTR integration of release
+  b5d8c1f8a8113047a1fefc6ec6bb006b2c5bcd60.
+- Open the Warbank for portable access. On the next normal opening, use the
+  profile default and clear the old category selection.
+
+### 2026-12-26 - Make shared Resource Bars backgrounds opt-in
+
+- The fork maintainer approved keeping independent Health, Power, and Class
+  Resource backgrounds by default in Retail and its subsequent XPTR integration
+  of release b5d8c1f8a8113047a1fefc6ec6bb006b2c5bcd60.
+- Turning off Choose background per bar explicitly copies Health's color,
+  opacity, and gradient to Power and Class Resource. Shared mode exposes one
+  editor on Bar Display. Existing profiles without this setting retain their
+  independent values.

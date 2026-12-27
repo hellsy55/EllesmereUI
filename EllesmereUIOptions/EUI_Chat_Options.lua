@@ -1500,6 +1500,7 @@ initFrame:SetScript("OnEvent", function(self)
                           end,
                           setValue=function(r,g,b,a)
                               Set(key,{r=r,g=g,b=b,a=a})
+                              EllesmereUI._PickerKeys(DB(), nil, "tabFontColorActiveMode")
                               Set("tabFontColorActiveMode","custom")
                               if ECHAT.ApplyTabAppearance then ECHAT.ApplyTabAppearance() end
                           end,
@@ -1545,6 +1546,7 @@ initFrame:SetScript("OnEvent", function(self)
                       end,
                       setValue=function(r,g,b,a)
                           Set(key,{r=r,g=g,b=b,a=a})
+                          EllesmereUI._PickerKeys(DB(), nil, "tabFontColorMode")
                           Set("tabFontColorMode","custom")
                           if ECHAT.ApplyTabAppearance then ECHAT.ApplyTabAppearance() end
                       end,
@@ -1726,6 +1728,7 @@ initFrame:SetScript("OnEvent", function(self)
                       setValue=function(r,g,b)
                           local c=Cfg(key) or fallback
                           local a=c.a == nil and fallback.a or c.a
+                          EllesmereUI._PickerKeys(DB(), nil, modeKey)
                           Set(key,{r=r,g=g,b=b,a=a}); Set(modeKey,"custom")
                           if ECHAT.ApplyTabAppearance then ECHAT.ApplyTabAppearance() end
                       end,
@@ -1981,6 +1984,7 @@ initFrame:SetScript("OnEvent", function(self)
                     chain = false,
                     disabled = tabBordersDisabled,
                     disabledTooltip = TabBorderDisabledTip,
+                    requireState = "disabled",
                     title="Tab Border Options", captureRegion=rgn,
                     rows={
                         { type="slider", label="Shift X", min=-10, max=10, step=1,
@@ -2036,7 +2040,7 @@ initFrame:SetScript("OnEvent", function(self)
             local activeBorderRow
             activeBorderRow, h = W:DualRow(parent, y,
                 { type="toggle", text="Active Tab Border",
-                  disabled=tabBordersDisabled, disabledTooltip=TabBorderDisabledTip,
+                  disabled=tabBordersDisabled, disabledTooltip=TabBorderDisabledTip, requireState="disabled",
                   getValue=function() return Cfg("activeTabBorder") ~= false end,
                   setValue=function(v)
                       Set("activeTabBorder", v)
@@ -2155,7 +2159,10 @@ initFrame:SetScript("OnEvent", function(self)
                     { type="slider", label="Max Lines to Keep",
                       min = 20, max = 300, step = 10,
                       get=function() return Cfg("persistChatHistoryMaxLines") or 100 end,
-                      set=function(v) Set("persistChatHistoryMaxLines", v) end },
+                      set=function(v)
+                          Set("persistChatHistoryMaxLines", v)
+                          if ECHAT.EngineApplyMaxLines then ECHAT.EngineApplyMaxLines() end
+                      end },
                 },
             })
         end
@@ -2480,6 +2487,9 @@ initFrame:SetScript("OnEvent", function(self)
         pageLinks   = { ["Chat Bubbles"] = { module = "EllesmereUIBlizzardSkin", page = "Chat Bubbles" } },
         buildPage   = function(pageName, p, yOffset) return BuildPage(pageName, p, yOffset) end,
         searchTerms = "chat tabs border spacing background sidebar friends voice url copy whisper channel abbreviate shortened class color names timestamps timestamp all messages font size hide learned unlearned spell ability passive effect spec talent loadout system messages bubbles bubble speech balloon nameplate loot feed loot rolls need greed transmog currency item level tooltips filters",
+        -- Font Size: the chat windows keep it, and a profile without one takes theirs
+        -- at the next login (ECHAT.SyncChatFontSize).
+        resetGame = function() ECHAT.ApplyChatFontSize(CHAT_FRAME_DEFAULT_FONT_SIZE) end,
         onReset = function()
             local d = _G._ECHAT_DB
             if d and d.ResetProfile then d:ResetProfile() end

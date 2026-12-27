@@ -35,6 +35,10 @@ I.containerFrameSetters[#I.containerFrameSetters + 1] = function(v) containerFra
 local framesVisible = false
 I.framesVisibleSetters[#I.framesVisibleSetters + 1] = function(v) framesVisible = v end
 
+-- Where the party container stands while the profile holds no position. Never
+-- saved: a frame with no point is not drawn, nor is the header anchored to it.
+local PARTY_DEFAULT_POS = { point = "LEFT", relPoint = "LEFT", x = 400, y = 0 }
+
 -------------------------------------------------------------------------------
 --  Lifecycle: OnInitialize (ADDON_LOADED - SavedVariables available)
 -------------------------------------------------------------------------------
@@ -141,13 +145,13 @@ function ERF:OnEnable()
         local s = db.profile
         local pw, ph, pcs = ns.RF_PartyDims(s)
         ns._SizePartyContainer(PixelSnap(pw), PixelSnap(ph), PixelSnap(pcs) + ns.PT_AlongPitch(s), ns._PartyGrowth(s))
-        local pos = s.partyUnlockPos
+        local pos = s.partyUnlockPos or PARTY_DEFAULT_POS
         -- Skip the saved-pos SetPoint when element-anchored with resolved
         -- geometry: the unlock anchor system owns the position.
         local anchored = EllesmereUI.IsUnlockAnchored
             and EllesmereUI.IsUnlockAnchored("RF_PartyFrames")
             and ns._partyContainerFrame:GetLeft()
-        if pos and not anchored then
+        if not anchored then
             ns._partyContainerFrame:ClearAllPoints()
             ns._partyContainerFrame:SetPoint(pos.point, UIParent, pos.relPoint, pos.x, pos.y)
         end
@@ -240,13 +244,13 @@ function ERF:OnEnable()
         local s = ns.db.profile
         local pw, ph, pcs = ns.RF_PartyDims(s)
         ns._SizePartyContainer(PixelSnap(pw), PixelSnap(ph), PixelSnap(pcs) + ns.PT_AlongPitch(s), ns._PartyGrowth(s))
-        local pos = s.partyUnlockPos
+        local pos = s.partyUnlockPos or PARTY_DEFAULT_POS
         -- Skip the saved-pos SetPoint when element-anchored with resolved
         -- geometry: the unlock anchor system owns the position.
         local anchored = EllesmereUI.IsUnlockAnchored
             and EllesmereUI.IsUnlockAnchored("RF_PartyFrames")
             and c:GetLeft()
-        if pos and not anchored then
+        if not anchored then
             c:ClearAllPoints()
             c:SetPoint(pos.point, UIParent, pos.relPoint, pos.x, pos.y)
         end
@@ -285,6 +289,8 @@ function ERF:OnEnable()
         if ns.UpdatePowerEventRegistration then ns.UpdatePowerEventRegistration() end
         -- Re-apply click-cast / hovercast bindings for the new profile.
         if ns.CC_ApplyBindings then ns.CC_ApplyBindings() end
+        -- Right Mouse Camera Unlock listens to the mouse only while the new profile has it on.
+        ns.FRCM_Refresh()
         -- Friendly Boss Frames and Extra Frames re-read the swapped profile (the pet frames did at
         -- the tails of the raid and party reloads above).
         if ns.FB_Apply then ns.FB_Apply() end
@@ -294,6 +300,9 @@ function ERF:OnEnable()
         -- corrected in the SAME frame -- the shared tickers never render a stale
         -- overlay across a flip. Near-zero cost when the overlay gate is inactive.
         if ns._RebuildPvOverlay then ns._RebuildPvOverlay() end
+        -- UNIT_HEAL_PREDICTION follows the swapped-in Heal Prediction setting. After the
+        -- overlay rebuild above: only then do the proxies it reads hold the final values.
+        ns._RFSyncPredRegistration()
         -- Solo-visibility recompute: override/profile transitions can flip showWhenSolo
         -- (e.g. a healer solo-frames spec override), and the DB restore alone never
         -- re-derives container visibility or the secure showSolo header attributes, so
@@ -358,12 +367,41 @@ function ERF:OnEnable()
     eventFrame:RegisterEvent("ENCOUNTER_START")
     eventFrame:RegisterEvent("ENCOUNTER_END")
 
+    -- Heal prediction feeds ONLY the incoming-heal display, never absorbs.
+    -- Any view rendering it keeps the event; the default (all off) never
+    -- registers it at all. Materialized proxies = plain table reads.
+    function ns._RFPredWanted()
+        return (ns._scaledProfile.healPrediction
+            or ns._scaledPartyProxy.healPrediction
+            or ns._scaledExtraProxy.healPrediction) and true or false
+    end
+    -- Idempotent toggle sync, called from the _BumpAbsorbGen options funnel and _ERF_RefreshAll.
+    function ns._RFSyncPredRegistration()
+        local want = ns._RFPredWanted()
+        for unit, tracker in pairs(unitTrackers) do
+            if want then
+                tracker:RegisterUnitEvent("UNIT_HEAL_PREDICTION", unit)
+            else
+                tracker:UnregisterEvent("UNIT_HEAL_PREDICTION")
+            end
+        end
+    end
+
     -- Per-unit event trackers: one frame per unit.
     -- RegisterUnitEvent only accepts 1-2 units per call, so each unit gets
     -- its own frame. Units that don't exist simply don't fire (zero cost).
     local UNIT_EVENTS_BASE = {
-        "UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_AURA",
-        "UNIT_ABSORB_AMOUNT_CHANGED", "UNIT_HEAL_ABSORB_AMOUNT_CHANGED", "UNIT_HEAL_PREDICTION",
+        -- UNIT_AURA deliberately absent (Blizzard parity: their CompactUnitFrame
+        -- repaints prediction from health/absorb events only). The one gap --
+        -- an aura-granted shield expiring on its TIMER on an unhit, topped
+        -- unit (field report: VDH Infernal Strike) fires NO event at all --
+        -- is covered by the armed-members belt next to the absorb coalescer.
+        -- UNIT_HEAL_PREDICTION absent: it feeds ONLY the incoming-heal
+        -- display (never absorbs) and fires on every healer cast at every
+        -- target -- registered conditionally in MakeUnitTracker, synced by
+        -- ns._RFSyncPredRegistration on options writes and profile / override swaps.
+        "UNIT_HEALTH", "UNIT_MAXHEALTH",
+        "UNIT_ABSORB_AMOUNT_CHANGED", "UNIT_HEAL_ABSORB_AMOUNT_CHANGED",
         "UNIT_MAX_HEALTH_MODIFIERS_CHANGED",
         "UNIT_NAME_UPDATE", "UNIT_THREAT_LIST_UPDATE", "UNIT_THREAT_SITUATION_UPDATE",
         "PLAYER_FLAGS_CHANGED", "UNIT_CONNECTION", "UNIT_IN_RANGE_UPDATE",
@@ -457,7 +495,9 @@ function ERF:OnEnable()
     -- buttons, whose Power Bar section can be unsynced from raid -- those
     -- must consult the party proxy too, or raid-off/party-on would strip
     -- their events and freeze the party power bars mid-combat.
-    local function UpdatePowerEventRegistration()
+    -- keepTracked (the roster pass in combat): only adds events. A power bar's hide
+    -- waits for combat end, so a bar still up keeps following its unit until then.
+    local function UpdatePowerEventRegistration(keepTracked)
         local rs = db.profile
         local ps = ns._partyProxy
         local function wantsPower(s, role)
@@ -471,9 +511,10 @@ function ERF:OnEnable()
         -- whatever the power bar settings.
         local hmOn = ns._HMActive and ns._HMActive()
         for unit, tracker in pairs(unitTrackers) do
-            local wantPower = false
+            local wantPower, roleSecret = false, nil
             if UnitExists(unit) then
-                local role = ns._ResolvePowerRole(unit)
+                local role
+                role, roleSecret = ns._ResolvePowerRole(unit)
                 wantPower = (IsPowerBarEnabled(rs) and wantsPower(rs, role))
                     or (hmOn and role == "HEALER") or raidPowerWanted
                 -- player/party tokens always count as party-displayable; the
@@ -496,7 +537,7 @@ function ERF:OnEnable()
             if wantPower then
                 tracker:RegisterUnitEvent("UNIT_POWER_UPDATE", unit)
                 tracker:RegisterUnitEvent("UNIT_DISPLAYPOWER", unit)
-            else
+            elseif not (roleSecret or keepTracked) then -- a secret role keeps what the unit has
                 tracker:UnregisterEvent("UNIT_POWER_UPDATE")
                 tracker:UnregisterEvent("UNIT_DISPLAYPOWER")
             end

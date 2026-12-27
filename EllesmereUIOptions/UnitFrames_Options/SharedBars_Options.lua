@@ -640,6 +640,7 @@ function ns.UFO_BuildHealthBarSection(parent, y, ctx)
                     return c.r, c.g, c.b, 1
                 end,
                 function(r, g, b)
+                    EllesmereUI._PickerKeys(UNIT_DB_MAP[optState.selectedUnit](), nil, dd.key)
                     UNIT_DB_MAP[optState.selectedUnit]()[dd.key] = { r=r, g=g, b=b }
                     ReloadAndUpdate(); UpdatePreview()
                 end, false, 18)
@@ -842,7 +843,7 @@ function ns.UFO_BuildHealthBarSection(parent, y, ctx)
                     for _, key in ipairs(keys) do
                         if key ~= optState.selectedUnit then
                             local d = UNIT_DB_MAP[key]()
-                            d.leftTextContent = ((v == "absorb" or v == "absorbshort" or v == "healabsorb" or v == "healabsorbshort" or v == "group") and key ~= "player") and "none" or v
+                            d.leftTextContent = (v == "group" and key ~= "player") and "none" or v
                             d.leftTextClassColor = src.leftTextClassColor
                             d.leftTextColorR, d.leftTextColorG, d.leftTextColorB = src.leftTextColorR, src.leftTextColorG, src.leftTextColorB
                             d.leftTextSize = src.leftTextSize
@@ -863,7 +864,7 @@ function ns.UFO_BuildHealthBarSection(parent, y, ctx)
                         local v = src.leftTextContent or "name"
                         for _, key in ipairs(targetKey and {targetKey} or GROUP_UNIT_ORDER) do
                             local d = UNIT_DB_MAP[key]()
-                            local expected = ((v == "absorb" or v == "absorbshort" or v == "healabsorb" or v == "healabsorbshort" or v == "group") and key ~= "player") and "none" or v
+                            local expected = (v == "group" and key ~= "player") and "none" or v
                             if (d.leftTextContent or "name") ~= expected then return false end
                             if (d.leftTextClassColor or false) ~= (src.leftTextClassColor or false) then return false end
                             if (d.leftTextColorR or 1) ~= (src.leftTextColorR or 1) then return false end
@@ -993,7 +994,7 @@ function ns.UFO_BuildHealthBarSection(parent, y, ctx)
                     for _, key in ipairs(keys) do
                         if key ~= optState.selectedUnit then
                             local d = UNIT_DB_MAP[key]()
-                            d.rightTextContent = ((v == "absorb" or v == "absorbshort" or v == "healabsorb" or v == "healabsorbshort" or v == "group") and key ~= "player") and "none" or v
+                            d.rightTextContent = (v == "group" and key ~= "player") and "none" or v
                             d.rightTextClassColor = src.rightTextClassColor
                             d.rightTextColorR, d.rightTextColorG, d.rightTextColorB = src.rightTextColorR, src.rightTextColorG, src.rightTextColorB
                             d.rightTextSize = src.rightTextSize
@@ -1014,7 +1015,7 @@ function ns.UFO_BuildHealthBarSection(parent, y, ctx)
                         local v = src.rightTextContent or "both"
                         for _, key in ipairs(targetKey and {targetKey} or GROUP_UNIT_ORDER) do
                             local d = UNIT_DB_MAP[key]()
-                            local expected = ((v == "absorb" or v == "absorbshort" or v == "healabsorb" or v == "healabsorbshort" or v == "group") and key ~= "player") and "none" or v
+                            local expected = (v == "group" and key ~= "player") and "none" or v
                             if (d.rightTextContent or "both") ~= expected then return false end
                             if (d.rightTextClassColor or false) ~= (src.rightTextClassColor or false) then return false end
                             if (d.rightTextColorR or 1) ~= (src.rightTextColorR or 1) then return false end
@@ -1138,7 +1139,7 @@ function ns.UFO_BuildHealthBarSection(parent, y, ctx)
                     for _, key in ipairs(keys) do
                         if key ~= optState.selectedUnit then
                             local d = UNIT_DB_MAP[key]()
-                            d.centerTextContent = ((v == "absorb" or v == "absorbshort" or v == "healabsorb" or v == "healabsorbshort" or v == "group") and key ~= "player") and "none" or v
+                            d.centerTextContent = (v == "group" and key ~= "player") and "none" or v
                             d.centerTextClassColor = src.centerTextClassColor
                             d.centerTextColorR, d.centerTextColorG, d.centerTextColorB = src.centerTextColorR, src.centerTextColorG, src.centerTextColorB
                             d.centerTextSize = src.centerTextSize
@@ -1159,7 +1160,7 @@ function ns.UFO_BuildHealthBarSection(parent, y, ctx)
                         local v = src.centerTextContent or "none"
                         for _, key in ipairs(targetKey and {targetKey} or GROUP_UNIT_ORDER) do
                             local d = UNIT_DB_MAP[key]()
-                            local expected = ((v == "absorb" or v == "absorbshort" or v == "healabsorb" or v == "healabsorbshort" or v == "group") and key ~= "player") and "none" or v
+                            local expected = (v == "group" and key ~= "player") and "none" or v
                             if (d.centerTextContent or "none") ~= expected then return false end
                             if (d.centerTextClassColor or false) ~= (src.centerTextClassColor or false) then return false end
                             if (d.centerTextColorR or 1) ~= (src.centerTextColorR or 1) then return false end
@@ -1272,7 +1273,7 @@ function ns.UFO_BuildHealthBarSection(parent, y, ctx)
                     for _, key in ipairs(keys) do
                         if key ~= optState.selectedUnit then
                             local d = UNIT_DB_MAP[key]()
-                            d.extraTextContent = ((v == "absorb" or v == "absorbshort" or v == "healabsorb" or v == "healabsorbshort" or v == "group") and key ~= "player") and "none" or v
+                            d.extraTextContent = (v == "group" and key ~= "player") and "none" or v
                             d.extraTextClassColor = src.extraTextClassColor
                             d.extraTextColorR, d.extraTextColorG, d.extraTextColorB = src.extraTextColorR, src.extraTextColorG, src.extraTextColorB
                             d.extraTextSize = src.extraTextSize
@@ -1294,7 +1295,7 @@ function ns.UFO_BuildHealthBarSection(parent, y, ctx)
                         local v = src.extraTextContent or "none"
                         for _, key in ipairs(targetKey and {targetKey} or GROUP_UNIT_ORDER) do
                             local d = UNIT_DB_MAP[key]()
-                            local expected = ((v == "absorb" or v == "absorbshort" or v == "healabsorb" or v == "healabsorbshort" or v == "group") and key ~= "player") and "none" or v
+                            local expected = (v == "group" and key ~= "player") and "none" or v
                             if (d.extraTextContent or "none") ~= expected then return false end
                             if (d.extraTextClassColor or false) ~= (src.extraTextClassColor or false) then return false end
                             if (d.extraTextColorR or 1) ~= (src.extraTextColorR or 1) then return false end
@@ -1653,20 +1654,28 @@ function ns.UFO_BuildPowerBarSection(parent, y, ctx)
     -- Sync icon: Power Text Format (left of row 2)
     if not EllesmereUI._prebuilding then
         local rgn = sharedPowerRow2._leftRegion
-        EllesmereUI.BuildSyncIcon({
-            alwaysAvailable = true,
-            region  = rgn,
-            tooltip = "Apply Power Text Format to all Frames",
-            onClick = function()
-                local src = UNIT_DB_MAP[optState.selectedUnit]()
-                local v, fmt = src.powerTextFormat or "perpp", src.powerTextCustomFormat
-                for _, key in ipairs(GROUP_UNIT_ORDER) do
+        local function ApplyFormatTo(keys)
+            local src = UNIT_DB_MAP[optState.selectedUnit]()
+            local v, fmt = src.powerTextFormat or "perpp", src.powerTextCustomFormat
+            for _, key in ipairs(keys) do
+                if key ~= optState.selectedUnit then
                     local d = UNIT_DB_MAP[key]()
                     d.powerTextFormat = v
                     if v == "custom" then d.powerTextCustomFormat = fmt end
+                    -- The position follows the format as in SetPowerTextFormat.
+                    if v == "none" then
+                        d.powerPercentText = "none"
+                    elseif (d.powerPercentText or "none") == "none" then
+                        d.powerPercentText = "center"
+                    end
                 end
-                ReloadAndUpdate(); EllesmereUI:RefreshPage()
-            end,
+            end
+            ReloadAndUpdate(); EllesmereUI:RefreshPage()
+        end
+        EllesmereUI.BuildSyncIcon({
+            region  = rgn,
+            tooltip = "Apply Power Text Format to all Frames",
+            onClick = function() ApplyFormatTo(GROUP_UNIT_ORDER) end,
             isSynced = function(targetKey)
                 local src = UNIT_DB_MAP[optState.selectedUnit]()
                 local v, fmt = src.powerTextFormat or "perpp", src.powerTextCustomFormat or ""
@@ -1684,16 +1693,7 @@ function ns.UFO_BuildPowerBarSection(parent, y, ctx)
                 elementKeys   = GROUP_UNIT_ORDER,
                 elementLabels = SHORT_LABELS,
                 getCurrentKey = function() return optState.selectedUnit end,
-                onApply       = function(checkedKeys)
-                    local src = UNIT_DB_MAP[optState.selectedUnit]()
-                    local v, fmt = src.powerTextFormat or "perpp", src.powerTextCustomFormat
-                    for _, key in ipairs(checkedKeys) do
-                        local d = UNIT_DB_MAP[key]()
-                        d.powerTextFormat = v
-                        if v == "custom" then d.powerTextCustomFormat = fmt end
-                    end
-                    ReloadAndUpdate(); EllesmereUI:RefreshPage()
-                end,
+                onApply       = function(checkedKeys) ApplyFormatTo(checkedKeys) end,
             },
         })
     end
@@ -1780,6 +1780,7 @@ function ns.UFO_BuildPowerBarSection(parent, y, ctx)
                       return 0, 0, 1
                   end,
                   setStart = function(r, g, b)
+                      EllesmereUI._PickerKeys(UNIT_DB_MAP[optState.selectedUnit](), nil, "customPowerFillColor")
                       UNIT_DB_MAP[optState.selectedUnit]().customPowerFillColor = { r=r, g=g, b=b }
                       local wasPower = SVal("powerPercentPowerColor", true)
                       if wasPower then SSet("powerPercentPowerColor", false) end
@@ -1849,6 +1850,7 @@ function ns.UFO_BuildPowerBarSection(parent, y, ctx)
                   return 0, 0, 1
               end,
               setValue = function(r, g, b)
+                  EllesmereUI._PickerKeys(UNIT_DB_MAP[optState.selectedUnit](), nil, "customPowerFillColor")
                   UNIT_DB_MAP[optState.selectedUnit]().customPowerFillColor = { r=r, g=g, b=b }
                   ReloadAndUpdate(); UpdatePreview()
               end,
@@ -1987,6 +1989,7 @@ function ns.UFO_BuildPowerBarSection(parent, y, ctx)
               return 17/255, 17/255, 17/255
           end,
           setValue = function(r, g, b)
+              EllesmereUI._PickerKeys(UNIT_DB_MAP[optState.selectedUnit](), nil, "customPowerBgColor")
               UNIT_DB_MAP[optState.selectedUnit]().customPowerBgColor = { r=r, g=g, b=b }
               ReloadAndUpdate(); UpdatePreview()
           end,
@@ -2149,6 +2152,7 @@ function ns.UFO_BuildPowerBarSection(parent, y, ctx)
                   return 1, 1, 1
               end,
               setValue = function(r, g, b)
+                  EllesmereUI._PickerKeys(UNIT_DB_MAP[optState.selectedUnit](), nil, "powerTextColor")
                   UNIT_DB_MAP[optState.selectedUnit]().powerTextColor = { r=r, g=g, b=b }
                   ReloadAndUpdate(); UpdatePreview()
               end,
@@ -2262,9 +2266,12 @@ function ns.UFO_BuildPowerBarSection(parent, y, ctx)
                 ReloadAndUpdate(); EllesmereUI:RefreshPage()
             end,
             isSynced = function(targetKey)
-                local v = UNIT_DB_MAP[optState.selectedUnit]().powerPercentTextPowerColor or false
+                local src = UNIT_DB_MAP[optState.selectedUnit]()
+                local v = src.powerPercentTextPowerColor or false
                 for _, key in ipairs(targetKey and {targetKey} or GROUP_UNIT_ORDER) do
-                    if (UNIT_DB_MAP[key]().powerPercentTextPowerColor or false) ~= v then return false end
+                    local d = UNIT_DB_MAP[key]()
+                    if (d.powerPercentTextPowerColor or false) ~= v then return false end
+                    if not ns.UF_SameColor(d.powerTextColor, src.powerTextColor, 1) then return false end
                 end
                 return true
             end,
@@ -2568,6 +2575,7 @@ function ns.UFO_BuildPowerBarSection(parent, y, ctx)
             local function SetForm(key, v)
                 SDB()[key] = v
                 ns.UF_ForeverFormBarRelayout()
+                ns.UF_SyncClassPower()  -- a class resource at Top stands on an unmoved form bar
             end
             -- A Form Power Text setting; unset follows the power bar's.
             local function FormVal(key, base, def)
@@ -2585,10 +2593,10 @@ function ns.UFO_BuildPowerBarSection(parent, y, ctx)
                     rows = {
                         { type="slider", label="X Offset", min=-50, max=50, step=1,
                           get=function() return SVal("foreverFormBarX", 0) end,
-                          set=function(v) SetForm("foreverFormBarX", v) end },
+                          set=function(v) SetForm("foreverFormBarX", v); UpdatePreview() end },
                         { type="slider", label="Y Offset", min=-50, max=50, step=1,
                           get=function() return SVal("foreverFormBarY", 0) end,
-                          set=function(v) SetForm("foreverFormBarY", v) end },
+                          set=function(v) SetForm("foreverFormBarY", v); UpdatePreview() end },
                     },
                 })
             end
@@ -2648,6 +2656,7 @@ function ns.UFO_BuildPowerBarSection(parent, y, ctx)
                               return 1, 1, 1
                           end,
                           setValue = function(r, g, b)
+                              EllesmereUI._PickerKeys(SDB(), nil, "foreverFormTextPowerColor", "foreverFormTextColor")
                               SDB().foreverFormTextPowerColor = false
                               SetForm("foreverFormTextColor", { r=r, g=g, b=b })
                           end,
@@ -2882,10 +2891,8 @@ function ns.UFO_BuildClassResourceSection(parent, y, ctx)
         gradientPicker = EllesmereUI.GradientPickerKeys(CPDB, "classPowerGradientEnabled", "classPowerGradientDir", CPRebuild, {
             start = function()
                 if SGetSupported("classPowerClassColor") ~= false then
-                    local _, ct = UnitClass("player")
-                    local cc = ct and (EllesmereUI.GetResourceColor(ct) or EllesmereUI.GetClassColor(ct))
-                    if cc then return cc.r, cc.g, cc.b, 1 end
-                    return 1, 1, 1, 1
+                    local r, g, b = ns.UF_ClassResourceColor()
+                    return r, g, b, 1
                 end
                 local c = SGetSupported("classPowerCustomColor") or { r = 1, g = 0.82, b = 0 }
                 return c.r, c.g, c.b, 1
@@ -2901,10 +2908,8 @@ function ns.UFO_BuildClassResourceSection(parent, y, ctx)
                   on = function() return SGetSupported("classPowerClassColor") ~= false end,
                   set = function() CPDB().classPowerClassColor = true; CPRebuild() end,
                   color = function()
-                      local _, ct = UnitClass("player")
-                      local cc = ct and (EllesmereUI.GetResourceColor(ct) or EllesmereUI.GetClassColor(ct))
-                      if cc then return cc.r, cc.g, cc.b end
-                      return 1, 1, 1
+                      local r, g, b = ns.UF_ClassResourceColor()
+                      return r, g, b
                   end,
                   follows = "Follows your class resource color" },
             },
@@ -3014,7 +3019,7 @@ function ns.UFO_BuildClassResourceSection(parent, y, ctx)
               onClick = function(self)
                   if SGetSupported("classPowerClassColor") then
                       SSetSupported("classPowerClassColor", false)
-                      ReloadAndUpdate(); UpdatePreview()
+                      CPRebuild()
                       EllesmereUI:RefreshPage()
                       return
                   end
@@ -3025,6 +3030,9 @@ function ns.UFO_BuildClassResourceSection(parent, y, ctx)
               end },
             { tooltip = "Dynamic Colored",
               getValue = function()
+                  -- A picked Class Resource Color shows as the bar draws it.
+                  local r, g, b, picked = ns.UF_ClassResourceColor()
+                  if picked then return r, g, b, 1 end
                   local _, ct = UnitClass("player")
                   if ct and RAID_CLASS_COLORS[ct] then
                       local cc = RAID_CLASS_COLORS[ct]
@@ -3035,7 +3043,7 @@ function ns.UFO_BuildClassResourceSection(parent, y, ctx)
               setValue = function() end,
               onClick = function()
                   SSetSupported("classPowerClassColor", true)
-                  ReloadAndUpdate(); UpdatePreview()
+                  CPRebuild()
                   EllesmereUI:RefreshPage()
               end,
               refreshAlpha = function()
@@ -3311,8 +3319,8 @@ function ns.UFO_BuildClassResourceSection(parent, y, ctx)
               return c.r, c.g, c.b, c.a
           end,
           setValue=function(r, g, b, a)
-              SSetSupported("classPowerBgColor", { r=r, g=g, b=b, a=a or 1 })
-              UpdatePreview()
+              CPDB().classPowerBgColor = { r=r, g=g, b=b, a=a or 1 }
+              CPRebuild()
           end });  y = y - h
     SApplySupport(sharedClassResRow3._leftRegion, "classPowerSpacing")
     SApplySupport(sharedClassResRow3._rightRegion, "classPowerBgColor")
@@ -3691,7 +3699,7 @@ function ns.UFO_BuildAbsorbsHealsSection(parent, y, ctx)
 
     -- Row 1: Absorb Style (+ placement cog + color swatch) | Absorb Opacity
     absorbRow, h = W:DualRow(parent, y,
-        { type="dropdown", text="Absorb Style", values=absorbStyleValues, order=absorbStyleOrder,
+        { type="dropdown", text="Absorb Style", undoDeep=true, undoColorShallow=true, values=absorbStyleValues, order=absorbStyleOrder,
           getValue=function() return SValSupported("showPlayerAbsorb", "none") end,
           setValue=function(v)
               if v == "clean" then
@@ -3796,19 +3804,6 @@ function ns.UFO_BuildAbsorbsHealsSection(parent, y, ctx)
                   disabledTooltip="Blizzard Glow Line",
                   get=function() return SValSupported("absorbGlowLineTexture", "blizzard") end,
                   set=function(v) SSetSupported("absorbGlowLineTexture", v) end },
-                -- Single global toggle (boss block key, nil = enabled):
-                -- boss frames render absorbs with the TARGET frame's
-                -- absorb styling -- no per-boss customization.
-                { type="toggle", label="Show on Boss Frames",
-                  tooltip="Uses the Target frame's absorb styling.",
-                  get=function() return not (db.profile.boss and db.profile.boss.showAbsorbs == false) end,
-                  set=function(v)
-                      local b = db.profile.boss
-                      if b then
-                          if v then b.showAbsorbs = nil else b.showAbsorbs = false end
-                      end
-                      ReloadAndUpdate()
-                  end },
             },
         })
         -- Re-label on every page refresh (the Vertical Fill toggle fires one) and
@@ -3836,6 +3831,7 @@ function ns.UFO_BuildAbsorbsHealsSection(parent, y, ctx)
                 return 1, 1, 1, 1
             end,
             function(r, g, b)
+                EllesmereUI._PickerKeys(UNIT_DB_MAP[optState.selectedUnit](), nil, "absorbColor")
                 UNIT_DB_MAP[optState.selectedUnit]().absorbColor = { r=r, g=g, b=b }
                 ReloadAndUpdate(); UpdatePreview()
             end, false, EllesmereUI.INLINE_SWATCH_SIZE)
@@ -3883,7 +3879,7 @@ function ns.UFO_BuildAbsorbsHealsSection(parent, y, ctx)
 
     -- Row 2: Heal Absorb Style (+ placement cog + color swatch) | Heal Absorb Opacity
     healAbsorbRow, h = W:DualRow(parent, y,
-        { type="dropdown", text="Heal Absorb Style", values=absorbStyleValues,
+        { type="dropdown", text="Heal Absorb Style", undoDeep=true, undoCogShallow=true, undoColorShallow=true, values=absorbStyleValues,
           order=healAbsorbStyleOrder,
           getValue=function() return SValSupported("healAbsorbStyle", "clean") end,
           setValue=function(v)
@@ -3976,6 +3972,7 @@ function ns.UFO_BuildAbsorbsHealsSection(parent, y, ctx)
               return 0.8, 0.15, 0.15, 1
           end,
           setValue = function(r, g, b)
+              EllesmereUI._PickerKeys(UNIT_DB_MAP[optState.selectedUnit](), nil, "healAbsorbColor")
               UNIT_DB_MAP[optState.selectedUnit]().healAbsorbColor = { r=r, g=g, b=b }
               ReloadAndUpdate(); UpdatePreview()
           end,
@@ -4041,6 +4038,7 @@ function ns.UFO_BuildAbsorbsHealsSection(parent, y, ctx)
               return 1, 1, 1, 1
           end,
           setValue = function(r, g, b, a)
+              EllesmereUI._PickerKeys(UNIT_DB_MAP[optState.selectedUnit](), nil, "absorbBarColor")
               UNIT_DB_MAP[optState.selectedUnit]().absorbBarColor = { r=r, g=g, b=b, a=a }
               ReloadAndUpdate(); UpdatePreview()
           end,
@@ -4081,6 +4079,7 @@ function ns.UFO_BuildAbsorbsHealsSection(parent, y, ctx)
               return 200/255, 29/255, 29/255, 1
           end,
           setValue = function(r, g, b, a)
+              EllesmereUI._PickerKeys(UNIT_DB_MAP[optState.selectedUnit](), nil, "healAbsorbBarColor")
               UNIT_DB_MAP[optState.selectedUnit]().healAbsorbBarColor = { r=r, g=g, b=b, a=a }
               ReloadAndUpdate(); UpdatePreview()
           end,
@@ -4172,6 +4171,7 @@ function ns.UFO_BuildAbsorbsHealsSection(parent, y, ctx)
                 return 0.7, 0.1, 0.1, 1
             end,
             function(r, g, b)
+                EllesmereUI._PickerKeys(UNIT_DB_MAP[optState.selectedUnit](), nil, "maxHealthColor")
                 UNIT_DB_MAP[optState.selectedUnit]().maxHealthColor = { r=r, g=g, b=b }
                 ReloadAndUpdate(); UpdatePreview()
             end, false, 20)
@@ -4273,6 +4273,7 @@ function ns.UFO_BuildAbsorbsHealsSection(parent, y, ctx)
                     return c.r, c.g, c.b, 1
                 end,
                 function(r, g, b)
+                    EllesmereUI._PickerKeys(UNIT_DB_MAP[optState.selectedUnit](), nil, key)
                     UNIT_DB_MAP[optState.selectedUnit]()[key] = { r=r, g=g, b=b }
                     ReloadAndUpdate(); UpdatePreview()
                 end, false, EllesmereUI.INLINE_SWATCH_SIZE)

@@ -306,15 +306,17 @@ local function GripRestAlpha(grip) return grip._hoverOnly and 0 or GR.A end
 local function GripStop(grip)
     grip:SetScript("OnUpdate", nil)
     if grip._drag then
+        local sameProfile = grip._drag.profile == BP()
         grip._drag = nil
         grip:GetParent()._resizing = nil
         grip._cfg.finish()
         -- Back to its corner; without Anchor to Corner the pin
         -- saved as the drag began stands
         local cfg = grip._cfg
-        if ns.WindowCornerOn() and not (cfg.corner and cfg.corner()) then
+        if sameProfile and ns.WindowCornerOn() and not (cfg.corner and cfg.corner()) then
             ns.SaveWindowCorner(grip:GetParent(), cfg.posKey)
         end
+        ns.BagsReleased()
     end
     grip:SetAlpha(grip:IsMouseOver() and GR.HOVER or GripRestAlpha(grip))
 end
@@ -364,7 +366,7 @@ local function GripOnMouseDown(grip, button)
     local cols, h = cfg.getCols(), cfg.getHeight()
     grip._drag = {
         x = cx / es, y = cy / es, cols = cols, h = h, lastBucket = 0, lastDX = 0, lastH = h,
-        frameW = frame:GetWidth(), sx = sx, sy = sy,
+        frameW = frame:GetWidth(), profile = BP(), sx = sx, sy = sy,
         maxCols = math.max(cols, cols + math.floor(roomX / cfg.step)),
         maxH = math.max(h, h + math.floor(roomY)),
     }
@@ -864,10 +866,9 @@ end
 -- A turned-off category (Enabled Categories, or Delete on a default one) shows
 -- nowhere: while it is open, or a group whose members are all off, the bags
 -- show the view they open on. Costs one category lookup per refresh (a walk of
--- the list while a group is open), nothing while no category is off.
+-- the list while a group is open).
 local function LeaveTurnedOff()
-    local dc = BP().bagDisabledCategories
-    if not dc then return end
+    local dc = BP().bagDisabledCategories  -- nil = none; Hide on This Character is apart
     local mgr = EUI_CategoryManager
     if selectedGroupName then
         if mgr:FirstOnMember(selectedGroupName, dc) then return end
@@ -915,6 +916,8 @@ function EUI_Bags:RefreshInventory()
     -- buttons taints nothing; only CREATING a secure ContainerFrameItemButtonTemplate in lockdown
     -- poisons it (UseContainerItem() -> ADDON_ACTION_FORBIDDEN). GetOrCreateSlot returns nil in combat (pre-warmed pool makes this rare); PLAYER_REGEN_ENABLED replays a full refresh for anything skipped.
     if InCombatLockdown() then EUI_Bags._refreshPendingCombat = true end
+    -- The other views may need more buttons than this one (a pin, a new category, new items)
+    EUI_Bags:QueuePoolWarm()
 
     -- Category indices shift when the list rebuilds (split-mode set categories
     -- come and go); rebuilt below on first IsGearCategory call, so never stale.
@@ -1405,9 +1408,12 @@ function EUI_Bags:RefreshInventory()
     -- Update scroll frame left edge to track sidebar width
     local sf = EUI_Bags._scrollFrame
     local child = EUI_Bags._scrollChild
+    -- List: below its column header, set before the rows paint (the item overlays
+    -- test the mouse against them)
+    local colHdrH = EUI_Bags.IsListMode() and ns.LIST_HEADER_H or 0
     if sf then
         sf:ClearAllPoints()
-        sf:SetPoint("TOPLEFT", EUI_Bags, "TOPLEFT", sidebarW, -(headerH + 1))
+        sf:SetPoint("TOPLEFT", EUI_Bags, "TOPLEFT", sidebarW, -(headerH + 1 + colHdrH))
         sf:SetPoint("BOTTOMRIGHT", EUI_Bags.Footer, "TOPRIGHT", EUI_Bags._scrollRightInset, 0)
     end
     if child then
@@ -1427,7 +1433,7 @@ function EUI_Bags:RefreshInventory()
     -- List display (latched per session): rows replace the grid; the column
     -- header bar takes the top of the scroll area
     if EUI_Bags.IsListMode() and sf then
-        local listH, colHdrH = ns.RenderListView(displayItems, {
+        local listH = ns.RenderListView(displayItems, {
             -- Left / Right Gap: space between the list area edges and the rows
             rowW = math.max(100, gridW + gridPadX * 2 + scrollbarPad - (BP().bagListGapL or 15) - (BP().bagListGapR or 23)),
             startX = BP().bagListGapL or 15,
@@ -1451,7 +1457,6 @@ function EUI_Bags:RefreshInventory()
                 or not view and (isAllItems or (selectedCategoryIndex < 0 and BP().bagPinnedInOneBag ~= false))))
                 and pinnedSet or nil,
         })
-        sf:SetPoint("TOPLEFT", EUI_Bags, "TOPLEFT", sidebarW, -(headerH + 1 + colHdrH))
         FinishRefresh(-(listH + colHdrH), gridW + gridPadX * 2 + scrollbarPad + 2, sidebarW, regularUsed, regularTotal, reagentUsed, reagentTotal, totalCount)
         return
     end
