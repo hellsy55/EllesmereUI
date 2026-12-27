@@ -5698,12 +5698,7 @@ function EllesmereUI:SelectPage(pageName, smoothTab)
         return
     end
     if not activeModule or not modules[activeModule] then return end
-    -- Already open, but picked: from now on it is the module's page, also where an
-    -- override session opened it in place of a locked one.
-    if pageName == activePage then
-        _lastPagePerModule[activeModule] = pageName
-        return
-    end
+    if pageName == activePage then return end
 
     -- A link tab (config.pageLinks[pageName] = { module =, page = }) opens another
     -- module's specific page instead of one of its own.
@@ -6264,17 +6259,13 @@ function EllesmereUI:SelectModule(folderName, requestedPage)
             if p == requestedPage then targetPage = p; break end
         end
     end
-    local savedPage = _lastPagePerModule[folderName]
     -- SelectPage refuses a page locked for an override editing session, which would
     -- leave the previous module's page showing: open the first page that is not locked.
-    -- It only stands in for the session: the module keeps its own last page.
-    local standIn = false
     if targetPage and EllesmereUI.SpecOverrides_EditSessionActive
        and EllesmereUI.SpecOverrides_EditSessionActive()
        and EllesmereUI.SpecOverrides_PageExcluded
        and EllesmereUI.SpecOverrides_PageExcluded(folderName, targetPage) then
         targetPage = nil
-        standIn = true
         for _, p in ipairs(config.pages) do
             if not EllesmereUI.SpecOverrides_PageExcluded(folderName, p) then targetPage = p; break end
         end
@@ -6284,7 +6275,6 @@ function EllesmereUI:SelectModule(folderName, requestedPage)
     activePage = nil
     if targetPage then
         self:SelectPage(targetPage)
-        if standIn then _lastPagePerModule[folderName] = savedPage end
         if folderName == "_EUIPatchNotes" and scrollFrame then
             -- SelectPage resets scroll for every module. Restore only this
             -- feed after the new page's scroll range has been rebuilt.
