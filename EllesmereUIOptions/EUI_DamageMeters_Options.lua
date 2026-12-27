@@ -1652,7 +1652,7 @@ initFrame:SetScript("OnEvent", function(self)
               getValue = function() return Cfg("standaloneTimer") or false end,
               setValue = EllesmereUI.SectionToggleSetValue(function(v)
                   Set("standaloneTimer", v); ApplySAT()
-                  -- Timer unlock element rides this toggle: (un)register live
+                  -- Re-register so an open Unlock Mode adds or hides the timer's mover
                   if ns.RegisterDMUnlock then ns.RegisterDMUnlock() end
                   if v and ns.ShowSATimerPreview then ns.ShowSATimerPreview()
                   elseif not v and ns.HideSATimerPreview then ns.HideSATimerPreview() end
@@ -1750,6 +1750,7 @@ initFrame:SetScript("OnEvent", function(self)
                           return c.r, c.g, c.b, c.a
                       end,
                       set = function(r, g, b, a)
+                          EllesmereUI._PickerKeys(DB(), nil, "standaloneTimerBackgroundColor")
                           Set("standaloneTimerBackgroundColor", { r = r, g = g, b = b, a = a }); ApplySAT()
                       end },
                     { type = "colorpicker", label = "Border Color", hasAlpha = true,
@@ -1758,6 +1759,7 @@ initFrame:SetScript("OnEvent", function(self)
                           return c.r, c.g, c.b, c.a
                       end,
                       set = function(r, g, b, a)
+                          EllesmereUI._PickerKeys(DB(), nil, "standaloneTimerBorderColor")
                           Set("standaloneTimerBorderColor", { r = r, g = g, b = b, a = a }); ApplySAT()
                       end },
                     { type = "slider", label = "Border Size", min = 0, max = 4, step = 1,
@@ -2407,6 +2409,8 @@ initFrame:SetScript("OnEvent", function(self)
             if ns.ApplySpellHistory then ns.ApplySpellHistory() end
             ShowMeterWindows()
         end,
+        -- Reset on New Instance: Auto
+        resetGame = function() EllesmereUI.ResetCVar("damageMeterResetOnNewInstance", "EllesmereUIDamageMeters") end,
         onReset = function()
             local d = _G._EDM_DB
             if d and d.ResetProfile then d:ResetProfile() end

@@ -237,8 +237,7 @@ function ns.ERB_BuildPowerSection(parent, y, ctx)
                           local c = cfg(); if not c then return 0 end
                           local v = c.borderTextureShiftX
                           if v then return v end
-                          local _, _, dsx = EllesmereUI.GetBorderDefaults("resourcebars", c.borderTexture or "solid", c.borderSize or 1)
-                          return dsx
+                          return ns.ERB_BorderShiftDefault(c, 3)
                       end,
                       set = function(v)
                           local c = cfg(); if not c then return end
@@ -249,8 +248,7 @@ function ns.ERB_BuildPowerSection(parent, y, ctx)
                           local c = cfg(); if not c then return 0 end
                           local v = c.borderTextureShiftY
                           if v then return v end
-                          local _, _, _, dsy = EllesmereUI.GetBorderDefaults("resourcebars", c.borderTexture or "solid", c.borderSize or 1)
-                          return dsy
+                          return ns.ERB_BorderShiftDefault(c, 4)
                       end,
                       set = function(v)
                           local c = cfg(); if not c then return end
@@ -384,6 +382,7 @@ function ns.ERB_BuildPowerSection(parent, y, ctx)
                     local bh = p.primary.borderBehind or false
                     return (p.secondary.borderTexture or "solid") == bt and (p.health.borderTexture or "solid") == bt
                         and (p.secondary.borderBehind or false) == bh and (p.health.borderBehind or false) == bh
+                        and ns.ERB_SameBorderOffsets(p.primary, p.secondary) and ns.ERB_SameBorderOffsets(p.primary, p.health)
                 end,
                 flashTargets = function() return { pwrBsRow._leftRegion } end,
            
@@ -403,10 +402,12 @@ function ns.ERB_BuildPowerSection(parent, y, ctx)
                     p.secondary.borderR, p.secondary.borderG, p.secondary.borderB, p.secondary.borderA = r, g, b, a
                     p.secondary.borderSize = sz; p.secondary.borderTexture = bt; p.secondary.cornerRadius = cr; p.secondary.cornerMask = cm
                     ns.ERB_CopyBorderPx(p.secondary, p.primary)
+                    ns.ERB_CopyBorderPlacement(p.secondary, p.primary)
                     ns.ERB_CopyBorderColor(p.secondary, p.primary)
                     p.health.borderR, p.health.borderG, p.health.borderB, p.health.borderA = r, g, b, a
                     p.health.borderSize = sz; p.health.borderTexture = bt; p.health.cornerRadius = cr; p.health.cornerMask = cm
                     ns.ERB_CopyBorderPx(p.health, p.primary)
+                    ns.ERB_CopyBorderPlacement(p.health, p.primary)
                     ns.ERB_CopyBorderColor(p.health, p.primary)
                     SmoothRefresh(); EllesmereUI:RefreshPage(ns.ERB_TexturedBars(p) ~= was)
                 end,
@@ -623,11 +624,20 @@ function ns.ERB_BuildPowerSection(parent, y, ctx)
 
     -- Keep the background alpha slider and color swatch in one option,
     -- matching the Fill Color row while preserving the existing bgR/G/B/A values.
+    local function backgroundUnified()
+        local p = DB()
+        return p and p.splitBg == false
+    end
+    local function backgroundOff() return backgroundUnified() or powerOff() end
+    local function backgroundTip()
+        if backgroundUnified() then return "Use Bar Background Color on Bar Display to edit the shared background." end
+        return powerDisTip
+    end
     local powerBgRow
     powerBgRow, h = W:DualRow(parent, y,
         { type = "slider", text = "Background Color", min = 0, max = 100, step = 1, trackWidth = 120,
           tooltip = "Opacity of this bar's background.",
-          disabled = powerOff, disabledTooltip = powerDisTip,
+          disabled = backgroundOff, disabledTooltip = backgroundTip, rawTooltip = true,
           getValue = function()
               local c = cfg(); return math.floor(((c and c.bgA) or 0.75) * 100 + 0.5)
           end,
@@ -652,9 +662,9 @@ function ns.ERB_BuildPowerSection(parent, y, ctx)
                   c.bgR, c.bgG, c.bgB = r, g, b
                   SmoothRefresh(); EllesmereUI:RefreshPage()
               end },
-        }, { size = 20, disabled = powerOff, disabledTooltip = powerDisTip })
+        }, { size = 20, disabled = backgroundOff, disabledTooltip = backgroundTip, rawTooltip = true })
     end
-    if ns.ERB_ColorSync then
+    if ns.ERB_ColorSync and not backgroundUnified() then
         ns.ERB_ColorSync(powerBgRow._leftRegion, DB, "primary", "backgroundColor", SmoothRefresh)
     end
 

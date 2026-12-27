@@ -37,6 +37,7 @@ function EQT.ShowWowheadLink(questID)
         closeOnCopy = true,
         -- Close must still close after the link is cut or deleted.
         allowEmpty = true,
+        outsidePanel = true,
     })
 end
 

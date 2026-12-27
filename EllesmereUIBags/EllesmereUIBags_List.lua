@@ -899,6 +899,7 @@ local function RenderEmptyRow(btn, cols, d, rowW, x, y, stripe)
     if GameTooltip:IsOwned(btn) and btn.UpdateTooltip then btn:UpdateTooltip() end
 end
 ns.ListRowH = RowH
+ns.LIST_HEADER_H = COLHDR_H
 
 -- Returns the header height and whether the section is collapsed.
 local function PlaceSection(key, label, count, x, y, w, sub)
@@ -1214,5 +1215,5 @@ function ns.RenderListView(items, opts)
         y = y - 6
     end
     for i = _rowsUsed + 1, #_rows do _rows[i]:GetParent():Hide() end
-    return math.abs(y) + 10, COLHDR_H
+    return math.abs(y) + 10
 end

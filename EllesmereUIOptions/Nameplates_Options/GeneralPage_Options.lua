@@ -611,22 +611,28 @@ local function BuildGeneralPage(pageName, parent, yOffset)
         })
     end
 
-    -- Row 5: Execute Pulse Glow | Hide Enemy Nameplates out of Combat
-    _, h = W:DualRow(parent, y,
-        { type="toggle", text="Execute Pulse Glow",
-          tooltip="Pulses a red glow below 30% health.",
-          getValue=function() return DBVal("lowHpGlow") == true end,
-          setValue=function(v)
-            DB().lowHpGlow = v
-            ns.RefreshAllSettings()
-          end },
+    -- Row 5: Execute Pulse Glow | Hide Enemy Nameplates out of Combat. The execute
+    -- windows are known for retail specs only, so WoW Forever does not build the
+    -- glow's toggle and shows its neighbor in row 7.
+    local hideOOCCfg =
         { type="toggle", text="Hide Enemy Nameplates out of Combat",
           tooltip="Same game setting as the Show Enemy Name Plates keybind.",
           getValue=function() return DBVal("hideEnemyPlatesOOC") == true end,
           setValue=function(v)
             DB().hideEnemyPlatesOOC = v
             if ns.ApplyOOCPlates then ns.ApplyOOCPlates() end
-          end });  y = y - h
+          end }
+    if not EllesmereUI.IS_FOREVER then
+        _, h = W:DualRow(parent, y,
+            { type="toggle", text="Execute Pulse Glow",
+              tooltip="Pulses a red glow below 30% health.",
+              getValue=function() return DBVal("lowHpGlow") == true end,
+              setValue=function(v)
+                DB().lowHpGlow = v
+                ns.RefreshAllSettings()
+              end },
+            hideOOCCfg);  y = y - h
+    end
 
     -- Row 6: Minor Enemy Scale | Non-Elite Enemy Scale. Global Search also finds
     -- both by the section and the row they are known under.
@@ -694,7 +700,9 @@ local function BuildGeneralPage(pageName, parent, yOffset)
         end
     end
     SearchWords("Hide Enemy Pet Nameplates", SECTION_MISC, "Show Enemy Pet Nameplates", "OTHER NAMEPLATES")
-    if classCfg then
+    if EllesmereUI.IS_FOREVER then
+        _, h = W:DualRow(parent, y, hideOOCCfg, classCfg or EllesmereUI.BlankRowCfg());  y = y - h
+    elseif classCfg then
         _, h = W:DualRow(parent, y, classCfg, EllesmereUI.BlankRowCfg());  y = y - h
     end
 

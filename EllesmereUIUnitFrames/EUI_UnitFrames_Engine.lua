@@ -814,6 +814,10 @@ pollTicker:SetScript("OnUpdate", function(self, elapsed)
         if frame:IsShown() and UnitExists(frame._euiUnit) then
             if GuidChanged(frame) then
                 Engine.RepaintAll(frame, "PollIdentity")
+                -- An unreadable GUID counts as changed every tick; the events below cover those.
+                if not (issecretvalue and issecretvalue(frame._euiLastGuid)) then
+                    ns.UF_RefreshUnitAuras(frame._euiUnit)
+                end
             else
                 Paint(frame, "health", "Poll")
                 Paint(frame, "power", "Poll")
@@ -1108,12 +1112,12 @@ globalFrame:SetScript("OnEvent", function(self, event, unit)
         local f = unitFrames.target
         if f then Engine.RepaintAll(f, event) end
         local tot = unitFrames.targettarget
-        if tot then tot._euiLastGuid = nil; pollAccum = POLL_INTERVAL end
+        if tot then tot._euiLastGuid = nil; pollAccum = POLL_INTERVAL; ns.UF_RefreshUnitAuras("targettarget") end
     elseif event == "PLAYER_FOCUS_CHANGED" then
         local f = unitFrames.focus
         if f then Engine.RepaintAll(f, event) end
         local fot = unitFrames.focustarget
-        if fot then fot._euiLastGuid = nil; pollAccum = POLL_INTERVAL end
+        if fot then fot._euiLastGuid = nil; pollAccum = POLL_INTERVAL; ns.UF_RefreshUnitAuras("focustarget") end
         -- Focus Indicator ([eui-focusindicator], Boss Left/Center/Right/Extra
         -- Text): a boss frame's "F" marker depends on the player's focus, not
         -- on anything about the boss unit itself, so a focus swap needs its
@@ -1132,6 +1136,7 @@ globalFrame:SetScript("OnEvent", function(self, event, unit)
             -- next tick does not repeat this paint.
             f._euiLastGuid = UnitGUID(f._euiUnit)
             Engine.RepaintAll(f, "UnitChanged")
+            ns.UF_RefreshUnitAuras(f._euiUnit)
         end
     elseif event == "INSTANCE_ENCOUNTER_ENGAGE_UNIT" then
         for i = 1, 5 do

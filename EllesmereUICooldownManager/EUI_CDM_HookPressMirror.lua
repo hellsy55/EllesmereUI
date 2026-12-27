@@ -278,7 +278,8 @@ local GetTime = GetTime
     ---------------------------------------------------------------------------
     local GetOverrideSpell      = C_Spell and C_Spell.GetOverrideSpell
     local GetBaseSpell          = C_Spell and C_Spell.GetBaseSpell
-    local FindSpellOverrideByID = C_SpellBook and C_SpellBook.FindSpellOverrideByID
+    local FindSpellOverrideByID = C_SpellBook.FindSpellOverrideByID
+    local FindBaseSpellByID     = C_SpellBook.FindBaseSpellByID
 
     local function safeNum(fn, arg)
         if type(fn) ~= "function" then return nil end
@@ -376,20 +377,9 @@ local GetTime = GetTime
     --  Press / hold / release. Release is driven by polling IsKeyDown on the
     --  button's binding keys, floored by MIN_VISIBLE and capped by MAX_HOLD.
     ---------------------------------------------------------------------------
-    -- 12.2 ACCESS [CooldownViewer items]: a press overlay hangs on its item and
-    -- refuses our calls with it while cooldowns are secret (ns.CdmSkip). No icon
-    -- that refuses takes a press; every held press goes as a restriction
-    -- activates (ns.CdmOnLockStart), and an overlay whose hide was refused
-    -- anyway is kept here and hidden at the lift (ns.CdmOnLift). nil off 12.2.
-    local _pendHide = EllesmereUI.IS_122 == true and setmetatable({}, { __mode = "k" }) or nil
-    local function HideOverlay(ov)
-        if _pendHide and ns.CdmSkip(ov) then _pendHide[ov] = true; return end
-        ov:Hide()
-    end
-
     local function ReleaseEntry(btn, entry)
         local ovs = entry.overlays
-        for i = 1, #ovs do HideOverlay(ovs[i]) end
+        for i = 1, #ovs do ovs[i]:Hide() end
         _held[btn] = nil
         _heldN = _heldN - 1
         if _heldN <= 0 then _heldN = 0; _poll:Hide() end
@@ -665,7 +655,7 @@ local GetTime = GetTime
     local function SlotIdentities(slot)
         local out = {}
         if not slot then return out end
-        if HasAction and not HasAction(slot) then return out end
+        if not C_ActionBar.HasAction(slot) then return out end
         -- NOTE (Midnight): GetActionInfo is documented as usable only in the
         -- secure restricted environment. This runs from an insecure post-hook,
         -- so a future build could hand back nil/secret here and silently no-op
@@ -689,7 +679,7 @@ local GetTime = GetTime
                 -- reliable macro index here (verified live: it can point at
                 -- a completely unrelated macro). GetActionText -> the
                 -- macro's own name and slot icon identify the macro.
-                local macroName = GetActionText(slot)
+                local macroName = C_ActionBar.GetActionText(slot)
                 local macroIndex = macroName and ns.ResolveMacroIndexForSlot(slot, macroName)
                 if macroIndex and macroIndex > 0 then
                     -- GetMacroItem returns the item's NAME (a string), not a
@@ -757,6 +747,43 @@ local GetTime = GetTime
             end
         end
         return out
+    end
+    local function SlotSpellID(slot)
+        if not slot then return nil end
+        if not C_ActionBar.HasAction(slot) then return nil end
+        -- NOTE (Midnight): GetActionInfo is documented as usable only in the
+        -- secure restricted environment. This runs from an insecure post-hook,
+        -- so a future build could hand back nil/secret here and silently no-op
+        -- the press mirror. Revisit via a secure route if that ever regresses.
+        local actionType, id, subType = GetActionInfo(slot)
+        if actionType == "spell" then
+            return id
+        elseif actionType == "item" then
+            -- On-use trinkets/potions/healthstones placed directly on the
+            -- action bar: hand back the itemID as a second return. Bar icons
+            -- for these track by NEGATIVE identity (-itemID for item presets,
+            -- -invSlot for "whatever's equipped in slot X" -- see
+            -- ns.INV_SLOT_NAMES / the <= -100 item-preset branch above), not a
+            -- resolved spellID, so the caller builds the matching keys itself.
+            return nil, id
+        elseif actionType == "macro" then
+            if subType == "spell" then
+                return id
+            elseif subType == "item" then
+                return nil
+            end
+            local macroName = C_ActionBar.GetActionText(slot)
+            -- Same-named macros told apart by the slot's icon (EUI_CDM_Rebuild.lua,
+            -- loaded before this file; it falls back to GetMacroIndexByName).
+            local macroIndex = macroName and ns.ResolveMacroIndexForSlot(slot, macroName)
+            if macroIndex and macroIndex > 0 then
+                if GetMacroItem and GetMacroItem(macroIndex) then
+                    return nil
+                end
+                return GetMacroSpell(macroIndex)
+            end
+        end
+        return nil
     end
     ns.SlotSpellID = SlotSpellID
 
@@ -857,7 +884,7 @@ local GetTime = GetTime
     function ns.ClearCdmPressPush()
         for _, entry in pairs(_held) do
             local ovs = entry.overlays
-            for i = 1, #ovs do HideOverlay(ovs[i]) end
+            for i = 1, #ovs do ovs[i]:Hide() end
         end
         wipe(_held); _heldN = 0; _poll:Hide()
         RefreshCdmPressMirrorFlag()

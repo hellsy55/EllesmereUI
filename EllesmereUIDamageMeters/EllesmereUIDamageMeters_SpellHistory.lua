@@ -188,10 +188,8 @@ local function ResolveOverride(sid)
         local ov = C_Spell.GetOverrideSpell(sid)
         if ov and ov ~= 0 and ov ~= sid then return ov end
     end
-    if FindSpellOverrideByID then
-        local ov = FindSpellOverrideByID(sid)
-        if ov and ov ~= 0 and ov ~= sid then return ov end
-    end
+    local ov = C_SpellBook.FindSpellOverrideByID(sid)
+    if ov and ov ~= 0 and ov ~= sid then return ov end
     return sid
 end
 
@@ -266,7 +264,7 @@ local _pendingTargets = {}  -- castGUID -> target name (from UNIT_SPELLCAST_SENT
 local _activeChannelSpell = nil  -- spellID of currently channeling spell (suppress tick SUCCEEDEDs)
 local _activeChannelKey = nil  -- pending key even when CHANNEL_START has no castGUID
 local _channelSerial = 0
-local _knownOverrides = {}  -- spellID -> true for override spells that pass IsSpellKnownOrOverridesKnown
+local _knownOverrides = {}  -- spellID -> true for override spells that pass IsSpellInSpellBook
 
 -- A spellID can have several consecutive channel casts. Identify each cast
 -- by its GUID or native cast bar ID, not by its spellID. The start timestamp
@@ -429,8 +427,12 @@ local function OnSpellEvent(_, event, unit, ...)
     local castGUID, spellID = ...
 
     if event == "UNIT_SPELLCAST_START" then
-        local name, _, _, startMS, endMS = UnitCastingInfo("player")
+        local name, _, _, startMS, endMS, _, castID = UnitCastingInfo("player")
         if not name or not spellID then return end
+        -- On WoW Forever a cast out of a form can fire a START with no castGUID:
+        -- the running cast's ID stands in, and a cast already pending adds no entry.
+        castGUID = castGUID or castID
+        if castGUID and _pendingCasts[castGUID] then return end
         spellID = ResolveOverride(spellID)
         local info = _spellInfoCache[spellID]
         if not info then info = C_Spell and C_Spell.GetSpellInfo(spellID); if info then _spellInfoCache[spellID] = info end end
@@ -513,6 +515,11 @@ local function OnSpellEvent(_, event, unit, ...)
         if castGUID and _pendingCasts[castGUID] then
             FinishPending(castGUID, "success")
         else
+            -- The cast is over, so its target goes, one frame later: a channel's
+            -- SUCCEEDED can fire before its CHANNEL_START, which still reads it.
+            if castGUID and _pendingTargets[castGUID] then
+                C_Timer.After(0, function() _pendingTargets[castGUID] = nil end)
+            end
             -- Skip channeled spell ticks (SUCCEEDED fires per tick during a channel)
             if _activeChannelSpell and spellID == _activeChannelSpell then return end
             for hi = 1, min(#_history, 3) do
@@ -523,13 +530,13 @@ local function OnSpellEvent(_, event, unit, ...)
                 end
             end
             -- Skip internal/system spells (LOGINEFFECT, DNT, etc.)
-            -- IsPlayerSpell catches most, but override/transform spells (e.g.
-            -- Lightsmith armaments) fail it. Fall back to IsSpellKnownOrOverridesKnown
+            -- IsSpellKnown catches most, but override/transform spells (e.g.
+            -- Lightsmith armaments) fail it. Fall back to IsSpellInSpellBook
             -- and cache the result (that API is flaky on repeated calls).
             local consumable = _consumableSpells[spellID] and true or nil
-            if not IsPlayerSpell(spellID) and not _itemSpellCache[spellID] then
+            if not C_SpellBook.IsSpellKnown(spellID) and not _itemSpellCache[spellID] then
                 if not _knownOverrides[spellID] then
-                    if IsSpellKnownOrOverridesKnown and IsSpellKnownOrOverridesKnown(spellID) then
+                    if C_SpellBook.IsSpellInSpellBook(spellID, Enum.SpellBookSpellBank.Player, true) then
                         _knownOverrides[spellID] = true
                     elseif not consumable then
                         return
@@ -767,8 +774,8 @@ local function PositionIconContainer(count)
         _iconStrip:SetPoint("BOTTOM", _iconContainer, "BOTTOM", 0, 0)
     end
 
-    -- The shared anchor system owns placement while this element is linked.
-    if EUI.IsUnlockAnchored and EUI.IsUnlockAnchored("EDM_IconHistory") then return end
+    -- The shared anchor system owns placement while its link places this element.
+    if EUI.UnlockAnchorPlaces("EDM_IconHistory", _iconContainer) then return end
 
     local pos = DB().iconPos
     local firstLeft, firstTop
@@ -1148,7 +1155,7 @@ local function GetPreviewIcons()
     for slot = 1, 120 do
         local actionType, id = GetActionInfo(slot)
         if actionType == "spell" and id and id > 0 then
-            local tex = GetActionTexture(slot)
+            local tex = C_ActionBar.GetActionTexture(slot)
             if tex then
                 -- Deduplicate
                 local dup = false
@@ -1482,6 +1489,7 @@ local _barPool = {}
 local _barScroll = 0
 local _barFontCache = ""  -- tracks font changes to avoid per-bar SetFont calls
 local _barLayoutCache = "" -- tracks layout changes (barH, spacing, texture)
+local _barColorCache = {} -- tracks the row colors last painted (text r/g/b, fill r/g/b, fill alpha)
 local _lastBarVisible = 0 -- tracks visible bar count for minimal loop
 
 local function MakeHistoryBar(parent)
@@ -1636,7 +1644,10 @@ local function BuildBarWindow()
             if EUI.ShowModule then
                 EUI:ShowModule("EllesmereUIDamageMeters")
                 C_Timer.After(0, function()
-                    EUI:SelectPage("Spell History")
+                    -- An override editing session keeps Damage Meters locked: another module stays open.
+                    if EUI:GetActiveModule() == "EllesmereUIDamageMeters" then
+                        EUI:SelectPage("Spell History")
+                    end
                 end)
             end
         end, "settings")
@@ -1667,8 +1678,15 @@ local function BuildBarWindow()
         local resizeStartX, resizeStartW
         local resizeFrame = CreateFrame("Frame")
         resizeFrame:Hide()
+        local function StopResize()
+            frame._resizing = false
+            resizeFrame:Hide()
+            DB().barWidth = floor(frame:GetWidth() + 0.5)
+        end
         resizeFrame:SetScript("OnUpdate", function()
             if not frame._resizing then return end
+            -- A grip hidden mid-drag (hotkey, visibility rules) gets no OnMouseUp.
+            if not IsMouseButtonDown("LeftButton") then StopResize(); return end
             local cx = GetCursorPosition()
             local es = frame:GetEffectiveScale()
             frame:SetWidth(max(MIN_W, resizeStartW + (cx / es - resizeStartX)))
@@ -1688,9 +1706,7 @@ local function BuildBarWindow()
         end)
         resizeBtnHdr:SetScript("OnMouseUp", function(_, btn)
             if btn ~= "LeftButton" or not frame._resizing then return end
-            frame._resizing = false
-            resizeFrame:Hide()
-            DB().barWidth = floor(frame:GetWidth() + 0.5)
+            StopResize()
         end)
 
         -- Header drag
@@ -1720,6 +1736,8 @@ local function BuildBarWindow()
             RefreshBarWindow()
         end)
 
+        -- The rows follow a live accent change.
+        EUI.RegAccent({ type = "callback", fn = RefreshBarWindow })
     end
 
     -- Strata: applied every refresh (not just on creation) so the options
@@ -1827,6 +1845,14 @@ RefreshBarWindow = function()
     local layoutChanged = (layoutKey ~= _barLayoutCache)
     if layoutChanged then _barLayoutCache = layoutKey end
 
+    -- Row colors: repaint the shown rows only when a color setting changes
+    local cc = _barColorCache
+    local colorsChanged = cc[1] ~= txR or cc[2] ~= txG or cc[3] ~= txB
+        or cc[4] ~= nR or cc[5] ~= nG or cc[6] ~= nB or cc[7] ~= barAlpha
+    if colorsChanged then
+        cc[1], cc[2], cc[3], cc[4], cc[5], cc[6], cc[7] = txR, txG, txB, nR, nG, nB, barAlpha
+    end
+
     for i = 1, loopEnd do
         local bar = _barPool[i]
         if not bar then break end
@@ -1865,9 +1891,9 @@ RefreshBarWindow = function()
                 bar._cachedFillDone = nil -- force fill value reset
             end
 
-            -- Color + fill: update when status changes or on active casts
+            -- Bar color: update when the status or a color setting changes
             local status = entry.status
-            if bar._cachedStatus ~= status then
+            if colorsChanged or bar._cachedStatus ~= status then
                 bar._cachedStatus = status
                 local cr, cg, cb
                 if status == "failed" or status == "interrupted" then
@@ -1898,7 +1924,7 @@ RefreshBarWindow = function()
             end
 
             -- Text color: only on settings change
-            if layoutChanged or not bar._cachedTxColor then
+            if layoutChanged or colorsChanged or not bar._cachedTxColor then
                 bar._cachedTxColor = true
                 bar.label:SetTextColor(txR, txG, txB, 1)
                 bar.rightText:SetTextColor(txR, txG, txB, 1)
@@ -1916,6 +1942,7 @@ RefreshBarWindow = function()
     end
     _lastBarVisible = visSlots
 end
+ns.RefreshBarHistoryRows = RefreshBarWindow
 
 -------------------------------------------------------------------------------
 --  Active-cast fill animation
@@ -1994,9 +2021,10 @@ function ns.ApplySpellHistory()
     -- Icon History itself is enabled.
     if sh.iconEnabled and not ns._iconUnlockListenerRegistered and EUI.RegisterUnlockModeListener then
         ns._iconUnlockListenerRegistered = true
-        EUI:RegisterUnlockModeListener("EDM_IconHistory", function()
+        local function OnUnlock()
             if DB().iconEnabled then BuildIconStrip() end
-        end)
+        end
+        EUI:RegisterUnlockModeListener("EDM_IconHistory", OnUnlock, OnUnlock)
     elseif not sh.iconEnabled and ns._iconUnlockListenerRegistered and EUI.UnregisterUnlockModeListener then
         EUI:UnregisterUnlockModeListener("EDM_IconHistory")
         ns._iconUnlockListenerRegistered = nil
