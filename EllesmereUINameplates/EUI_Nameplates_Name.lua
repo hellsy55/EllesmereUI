@@ -889,7 +889,7 @@ function NameplateFrame:ApplyTarget()
         if ns.IsCustomBorderEnabled() then
             ns.ApplyCustomBorderStyle(self, tbsz)
         elseif PP and IsBorderEnabled() then
-            PP.SetBorderSize(self.health, tbsz)
+            ns.NP_BasicBorderSize(self, tbsz)
         end
         self._targetBorderSized = true
     elseif self._targetBorderSized then
@@ -1020,7 +1020,7 @@ function ns.ApplyHoverExtras(plate)
             if ns.IsCustomBorderEnabled() then
                 ns.ApplyCustomBorderStyle(plate, hbsz)
             elseif PP and IsBorderEnabled() then
-                PP.SetBorderSize(plate.health, hbsz)
+                ns.NP_BasicBorderSize(plate, hbsz)
             end
             -- The resize drew the base color (custom rebuild) or the last clean one
             -- (re-snap) over a Threat Colors tint: put it back unless a hover or target

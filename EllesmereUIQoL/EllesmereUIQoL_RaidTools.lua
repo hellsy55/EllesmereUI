@@ -1004,7 +1004,8 @@ end
 --  Permission gating
 -------------------------------------------------------------------------------
 
--- Ready check, role check, countdown and markers all require lead or assist.
+-- Ready check, role check and countdown require lead or assist, markers only in
+-- a raid: in a party everybody may set them.
 --
 -- Solo counts as permitted. You are the only member, so nothing is being taken
 -- from anyone, and the game already no-ops whatever does not apply outside a

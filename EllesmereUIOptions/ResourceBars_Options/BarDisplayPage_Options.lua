@@ -263,6 +263,7 @@ function ns.ERB_BuildBarDisplayPage(pageName, parent, yOffset)
         { type = "slider", text = unified and "Bar Background Color" or "Class Resource Background Color", min = 0, max = 100, step = 1,
           trackWidth = 120,
           disabled = classBgOff, disabledTooltip = classBgTip, rawTooltip = true,
+          undoDeep = true, undoAfter = SmoothRefresh,
           getValue = function()
               local p = DB()
               local a = p and ((p.splitBg == false and p.health.bgA) or p.secondary.barBgA)
