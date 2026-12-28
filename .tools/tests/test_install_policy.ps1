@@ -47,6 +47,13 @@ function Check($Name, [scriptblock]$Action) {
 }
 $realReplace = (Get-Command Invoke-EuiManifestReplace).ScriptBlock
 try {
+    Check 'Prepared manifests ignore only inactive game-type references' {
+        $toc = Join-Path $stage 'EllesmereUI/EllesmereUI.toc'
+        Put $toc "## AllowLoadGameType: standard`nmain.lua`nMissing.lua [AllowLoadGameType camelot]"
+        $null = Get-EuiPreparedFolders $stage
+        Put $toc "## AllowLoadGameType: standard`nmain.lua`nMissing.lua [AllowLoadGameType standard]"
+        Reject { Get-EuiPreparedFolders $stage }
+    }
     Check 'First install preserves unknown old directories silently' {
         Install
         Assert (Test-Path (Join-Path $dest 'EllesmereUIOld'))

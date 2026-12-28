@@ -70,6 +70,13 @@ and conflict procedures. Sync B uses Retail's dates and does not query the site.
 
 ## Packaging integration gate (before any incoming branch mutation)
 
+Follow [distribution integrity](../../references/distribution-integrity.md)
+for the baseline, source removal audit and candidate on each maintained
+destination. In Sync B validate the independent Retail source and XPTR
+destination. Complete the baseline and removal audit before any affected
+checkout or integration. Complete the candidate gate before staged review,
+publication or completion, including no-ops and fast-forwards.
+
 Before each eligible integration or fast-forward, including from fetched origin,
 read [packaging integration](../../references/packaging-integration.md) in full
 and follow it before checkout, fast-forward or merge of the affected destination,

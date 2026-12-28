@@ -36,6 +36,11 @@ Retail and PTR in one ZIP.
 
 ## Complete installer ZIPs
 
+Complete the [distribution integrity checkpoints](distribution-integrity.md)
+on each exact final candidate before building an archive. Verify the full
+packaged inventory and reproduce the distributed removal plan from both
+independently prepared snapshots before delivery.
+
 Deliver one complete installer ZIP for each selected branch with an eligible
 distributed delta and a compatible verification route. Use
 `EllesmereUI_<description>_installer.zip` for Retail and

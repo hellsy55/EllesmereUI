@@ -39,6 +39,10 @@ evidence when inputs or candidate content change.
 
 ## Stage A: audit before integration
 
+Run the path inventory audit from [distribution integrity](distribution-integrity.md).
+Use its removals independently of the rename-aware diff, and reconcile its
+candidate findings in the final semantic checkpoint.
+
 Start with rename-aware changed paths and targeted history. Trace changed
 contracts by functional area across files, including callers, control builders,
 configuration, manifests and packaging, even without path overlap. Inspect
