@@ -2010,9 +2010,9 @@ initFrame:SetScript("OnEvent", function(self)
         -------------------------------------------------------------------
         --  Zero bars: template-card empty state
         -------------------------------------------------------------------
+        -- No setting on it: a hidden build would only leave its frames behind.
+        if not cfg and EllesmereUI._prebuilding then return math.abs(y) end
         if not cfg then
-            -- No setting on it: a hidden build would only leave its frames behind.
-            if EllesmereUI._prebuilding then return math.abs(y) end
             local PADC = EllesmereUI.CONTENT_PAD
             if not PADC then PADC = 10 end
             local hostW = parent:GetWidth() - PADC * 2
