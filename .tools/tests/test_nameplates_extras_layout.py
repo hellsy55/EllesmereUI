@@ -21,7 +21,7 @@ def run_dll(path, source):
     state = lua.state()
     try:
         lua.lib.luaL_openlibs(state)
-        if (lua.lib.luaL_loadbuffer(state, source, len(source), b"=Nameplates Extras")
+        if (lua.lib.luaL_loadbuffer(state, source, len(source), b"=Options fixture")
                 or lua.lib.lua_pcall(state, 0, 0, 0)):
             raise RuntimeError(lua.lib.lua_tolstring(state, -1, None).decode("utf-8", "replace"))
     finally:

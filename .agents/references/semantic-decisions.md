@@ -194,3 +194,14 @@ distributable again. Reopen the decision if material premises change.
   opacity, and gradient to Power and Class Resource. Shared mode exposes one
   editor on Bar Display. Existing profiles without this setting retain their
   independent values.
+
+### 2026-12-28 - Align XPTR Patch Notes with v10.2.6
+
+- The fork maintainer approved adopting the published v10.2.6 Patch Notes
+  history when advancing XPTR to 7ce2feec8f5853ddf0d5aeae43d9eaa0545b696a.
+  Retain the published order and dates of surviving versions, including
+  28/12/2026 for v10.2.6. Drop the displayed v10.1.3 block and its exclusive
+  notes, including the XPTR debuff timer and raid marker notes.
+- The decision applies to the displayed history. It does not remove the
+  associated addon behavior. Do not restore the block from an older XPTR
+  tree during a later integration.

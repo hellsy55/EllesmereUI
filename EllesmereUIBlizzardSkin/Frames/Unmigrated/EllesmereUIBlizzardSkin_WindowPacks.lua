@@ -2018,10 +2018,9 @@ local function RecolorProfessions()
                     end
                 end
             end
-            -- Bar cluster rises 20px on learned primaries to close the gap the
-            -- title drop opens. MUST run before text seating, or a bar-anchored
-            -- skill line double-shifts (targets need post-raise geometry).
-            SkinProfStatusBar(bar, isPrimary and 20 or 0)
+            -- MUST run before text seating: it can move the bar, and a skill
+            -- line anchored to the bar would then shift twice.
+            SkinProfStatusBar(bar)
             if isPrimary then
                 local ub = fr.unlearn or fr.UnlearnButton or _G[n .. "Unlearn"] or _G[n .. "UnlearnButton"]
                 if ub and not GetFFD(ub).raised and not InCombatLockdown() then
@@ -16831,12 +16830,7 @@ function LP.SkinRollFrame(f)
         if f.rollID and type(_G.GetLootRollItemInfo) == "function" then
             local _, _, _, quality = GetLootRollItemInfo(f.rollID)
             if type(quality) == "number" then
-                local cr, cg, cb
-                if C_Item and C_Item.GetItemQualityColor then
-                    cr, cg, cb = C_Item.GetItemQualityColor(quality)
-                elseif GetItemQualityColor then
-                    cr, cg, cb = GetItemQualityColor(quality)
-                end
+                local cr, cg, cb = C_Item.GetItemQualityColor(quality)
                 -- Same uncommon-and-up rule the other surfaces get from
                 -- WSkin.RingQuality, applied to the same chroma test so a
                 -- common drop looks identical across all of them.
@@ -19329,5 +19323,60 @@ WSkin.RegisterWindow({
     -- Loaded with the game on both clients; a client without it never runs the pack.
     addons = { Blizzard_Deprecated_ArenaUI = true },
     apply = FC.Apply,
+})
+end
+
+-------------------------------------------------------------------------------
+--  PvP Scoreboard (PVPMatchScoreboard & PVPMatchResults, Blizzard_PVPMatch)
+-------------------------------------------------------------------------------
+do
+-- Both clients' frames: WoW Forever's have a NineSlice, no overlay and no
+-- requeue button. The results frame spells its keys in lower case.
+local function SkinMatch(frame, content, categories, tabContainer, tabGroup)
+    WSkin.Shell("pvpscoreboard", frame)
+    WSkin.CommonChrome(frame)
+    if frame.NineSlice then WSkin.FadeNineSlice(frame.NineSlice) end
+    for _, part in ipairs({ content, categories, tabContainer }) do
+        WSkin.FadeRegions(part)
+        WSkin.Register(part, true)
+    end
+    local tabs = { tabGroup:GetChildren() }
+    for i = 1, #tabs do WSkin.Tab(tabs[i]) end
+    WSkin.NormalizeTabRow(tabs)
+end
+
+local function Install(frame, ...)
+    local parts = { ... }
+    SkinMatch(frame, unpack(parts))
+    WSkin.HookShow(frame, WSkin.Debounce(function()
+        if not frame:IsVisible() then return end
+        SkinMatch(frame, unpack(parts))
+        WSkin.Restrip("pvpscoreboard")
+        WSkin.UpdateAllTabs()
+    end))
+end
+
+local function Skin_PVPScoreboard()
+    local sb, res = _G.PVPMatchScoreboard, _G.PVPMatchResults
+    local c = sb.Content
+    Install(sb, c, c.ScrollCategories, c.TabContainer, c.TabContainer.TabGroup)
+    c = res.content
+    Install(res, c, c.scrollCategories, c.tabContainer, c.tabContainer.tabGroup)
+    if res.overlay then res.overlay:SetAlpha(0) end
+    for _, key in ipairs({ "leaveButton", "requeueButton" }) do
+        local btn = res.buttonContainer[key]
+        if btn then
+            WSkin.Button(btn)
+            WSkin.WhiteButtonLabel(btn)
+        end
+    end
+end
+
+Skin_PVPScoreboard = WSkin.WindowCallback("pvpscoreboard", Skin_PVPScoreboard)
+
+WSkin.RegisterWindow({
+    key = "pvpscoreboard",
+    addons = { Blizzard_PVPMatch = true },
+    apply = Skin_PVPScoreboard,
 })
 end

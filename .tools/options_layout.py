@@ -502,6 +502,7 @@ def validate(root):
     for command in (
         [tests / "test_options_layout.py"],
         [Path(__file__).resolve(), "--root", root],
+        [tests / "test_options_panel_navigation.py", "--source", root / "EllesmereUI_Panel.lua"],
         [tests / "test_nameplates_extras_layout.py", "--source",
          root / "EllesmereUIOptions/Nameplates_Options/GeneralPage_Options.lua"],
     ):

@@ -111,11 +111,21 @@ and PTR candidate, including no-ops and fast-forwards, before staged review,
 commit, publication or update completion. For an isolated candidate, use the
 validators from the verified workflow checkout with
 `--validate --root <candidate-tree>`. This runs the source scan and executes
-the Nameplates fixture against that destination. Keep the validators in both maintained branches through
+the Nameplates and options panel navigation fixtures against that destination.
+Keep the validators in both maintained branches through
 Sync B. Use an existing Lua 5.1 interpreter (`lua5.1` on PATH or `LUA51` set to its
 absolute path), or on Windows an existing Lua 5.1 DLL (`LUA51_DLL` or the
 Warcraft Recorder location). Run `<python_runtime> -B .tools/options_layout.py --preflight`
 before branch mutation.
+
+The navigation fixture exercises module switches, selection of the active
+page, explicit page requests, and fallback when an override session locks the
+default page. If a panel integration removes or moves a local cache or shared
+state, also audit its surviving reads and writes in the final candidate,
+including unchanged callbacks. Compare the declaration's scope with those
+call sites so an orphaned local does not silently become a global. If a panel
+refactor changes the fixture's source boundaries, adapt the fixture while
+retaining coverage of those navigation paths before accepting the candidate.
 
 For integrations that change options builders or their shared layout helpers,
 review the affected pages and related sections on the integrated destination.
