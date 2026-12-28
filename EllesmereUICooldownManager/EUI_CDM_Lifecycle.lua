@@ -427,6 +427,7 @@ function ECME:OnInitialize()
     -- First read of the glow gate: without it the cached value stays nil until
     -- the first PLAYER_ENTERING_WORLD and only works because nil is falsy.
     ns.RefreshGlowCombatGate()
+    ns.RefreshImmuneMarks()
     _G._ECME_Apply = function()
         -- Settings the buff ticker draws (Desaturate Off CD) take one ticker pass
         -- now and one after the placement this apply queues, which can run later
@@ -436,6 +437,7 @@ function ECME:OnInitialize()
         -- Profile switches land here, so the cached glow gate is re-read before
         -- the rebuild restarts any glow under the new profile's setting.
         ns.RefreshGlowCombatGate()
+        ns.RefreshImmuneMarks()
         if ns._specChangeJustRan then
             ns._specChangeJustRan = false
             -- The flag suppresses the profile system's follow-up rebuild right after a spec change
@@ -793,6 +795,29 @@ function ECME:CDMFinishSetup()
     --   2. ApplyAllWidthHeightMatches reads source bar widths and propagates them; if CDM bars are still being built when this runs, the sizes are transient/wrong.
     --   3. _applySavedPositions iterates registered elements and applies anchors; if CDM bars haven't registered yet (or their target ERB bars haven't), anchors silently drop and the bar lands at its CENTER/CENTER fallback (= screen center).
     ns._pendingApplyOnReanchor = true
+end
+
+-- Compare Profiles (EUI_Profiles_Compare.lua): the bars of the profile in
+-- use that would get a mover, as plain geometry in UIParent units, read only,
+-- so a bar of the other profile gets a ghost where it has no mover. The size
+-- is an estimate: how many of the spells show is known in game only.
+EllesmereUI._compareUnlockElements = EllesmereUI._compareUnlockElements or {}
+EllesmereUI._compareUnlockElements.EllesmereUICooldownManager = function()
+    local p = ECME.db and ECME.db.profile
+    local positions = (p and p.cdmBarPositions) or {}
+    local out = {}
+    for _, bd in ipairs((p and p.cdmBars and p.cdmBars.bars) or {}) do
+        -- (RegisterCDMUnlockElements' rule, and a place of its own)
+        if bd.enabled and not bd.isGhostBar and bd.key ~= FOCUSKICK_BAR_KEY and not ns.CDMBarAway(bd.anchorTo) then
+            local w, h = GetStableCDMBarSize(bd.key, nil, bd)   -- no frame: from its settings and spells
+            local pos = positions[bd.key]
+            out[#out + 1] = { key = "CDM_" .. bd.key, label = EllesmereUI.Lf("CDM: %1$s", tostring(bd.name or bd.key)),
+                w = w, h = h, est = true,
+                point = pos and pos.point ~= "" and pos.point or nil, relPoint = pos and (pos.relPoint or pos.point),
+                x = pos and pos.x or 0, y = pos and pos.y or 0 }
+        end
+    end
+    return out
 end
 
 I.RequestUpdate = RequestUpdate

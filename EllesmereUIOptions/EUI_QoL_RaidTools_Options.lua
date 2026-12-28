@@ -175,9 +175,11 @@ initFrame:SetScript("OnEvent", function(self)
         -- to capture, right-click to unbind, Escape cancels. The bound key is
         -- an override binding on the secure toggle button, so pressing it
         -- works in combat; only the (re)binding itself waits for combat end.
+        local rgn = kbRow._rightRegion
+        local refresh
         if not EllesmereUI._prebuilding then
-            local rgn = kbRow._rightRegion
-            local kbBtn, refresh = EllesmereUI.BuildKeybindButton(rgn, {
+            local kbBtn
+            kbBtn, refresh = EllesmereUI.BuildKeybindButton(rgn, {
                 w = 126, h = 29, level = 4,
                 get = function() return Cfg("toggleKey") end,
                 -- Spec Overrides: the slot is read before the write (a write
@@ -206,6 +208,17 @@ initFrame:SetScript("OnEvent", function(self)
                 end,
             })
         end
+        -- Spec Overrides capture: bespoke widget, so its SLOT opts in with a
+        -- synthetic accessor (the label cfg carries no get/set of its own).
+        EllesmereUI.AddCaptureAccessor(rgn, {
+            type = "keybind", text = "Toggle Raid Tools",
+            getValue = function() return Cfg("toggleKey") end,
+            setValue = function(v)
+                Set("toggleKey", v)
+                Refresh()
+                if refresh then refresh() end
+            end,
+        })
 
         -- Row 2: collapsed-when-shown default | window composition. One rule
         -- for every show, keybind included -- a user who wants the keybind to
@@ -910,39 +923,42 @@ initFrame:SetScript("OnEvent", function(self)
             { type = "label", text = "Clear All Markers" }
         );  y = y - h
 
-        if not EllesmereUI._prebuilding then
+        do
             local PP = EllesmereUI.PanelPP
 
-            local function AddQuickFireKeybind(region, key)
-                local button, refresh = EllesmereUI.BuildKeybindButton(region, {
-                    w = 126, h = 29, level = 4, mouse = true,
-                    get = function() return Cfg(key) end,
-                    set = function(v)
-                        local snap = EllesmereUI._SOAttribution(region)
-                        Set(key, v or false)
-                        Refresh()
-                        EllesmereUI._NotifySettingWrite(region, snap)
-                    end,
-                    disabled = QuickFireDisabled,
-                    disabledTip = function() return Disabled() and "Show Raid Tools" or "Enable Quick Fire" end,
-                })
-                PP.Point(button, "RIGHT", region, "RIGHT", -20, 0)
-                EllesmereUI.RegisterWidgetRefresh(refresh)
+            local function AddQuickFireKeybind(region, key, label)
+                local button, refresh
+                if not EllesmereUI._prebuilding then
+                    button, refresh = EllesmereUI.BuildKeybindButton(region, {
+                        w = 126, h = 29, level = 4, mouse = true,
+                        get = function() return Cfg(key) end,
+                        set = function(v)
+                            local snap = EllesmereUI._SOAttribution(region)
+                            Set(key, v or false)
+                            Refresh()
+                            EllesmereUI._NotifySettingWrite(region, snap)
+                        end,
+                        disabled = QuickFireDisabled,
+                        disabledTip = function() return Disabled() and "Show Raid Tools" or "Enable Quick Fire" end,
+                    })
+                    PP.Point(button, "RIGHT", region, "RIGHT", -20, 0)
+                    EllesmereUI.RegisterWidgetRefresh(refresh)
+                end
                 EllesmereUI.AddCaptureAccessor(region, {
                     type = "keybind",
-                    text = region._label and region._label:GetText() or key,
+                    text = EllesmereUI.L(label),
                     getValue = function() return Cfg(key) end,
                     setValue = function(v)
                         Set(key, v)
                         Refresh()
-                        refresh()
+                        if refresh then refresh() end
                     end,
                 })
             end
 
-            AddQuickFireKeybind(qfEnableRow._rightRegion, "quickFirePlaceKey")
-            AddQuickFireKeybind(qfKeysRow._leftRegion, "quickFireUndoKey")
-            AddQuickFireKeybind(qfKeysRow._rightRegion, "quickFireClearKey")
+            AddQuickFireKeybind(qfEnableRow._rightRegion, "quickFirePlaceKey", "Place World Marker")
+            AddQuickFireKeybind(qfKeysRow._leftRegion, "quickFireUndoKey", "Undo Last Marker")
+            AddQuickFireKeybind(qfKeysRow._rightRegion, "quickFireClearKey", "Clear All Markers")
         end
 
         -- GROUP BUTTONS

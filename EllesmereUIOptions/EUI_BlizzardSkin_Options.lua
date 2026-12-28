@@ -613,6 +613,74 @@ initFrame:SetScript("OnEvent", function(self)
         if EllesmereUI._repaintPopupPreview then EllesmereUI._repaintPopupPreview() end
     end
 
+    -- The Loss of Control preview: a frame of our own with the art and the keys
+    -- of Blizzard's (LossOfControlFrame.xml), so one function dresses both.
+    local LOC_PREVIEW_H = 136
+    local function BuildLossOfControlPreview(parent, y)
+        local host = CreateFrame("Frame", nil, parent)
+        host:SetSize(parent:GetWidth() - EllesmereUI.CONTENT_PAD * 2, LOC_PREVIEW_H - 12)
+        host:SetPoint("TOPLEFT", parent, "TOPLEFT", EllesmereUI.CONTENT_PAD, y)
+        local bg = host:CreateTexture(nil, "BACKGROUND")
+        bg:SetAllPoints()
+        bg:SetColorTexture(1, 1, 1, 0.03)
+
+        local f = CreateFrame("Frame", nil, host)
+        f:SetSize(256, 58)
+        f:SetPoint("CENTER")
+        f.blackBg = f:CreateTexture(nil, "BACKGROUND")
+        f.blackBg:SetTexture("Interface\\Cooldown\\LoC-ShadowBG")
+        f.blackBg:SetVertexColor(1, 1, 1, 0.6)
+        f.blackBg:SetAllPoints()
+        f.RedLineTop = f:CreateTexture(nil, "BACKGROUND")
+        f.RedLineTop:SetTexture("Interface\\Cooldown\\Loc-RedLine")
+        f.RedLineTop:SetSize(236, 27)
+        f.RedLineTop:SetPoint("BOTTOM", f, "TOP")
+        f.RedLineBottom = f:CreateTexture(nil, "BACKGROUND")
+        f.RedLineBottom:SetTexture("Interface\\Cooldown\\Loc-RedLine")
+        f.RedLineBottom:SetTexCoord(0, 1, 1, 0)
+        f.RedLineBottom:SetSize(236, 27)
+        f.RedLineBottom:SetPoint("TOP", f, "BOTTOM")
+        f.Icon = f:CreateTexture(nil, "ARTWORK")
+        f.Icon:SetTexture(132298)  -- Kidney Shot
+        f.AbilityName = f:CreateFontString(nil, "ARTWORK", "GameFontNormalHuge")
+        f.AbilityName:SetText(LOSS_OF_CONTROL_DISPLAY_STUN)
+        f.Cooldown = CreateFrame("Cooldown", nil, f, "CooldownFrameTemplate")
+        f.Cooldown:SetAllPoints(f.Icon)
+        f.Cooldown:SetHideCountdownNumbers(true)
+        f.Cooldown:SetDrawBling(false)
+        f.Cooldown:SetSwipeColor(0.17, 0, 0, 0.64)
+        f.TimeLeft = CreateFrame("Frame", nil, f)
+        f.TimeLeft:SetSize(200, 20)
+        local number = f.TimeLeft:CreateFontString(nil, "ARTWORK", "GameFontNormalHuge")
+        number:SetText("6.0")
+        f.TimeLeft.NumberText = number
+        f.TimeLeft.SecondsText = f.TimeLeft:CreateFontString(nil, "ARTWORK", "GameFontNormalHuge")
+        f.TimeLeft.SecondsText:SetText(LOSS_OF_CONTROL_SECONDS)
+
+        -- A 6 second stun on repeat, only while the preview is on screen.
+        local ticker, left
+        local function Tick()
+            left = left - 0.1
+            if left < 0.05 then
+                left = 6
+                f.Cooldown:SetCooldown(GetTime(), 6)
+            end
+            number:SetFormattedText("%.1f", left)
+        end
+        local function Start()
+            if ticker then return end
+            left = 0
+            Tick()
+            ticker = C_Timer.NewTicker(0.1, Tick)
+        end
+        host:SetScript("OnShow", Start)
+        host:SetScript("OnHide", function()
+            if ticker then ticker:Cancel(); ticker = nil end
+        end)
+        if host:IsVisible() then Start() end
+        return f
+    end
+
     local function BuildTooltipsPage(pageName, parent, yOffset)
         if not EllesmereUIDB then EllesmereUIDB = {} end
         local W = EllesmereUI.Widgets
@@ -731,6 +799,21 @@ initFrame:SetScript("OnEvent", function(self)
                  if EllesmereUI._RefreshButtonRounding then EllesmereUI._RefreshButtonRounding() end
                  PopupPreviewRepaint()
              end},
+            {type="colorpicker",text="Popup Background",hasAlpha=true,
+             -- The queue popups take the color too, under their own toggle.
+             disabled=function() return popupOff() and EllesmereUIDB.reskinQueuePopup == false end,
+             disabledTooltip="Reskin Popups and Menus or Reskin Queue Popup",
+             tooltip="Covers Blizzard's popups, the queue and role check popups and the group finder's sign up dialog.",
+             getValue=function()
+                 local c, RS = EllesmereUIDB.popupMenuBackgroundColor, EllesmereUI.RESKIN
+                 if c then return c.r, c.g, c.b, c.a end
+                 return RS.BG_R, RS.BG_G, RS.BG_B, RS.QT_ALPHA
+             end,
+             setValue=function(r,g,b,a)
+                 EllesmereUIDB.popupMenuBackgroundColor = { r=r, g=g, b=b, a=a or 1 }
+                 PopupPreviewRepaint()
+             end}); y=y-h
+        _, h = W:DualRow(parent, y,
             { type="toggle", text="Disable Auto-Add Spells",
               tooltip="Stops Blizzard from automatically placing newly learned or talented spells on your action bar, and suppresses the fly-on icon animation that goes with it. Dragonriding and Dracthyr Soar abilities are always exempt. Requires a UI reload.",
               getValue=function()
@@ -748,7 +831,7 @@ initFrame:SetScript("OnEvent", function(self)
                           onConfirm   = function() ReloadUI() end,
                       })
                   end
-              end }
+              end }, EllesmereUI.BlankRowCfg()
         );  y = y - h
 
         _, h = W:Spacer(parent, y, 20);  y = y - h
@@ -1523,6 +1606,28 @@ initFrame:SetScript("OnEvent", function(self)
                       })
                   end
               end }
+        local locCfg =
+            { type="toggle", text="Reskin Loss of Control", undoReload=true,
+              tooltip="The alert shown while you are stunned, silenced or otherwise lose control. Its position and size are set in Edit Mode.",
+              getValue=function()
+                  return EllesmereUIDB and EllesmereUIDB.reskinLossOfControl == true
+              end,
+              setValue=function(v)
+                  if not EllesmereUIDB then EllesmereUIDB = {} end
+                  EllesmereUIDB.reskinLossOfControl = v and true or false
+                  if v and EllesmereUI._LossOfControlInstall then EllesmereUI._LossOfControlInstall() end
+                  -- Shows or hides the LOSS OF CONTROL section below.
+                  EllesmereUI:RefreshPage(true)
+                  if not v then
+                      EllesmereUI:ShowConfirmPopup({
+                          title       = "Reload Required",
+                          message     = "Disabling the Loss of Control reskin requires a UI reload to restore Blizzard's default style.",
+                          confirmText = "Reload Now",
+                          cancelText  = "Later",
+                          reload      = true,
+                      })
+                  end
+              end }
         local vehicleLeaveCfg =
             { type="toggle", text="Reskin Vehicle Leave Button", undoReload=true,
               tooltip="The button that leaves a vehicle or ends a taxi flight.",
@@ -1559,6 +1664,77 @@ initFrame:SetScript("OnEvent", function(self)
                   SetQueueButton("reskinQueueButton", v and true or false)
                   EllesmereUI:RefreshPage()  -- its cog and swatches
               end }
+        local captureCfg =
+            { type="toggle", text="Reskin Capture Bars", undoReload=true,
+              tooltip="The bars in battlegrounds that show which side is capturing a base.",
+              getValue=function()
+                  return EllesmereUIDB and EllesmereUIDB.reskinCaptureBars == true
+              end,
+              setValue=function(v)
+                  if not EllesmereUIDB then EllesmereUIDB = {} end
+                  EllesmereUIDB.reskinCaptureBars = v and true or false
+                  EllesmereUI:ShowConfirmPopup({
+                      title       = "Reload Required",
+                      message     = "Capture bar reskin requires a UI reload to apply.",
+                      confirmText = "Reload Now",
+                      cancelText  = "Later",
+                      reload      = true,
+                  })
+              end }
+        local pvpPopupCfg =
+            { type="toggle", text="Reskin PvP Queue Popup", undoReload=true,
+              tooltip="The popup when a battleground or arena is ready. It uses the look of Blizzard Popups & Menus.",
+              getValue=function()
+                  return EllesmereUIDB and EllesmereUIDB.reskinPVPQueuePopup == true
+              end,
+              setValue=function(v)
+                  if not EllesmereUIDB then EllesmereUIDB = {} end
+                  EllesmereUIDB.reskinPVPQueuePopup = v and true or false
+                  EllesmereUI:ShowConfirmPopup({
+                      title       = "Reload Required",
+                      message     = "PvP queue popup reskin requires a UI reload to apply.",
+                      confirmText = "Reload Now",
+                      cancelText  = "Later",
+                      reload      = true,
+                  })
+              end }
+        local pvpWindowCfg = not EllesmereUI.IS_FOREVER and
+            { type="toggle", text="Reskin PvP Window", undoReload=true,
+              tooltip="The queue lists on the PvP tab of the Group Finder. Needs the Group Finder window skin.",
+              getValue=function()
+                  return EllesmereUIDB and EllesmereUIDB.reskinPVPWindow == true
+              end,
+              setValue=function(v)
+                  if not EllesmereUIDB then EllesmereUIDB = {} end
+                  EllesmereUIDB.reskinPVPWindow = v and true or false
+                  EllesmereUI:ShowConfirmPopup({
+                      title       = "Reload Required",
+                      message     = "PvP window reskin requires a UI reload to apply.",
+                      confirmText = "Reload Now",
+                      cancelText  = "Later",
+                      reload      = true,
+                  })
+              end }
+        local ghostCfg =
+            { type="toggle", text="Reskin Return to Graveyard", undoReload=true,
+              tooltip="The button shown while you are a ghost. It uses the border and corner radius of Blizzard Popups & Menus.",
+              getValue=function()
+                  return EllesmereUIDB and EllesmereUIDB.reskinGhostFrame == true
+              end,
+              setValue=function(v)
+                  if not EllesmereUIDB then EllesmereUIDB = {} end
+                  EllesmereUIDB.reskinGhostFrame = v and true or false
+                  if v and EllesmereUI._GhostFrameInstall then EllesmereUI._GhostFrameInstall() end
+                  if not v then
+                      EllesmereUI:ShowConfirmPopup({
+                          title       = "Reload Required",
+                          message     = "Disabling the Return to Graveyard reskin requires a UI reload to restore Blizzard's default style.",
+                          confirmText = "Reload Now",
+                          cancelText  = "Later",
+                          reload      = true,
+                      })
+                  end
+              end }
         -- The regions the inline controls below sit on, whichever slot their
         -- toggle took.
         local hudRow, queueRow, lastRow, widgetRgn, queueRgn, timerRgn, queueButtonRgn
@@ -1566,7 +1742,9 @@ initFrame:SetScript("OnEvent", function(self)
             hudRow, h = W:DualRow(parent, y, widgetCfg, extraCfg);  y = y - h
             queueRow, h = W:DualRow(parent, y, queueCfg, timerCfg);  y = y - h
             _, h = W:DualRow(parent, y, timerBarsCfg, vehicleLeaveCfg);  y = y - h
-            lastRow, h = W:DualRow(parent, y, queueButtonCfg, EllesmereUI.BlankRowCfg());  y = y - h
+            lastRow, h = W:DualRow(parent, y, queueButtonCfg, pvpWindowCfg);  y = y - h
+            _, h = W:DualRow(parent, y, captureCfg, locCfg); y = y - h
+            _, h = W:DualRow(parent, y, ghostCfg, pvpPopupCfg); y = y - h
             queueButtonRgn = lastRow and lastRow._leftRegion
             widgetRgn = hudRow and hudRow._leftRegion
             queueRgn = queueRow and queueRow._leftRegion
@@ -1576,6 +1754,8 @@ initFrame:SetScript("OnEvent", function(self)
             queueRow, h = W:DualRow(parent, y, timerCfg, timerBarsCfg);  y = y - h
             lastRow, h = W:DualRow(parent, y, vehicleLeaveCfg, queueButtonCfg);  y = y - h
             queueButtonRgn = lastRow and lastRow._rightRegion
+            _, h = W:DualRow(parent, y, captureCfg, locCfg);  y = y - h
+            _, h = W:DualRow(parent, y, ghostCfg, pvpPopupCfg);  y = y - h
             widgetRgn = hudRow and hudRow._leftRegion
             queueRgn = hudRow and hudRow._rightRegion
             timerRgn = queueRow and queueRow._leftRegion
@@ -1594,7 +1774,7 @@ initFrame:SetScript("OnEvent", function(self)
                 anchorTo = lrgn._control,
                 disabled = CogOff, disabledTooltip = "Reskin Widget Bars",
                 tip = "Smaller bars, such as on nameplates, are scaled up to this size.",
-                title = "Widget Bar Size",
+                title = "Widget Bars",
                 rows  = {
                     { type="slider", label="Minimum", min=0, max=24, step=1,
                       get=function()
@@ -1610,6 +1790,14 @@ initFrame:SetScript("OnEvent", function(self)
                           if EllesmereUI._HUDWidgetSetMinSize then
                               EllesmereUI._HUDWidgetSetMinSize()
                           end
+                      end },
+                    { type="toggle", label="Round Corners",
+                      tooltip="Uses the Corner Radius from Window Skins.",
+                      get=function() return EllesmereUIDB and EllesmereUIDB.widgetBarRounded == true end,
+                      set=function(v)
+                          if not EllesmereUIDB then EllesmereUIDB = {} end
+                          EllesmereUIDB.widgetBarRounded = v and true or false
+                          if EllesmereUI._HUDWidgetRoundChanged then EllesmereUI._HUDWidgetRoundChanged() end
                       end },
                 },
             })
@@ -1672,14 +1860,17 @@ initFrame:SetScript("OnEvent", function(self)
                 },
             })
 
+            local queueTimerTextColorGet = function()
+                local c = EllesmereUIDB and EllesmereUIDB.queueTimerTextColor
+                return (c and c.r) or QT.TEXT_R, (c and c.g) or QT.TEXT_G, (c and c.b) or QT.TEXT_B
+            end
+            local queueTimerTextColorSet = function(r, g, b) Set("queueTimerTextColor", { r = r, g = g, b = b }) end
+            EllesmereUI.PrebuildSwatchCapture(timerRgn, queueTimerTextColorGet, queueTimerTextColorSet)
             if not EllesmereUI._prebuilding then
                 local qtSwatch, qtSwatchRefresh = EllesmereUI.BuildColorSwatch(timerRgn,
                     timerRgn:GetFrameLevel() + 5,
-                    function()
-                        local c = EllesmereUIDB and EllesmereUIDB.queueTimerTextColor
-                        return (c and c.r) or QT.TEXT_R, (c and c.g) or QT.TEXT_G, (c and c.b) or QT.TEXT_B
-                    end,
-                    function(r, g, b) Set("queueTimerTextColor", { r = r, g = g, b = b }) end,
+                    queueTimerTextColorGet,
+                    queueTimerTextColorSet,
                     false, EllesmereUI.INLINE_SWATCH_SIZE)
                 PP.Point(qtSwatch, "RIGHT", timerRgn._lastInline or timerRgn._control, "LEFT", -8, 0)
                 timerRgn._lastInline = qtSwatch
@@ -1946,6 +2137,141 @@ initFrame:SetScript("OnEvent", function(self)
                 }, { disabled = textOff, disabledTooltip = "Show Name" })
             end
         end
+        -----------------------------------------------------------------------
+        --  Loss of Control: Blizzard's alert (EUI_BlizzardSkin_HUD.lua). Shown
+        --  only while "Reskin Loss of Control" (above) is on. Every setting
+        --  applies live through EllesmereUI._LossOfControlRefresh.
+        -----------------------------------------------------------------------
+        if EllesmereUIDB and EllesmereUIDB.reskinLossOfControl == true then
+            local preview
+            local function apply()
+                if EllesmereUI._LossOfControlRefresh then EllesmereUI._LossOfControlRefresh() end
+                if preview then EllesmereUI._LossOfControlDress(preview, true) end
+            end
+            local function Get(key, default)
+                local v = EllesmereUIDB[key]
+                if v == nil then return default end
+                return v
+            end
+            local function Set(key, v) EllesmereUIDB[key] = v; apply() end
+            local function Swatch(key, tooltip, def)
+                return { tooltip = tooltip,
+                  getValue = function()
+                      local c = EllesmereUIDB[key]
+                      if c then return c.r, c.g, c.b, 1 end
+                      return def, def, def, 1
+                  end,
+                  setValue = function(r, g, b) Set(key, { r = r, g = g, b = b }) end }
+            end
+            local function Toggle(key, default, text, tooltip)
+                return { type="toggle", text=text, tooltip=tooltip,
+                  getValue=function() return Get(key, default) end,
+                  setValue=function(v) Set(key, v and true or false); EllesmereUI:RefreshPage() end }
+            end
+            local function CogToggle(key, default, label)
+                return { type="toggle", label=label,
+                  get=function() return Get(key, default) end,
+                  set=function(v) Set(key, v and true or false); EllesmereUI:RefreshPage() end }
+            end
+            local function Slider(key, default, label, min, max)
+                return { type="slider", label=label, min=min, max=max, step=1,
+                  get=function() return Get(key, default) end,
+                  set=function(v) Set(key, v) end }
+            end
+            local function Dropdown(key, default, label, values, order)
+                return { type="dropdown", label=label, values=values, order=order,
+                  get=function() return Get(key, default) end,
+                  set=function(v) Set(key, v) end }
+            end
+            local anchorValues = { CENTER = "Center", TOP = "Top", BOTTOM = "Bottom", LEFT = "Left", RIGHT = "Right" }
+            local anchorOrder  = { "CENTER", "TOP", "BOTTOM", "LEFT", "RIGHT" }
+            local outlineValues = { none = "Drop Shadow", outline = "Outline", thick = "Thick Outline" }
+            local outlineOrder  = { "none", "outline", "thick" }
+            local function iconOff() return not Get("locCleanIcon", true) end
+            local function layoutOff() return not Get("locCustomLayout", false) end
+
+            _, h = W:SectionHeader(parent, "LOSS OF CONTROL", y);  y = y - h
+
+            -- Live preview, dressed by the same code as Blizzard's frame.
+            if not EllesmereUI._prebuilding then
+                preview = BuildLossOfControlPreview(parent, y)
+                EllesmereUI._LossOfControlDress(preview, true)
+            end
+            y = y - LOC_PREVIEW_H
+
+            _, h = W:DualRow(parent, y,
+                Toggle("locHideBg", true, "Hide Background"),
+                Toggle("locHideGlow", true, "Hide Red Glow"));  y = y - h
+
+            -- Icon Style (cog + border color) | Compact Icon Layout (cog)
+            local iconRow
+            iconRow, h = W:DualRow(parent, y,
+                Toggle("locCleanIcon", true, "Icon Style"),
+                Toggle("locCustomLayout", false, "Compact Icon Layout",
+                    "Puts the timer and the ability name around the icon instead of beside it."));  y = y - h
+            local radius = Slider("locIconCornerRadius", 0, "Corner Radius", 0, EllesmereUI.ROUNDED_MAX_RADIUS)
+            radius.disabled = function() return Get("locIconBorderSize", 1) == 0 end
+            radius.disabledTooltip = "Border Size"
+            EllesmereUI.BuildInlineCog(iconRow._leftRegion, {
+                title = "Icon Style",
+                disabled = iconOff, disabledTooltip = "Icon Style",
+                rows = {
+                    Slider("locIconBorderSize", 1, "Border Size", 0, 6),
+                    radius,
+                    CogToggle("locCroppedIcon", false, "Cropped Icon"),
+                    EllesmereUI.CropRow(function() return EllesmereUIDB.locCropAmount end,
+                        function(v) Set("locCropAmount", v) end,
+                        function() return not Get("locCroppedIcon", false) end, "Cropped Icon"),
+                    CogToggle("locHideSwipe", false, "Hide Cooldown Swipe"),
+                },
+            })
+            EllesmereUI.BuildInlineCog(iconRow._rightRegion, {
+                title = "Compact Icon Layout",
+                disabled = layoutOff, disabledTooltip = "Compact Icon Layout",
+                rows = {
+                    Dropdown("locTimerAnchor", "CENTER", "Timer Anchor", anchorValues, anchorOrder),
+                    Slider("locTimerX", 0, "Timer Offset X", -80, 80),
+                    Slider("locTimerY", 0, "Timer Offset Y", -80, 80),
+                    Dropdown("locTextAnchor", "BOTTOM", "Ability Anchor", anchorValues, anchorOrder),
+                    Slider("locTextX", 0, "Ability Offset X", -80, 80),
+                    Slider("locTextY", 0, "Ability Offset Y", -80, 80),
+                },
+            })
+
+            -- Timer Text (cog + color) | Ability Text (cog + color)
+            local textRow
+            textRow, h = W:DualRow(parent, y,
+                Toggle("locShowTimer", true, "Timer Text"),
+                Toggle("locShowText", true, "Ability Text"));  y = y - h
+            EllesmereUI.BuildInlineCog(textRow._leftRegion, {
+                title = "Timer Text",
+                disabled = function() return not Get("locShowTimer", true) end, disabledTooltip = "Timer Text",
+                rows = {
+                    Slider("locTimerSize", 20, "Size", 8, 40),
+                    Dropdown("locTimerOutline", "none", "Outline", outlineValues, outlineOrder),
+                    CogToggle("locHideSeconds", true, "Hide \"seconds\" Text"),
+                },
+            })
+            EllesmereUI.BuildInlineCog(textRow._rightRegion, {
+                title = "Ability Text",
+                disabled = function() return not Get("locShowText", true) end, disabledTooltip = "Ability Text",
+                rows = {
+                    Slider("locTextSize", 16, "Size", 8, 40),
+                    Dropdown("locTextOutline", "none", "Outline", outlineValues, outlineOrder),
+                },
+            })
+
+            if not EllesmereUI._prebuilding then
+                EllesmereUI.BuildInlineSwatches(iconRow._leftRegion,
+                    { Swatch("locIconBorderColor", "Icon Border Color", 0) },
+                    { disabled = iconOff, disabledTooltip = "Icon Style" })
+                EllesmereUI.BuildInlineSwatches(textRow._leftRegion,
+                    { Swatch("locTimerColor", "Timer Text Color", 1) })
+                EllesmereUI.BuildInlineSwatches(textRow._rightRegion,
+                    { Swatch("locTextColor", "Ability Text Color", 1) })
+            end
+        end
+
         return math.abs(y)
     end
 
@@ -4238,6 +4564,16 @@ initFrame:SetScript("OnEvent", function(self)
                 EllesmereUIDB.reskinFlagCarriers = v
             end,
         },
+        {
+            key   = "pvpscoreboard",
+            title = "PvP Scoreboard",
+            desc  = "The in-match and end-of-match battleground and arena scoreboards: frame, tabs, scrollbar, and buttons.",
+            reloadMsg = "Changing the PvP Scoreboard reskin requires a UI reload to fully swap between Blizzard and Ellesmere styles.",
+            setEnabled = function(v)
+                if not EllesmereUIDB then EllesmereUIDB = {} end
+                EllesmereUIDB.reskinPVPScoreboard = v
+            end,
+        },
     }
 
     -- WoW Forever drops the cards for windows it does not skin or has no use
@@ -5362,6 +5698,7 @@ initFrame:SetScript("OnEvent", function(self)
         channelsRow, h = W:DualRow(parent, y,
             { type="toggle", text=GATE,
               getValue=function() return CBVal("enabled") == true end,
+              cmpAsks=function(v) return v == true end,
               setValue=function(v)
                 if not v then
                     CBSet("enabled", false)
@@ -5394,21 +5731,23 @@ initFrame:SetScript("OnEvent", function(self)
               getValue=function() return "__placeholder" end,
               setValue=function() end });  y = y - h
 
+        local channelItems = {
+            { key="say",   label="Say" },
+            { key="yell",  label="Yell" },
+            { key="party", label="Party", tooltip="Includes instance chat." },
+            { key="raid",  label="Raid" },
+            { key="npc",   label="NPCs" },
+            { key="emote", label="Emotes" },
+        }
+        local function ChannelOn(k) return CBVal(k) == true end
+        EllesmereUI.CompareCheckItems(channelsRow._rightRegion, "Channels", channelItems, ChannelOn)
         if not EllesmereUI._prebuilding then
             local rgn = channelsRow._rightRegion
             if rgn._control then rgn._control:Hide() end
-            local channelItems = {
-                { key="say",   label="Say" },
-                { key="yell",  label="Yell" },
-                { key="party", label="Party", tooltip="Includes instance chat." },
-                { key="raid",  label="Raid" },
-                { key="npc",   label="NPCs" },
-                { key="emote", label="Emotes" },
-            }
             local chDD, chDDRefresh = EllesmereUI.BuildVisOptsCBDropdown(
                 rgn, 240, rgn:GetFrameLevel() + 2,
                 channelItems,
-                function(k) return CBVal(k) == true end,
+                ChannelOn,
                 function(k, v) CBSet(k, v) end,
                 nil, nil, nil, nil, nil, { undo = true, disabled = Off, disabledTooltip = GATE_REQ })
             EllesmereUI.PanelPP.Point(chDD, "RIGHT", rgn, "RIGHT", -20, 0)
@@ -5484,7 +5823,7 @@ initFrame:SetScript("OnEvent", function(self)
             function() return tonumber(CBVal("cornerRadius")) or 0 end,
             function(v) CBLook(Look.CB_Radius, v) end,
             Off, GATE_REQ, "enabled"))
-        if not EllesmereUI._prebuilding then
+        do
             -- BuildInlineSwatches, not a hand-rolled BuildColorSwatch: it is the house form for
             -- a swatch riding on a control half. It anchors through PP.Point, registers the
             -- swatch's refresh so a profile switch repaints it, and builds the greyed-out block
@@ -5522,23 +5861,25 @@ initFrame:SetScript("OnEvent", function(self)
         -- Same build as the Channels dropdown above.
         do
             local rgn = nameRow._leftRegion
+            local nameItems = {
+                { key="say",   label="Say" },
+                { key="yell",  label="Yell" },
+                { key="party", label="Party" },
+                { key="raid",  label="Raid" },
+                { key="npc",   label="NPCs" },
+                { key="emote", label="Emotes" },
+            }
+            local function NameOn(k)
+                local t = CBVal("showName")
+                return type(t) == "table" and t[k] == true
+            end
+            EllesmereUI.CompareCheckItems(rgn, "Show Speaker Name", nameItems, NameOn)
             if not EllesmereUI._prebuilding then
                 if rgn._control then rgn._control:Hide() end
-                local nameItems = {
-                    { key="say",   label="Say" },
-                    { key="yell",  label="Yell" },
-                    { key="party", label="Party" },
-                    { key="raid",  label="Raid" },
-                    { key="npc",   label="NPCs" },
-                    { key="emote", label="Emotes" },
-                }
                 local nmDD, nmDDRefresh = EllesmereUI.BuildVisOptsCBDropdown(
                     rgn, 240, rgn:GetFrameLevel() + 2,
                     nameItems,
-                    function(k)
-                        local t = CBVal("showName")
-                        return type(t) == "table" and t[k] == true
-                    end,
+                    NameOn,
                     function(k, v)
                         local db = BBDB(); if not db then return end
                         if type(db.showName) ~= "table" then db.showName = {} end
@@ -5587,7 +5928,7 @@ initFrame:SetScript("OnEvent", function(self)
 
         -- Color and opacity are one swatch but two stored keys, so the write goes straight
         -- to the DB rather than through CBSetStyle.
-        if not EllesmereUI._prebuilding then
+        do
             EllesmereUI.BuildInlineSwatches(bgRow._leftRegion, {
                 { getValue = function()
                       local r, g, b = CBColor("bgColor")
@@ -5829,14 +6170,17 @@ initFrame:SetScript("OnEvent", function(self)
                 return "This option requires Element Spacing above 0 while a border is drawn."
             end)
         EllesmereUI.BuildInlineCog(borderRow._leftRegion, radiusCog)
+        local function edrBorderColorGet() local t = EDR_Cfg("borderColor"); return t.r, t.g, t.b, t.a end
+        local function edrBorderColorSet(r, g, b, a) Look.EDR_BorderColor(EDR_DB(), r, g, b, a); EDR_Redraw() end
+        if edrStyle == "eui" then
+            EllesmereUI.PrebuildSwatchCapture(borderRow._leftRegion, edrBorderColorGet, edrBorderColorSet, true)
+        end
         if not EllesmereUI._prebuilding and edrStyle == "eui" then
             local rgn = borderRow._leftRegion
             local ctrl = rgn._control
             local swatch, updateSwatch = EllesmereUI.BuildColorSwatch(
                 rgn, borderRow:GetFrameLevel() + 3,
-                function() local t = EDR_Cfg("borderColor"); return t.r, t.g, t.b, t.a end,
-                function(r, g, b, a) Look.EDR_BorderColor(EDR_DB(), r, g, b, a); EDR_Redraw() end,
-                true, EllesmereUI.INLINE_SWATCH_SIZE)
+                edrBorderColorGet, edrBorderColorSet, true, EllesmereUI.INLINE_SWATCH_SIZE)
             EllesmereUI.PanelPP.Point(swatch, "RIGHT", rgn._lastInline or ctrl, "LEFT", -8, 0)
             rgn._lastInline = swatch
             EllesmereUI.OrderInlineAddon(rgn, swatch, "swatch")
@@ -6044,6 +6388,16 @@ initFrame:SetScript("OnEvent", function(self)
     end
     if not FRIENDS_ONLY then
         EllesmereUI:RegisterOnShow(CatchUpPreviews)
+        -- Compare Profiles' peek repaints the Skyriding and chat bubble samples
+        -- under the other profile. The tooltip and popup samples read
+        -- account-wide settings: their page is locked meanwhile.
+        EllesmereUI._comparePreview = EllesmereUI._comparePreview or {}
+        EllesmereUI._comparePreview.EllesmereUIBlizzardSkin = function()
+            if ns.EDR_RepaintSample then ns.EDR_RepaintSample() end
+            EllesmereUI.ChatBubbles.RepaintPreview()
+        end
+        EllesmereUI._comparePreviewPages = EllesmereUI._comparePreviewPages or {}
+        EllesmereUI._comparePreviewPages.EllesmereUIBlizzardSkin = { [PAGE_DRAGONRIDING] = true, [PAGE_CHATBUBBLES] = true }
         EllesmereUI:RegisterOnCollapse(function(on)
             if not on then CatchUpPreviews() end
         end)
@@ -6174,6 +6528,7 @@ initFrame:SetScript("OnEvent", function(self)
                 if EllesmereUI._EnsureResurrectGlow then EllesmereUI._EnsureResurrectGlow() end
                 EllesmereUIDB.reskinGameMenu = nil
                 EllesmereUIDB.disableAutoAddSpells = nil
+                EllesmereUIDB.popupMenuBackgroundColor=nil
                 EllesmereUIDB.popupMenuButtonBackgroundColor=nil
                 EllesmereUIDB.popupMenuButtonTextColorMode=nil
                 EllesmereUIDB.popupMenuButtonTextColor=nil
@@ -6266,6 +6621,7 @@ initFrame:SetScript("OnEvent", function(self)
                 EllesmereUIDB.reskinPlayerChoice = nil
                 EllesmereUIDB.reskinTrade = nil
                 EllesmereUIDB.reskinFlagCarriers = nil
+                EllesmereUIDB.reskinPVPScoreboard = nil
                 EllesmereUIDB.reskinVehicleLeaveButton = nil
                 EllesmereUIDB.reskinQueueButton = nil
                 EllesmereUIDB.queueButtonSize = nil
@@ -6275,12 +6631,43 @@ initFrame:SetScript("OnEvent", function(self)
                 EllesmereUIDB.queueButtonPulse = nil
                 EllesmereUIDB.queueButtonBgColor = nil
                 EllesmereUIDB.queueButtonBorderColor = nil
+                EllesmereUIDB.reskinCaptureBars = nil
+                EllesmereUIDB.reskinGhostFrame = nil
                 EllesmereUIDB.windowSkinsStockSeeded = nil
                 EllesmereUIDB.windowSkinStyleSlots = nil
                 EllesmereUIDB.reskinWidgetBars = nil
                 EllesmereUIDB.widgetBarMinSize = nil
+                EllesmereUIDB.widgetBarRounded = nil
+                EllesmereUIDB.reskinPVPWindow = nil
+                EllesmereUIDB.reskinPVPQueuePopup = nil
                 EllesmereUIDB.reskinExtraActionButton = nil
                 EllesmereUIDB.reskinTimerBars = nil
+                EllesmereUIDB.reskinLossOfControl = nil
+                EllesmereUIDB.locHideBg = nil
+                EllesmereUIDB.locHideGlow = nil
+                EllesmereUIDB.locCleanIcon = nil
+                EllesmereUIDB.locHideSwipe = nil
+                EllesmereUIDB.locHideSeconds = nil
+                EllesmereUIDB.locTextSize = nil
+                EllesmereUIDB.locTextColor = nil
+                EllesmereUIDB.locTimerSize = nil
+                EllesmereUIDB.locTimerColor = nil
+                EllesmereUIDB.locShowTimer = nil
+                EllesmereUIDB.locCustomLayout = nil
+                EllesmereUIDB.locShowText = nil
+                EllesmereUIDB.locCroppedIcon = nil
+                EllesmereUIDB.locCropAmount = nil
+                EllesmereUIDB.locIconBorderSize = nil
+                EllesmereUIDB.locIconBorderColor = nil
+                EllesmereUIDB.locIconCornerRadius = nil
+                EllesmereUIDB.locTimerAnchor = nil
+                EllesmereUIDB.locTimerX = nil
+                EllesmereUIDB.locTimerY = nil
+                EllesmereUIDB.locTextAnchor = nil
+                EllesmereUIDB.locTextX = nil
+                EllesmereUIDB.locTextY = nil
+                EllesmereUIDB.locTimerOutline = nil
+                EllesmereUIDB.locTextOutline = nil
                 EllesmereUIDB.timerBarsTexture = nil
                 EllesmereUIDB.timerBarsFillMode = nil
                 EllesmereUIDB.timerBarsFillColor = nil

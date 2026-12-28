@@ -57,6 +57,11 @@ local function Refresh()
     if ktPv then ns._MT_Preview.Repaint(ktPv) end
 end
 
+-- The header sample alone, for Compare Profiles' peek (EUI_MythicTimer_Options.lua).
+function ns._KT_PreviewRepaint()
+    if ktPv then ns._MT_Preview.Repaint(ktPv) end
+end
+
 local function Set(key, v)
     local c = KT(); if not c then return end
     c[key] = v
@@ -293,6 +298,8 @@ ns._KT_BuildPage = function(pageName, parent, yOffset)
     -- The preview remains navigable to this master switch while disabled.
     ktClickTargets.bars = row._leftRegion or row
     ktClickTargets.plates = row._leftRegion or row
+    -- Compare Profiles reads the boxes, frameless pass included.
+    EllesmereUI.CompareCheckItems(row._rightRegion, "Where to Show", WhereItems, WhereGet)
     if not EllesmereUI._prebuilding then
         local rgn = row._rightRegion
         if rgn._control then rgn._control:Hide() end
@@ -403,6 +410,9 @@ ns._KT_BuildPage = function(pageName, parent, yOffset)
               disabled=PlatesOff, disabledTooltip=REQ_PLATES,
               values={ __placeholder="..." }, order={ "__placeholder" },
               getValue=function() return "__placeholder" end, setValue=function() end });  y = y - h
+        local function FxOn(key) return Get(key, key ~= "desaturate") == true end
+        -- Compare Profiles reads the boxes here; the dropdown lends its setter.
+        EllesmereUI.CompareCheckItems(row._rightRegion, "Icon Effects", ICON_EFFECTS, FxOn)
         if not EllesmereUI._prebuilding then
             -- Icon Effects: the checkbox dropdown over its three keys, in
             -- place of the row's placeholder dropdown.
@@ -410,7 +420,7 @@ ns._KT_BuildPage = function(pageName, parent, yOffset)
             if fxRgn._control then fxRgn._control:Hide() end
             local fxDD, fxRefresh = EllesmereUI.BuildVisOptsCBDropdown(
                 fxRgn, 220, fxRgn:GetFrameLevel() + 2, ICON_EFFECTS,
-                function(key) return Get(key, key ~= "desaturate") == true end,
+                FxOn,
                 function(key, v) Set(key, v and true or false) end,
                 nil, nil, nil, nil, nil, { undo = true, disabled = PlatesOff, disabledTooltip = REQ_PLATES, emptyLabel = "None" })
             EllesmereUI.PanelPP.Point(fxDD, "RIGHT", fxRgn, "RIGHT", -20, 0)
@@ -552,6 +562,8 @@ ns._KT_BuildPage = function(pageName, parent, yOffset)
               getValue=function() return Get("barIncludeSelf", true) == true end,
               setValue=function(v) Set("barIncludeSelf", v and true or false) end });  y = y - h
         local elRgn = row._leftRegion
+        local function ElOn(key) return Get(key, true) == true end
+        EllesmereUI.CompareCheckItems(elRgn, "Display Elements", BAR_ELEMENTS, ElOn)
         if not EllesmereUI._prebuilding then
             -- Display Elements: the checkbox dropdown over its four keys, in
             -- place of the row's placeholder dropdown, and its cog beside it:
@@ -560,7 +572,7 @@ ns._KT_BuildPage = function(pageName, parent, yOffset)
             if elRgn._control then elRgn._control:Hide() end
             local elDD, elRefresh = EllesmereUI.BuildVisOptsCBDropdown(
                 elRgn, 220, elRgn:GetFrameLevel() + 2, BAR_ELEMENTS,
-                function(key) return Get(key, true) == true end,
+                ElOn,
                 function(key, v) Set(key, v and true or false) end,
                 nil, nil, nil, nil, nil, { undo = true, disabled = BarsOff, disabledTooltip = REQ_BARS, emptyLabel = "None" })
             EllesmereUI.PanelPP.Point(elDD, "RIGHT", elRgn, "RIGHT", -20, 0)
