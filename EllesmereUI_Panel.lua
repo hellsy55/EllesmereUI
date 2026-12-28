@@ -5856,12 +5856,7 @@ function EllesmereUI:SelectPage(pageName, smoothTab)
         end
         if not listed then return end
     end
-    -- Already open, but picked: from now on it is the module's page, also where an
-    -- override session opened it in place of a locked one.
-    if pageName == activePage then
-        _lastPagePerModule[activeModule] = pageName
-        return
-    end
+    if pageName == activePage then return end
 
     -- A link tab (config.pageLinks[pageName] = { module =, page = }) opens another
     -- module's specific page instead of one of its own.
