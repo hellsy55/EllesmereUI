@@ -230,6 +230,10 @@ class TreeTests(unittest.TestCase):
                 if name and source != omit:
                     data = (self.root / source).read_bytes()
                     output.writestr(name, change(source, data) if change else data)
+            for parent in sorted({str(Path(mapped(source)).parent).replace('\\', '/')
+                                  for source in self.classes if mapped(source)}):
+                for file in ('First.lua', 'Second.lua'):
+                    output.writestr(f'{parent}/{file}', b'')
             if extra:
                 output.writestr(*extra)
         return archive

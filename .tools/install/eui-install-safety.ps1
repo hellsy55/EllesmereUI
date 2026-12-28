@@ -115,9 +115,16 @@ function Get-EuiPreparedFolders {
         if (-not $tocs.Count) { throw "Prepared addon has no TOC: '$($folder.Name)'." }
         foreach ($toc in $tocs) {
             $references = 0
-            foreach ($line in [IO.File]::ReadAllLines($toc.FullName)) {
+            $lines = [IO.File]::ReadAllLines($toc.FullName)
+            $clients = @('standard', 'camelot')
+            $restriction = @($lines | Where-Object { $_ -match '^##\s*AllowLoadGameType\s*:' })
+            if ($restriction.Count -eq 1 -and $restriction[0] -match '^##\s*AllowLoadGameType\s*:\s*(standard|camelot)\s*$') {
+                $clients = @($Matches[1])
+            }
+            foreach ($line in $lines) {
                 $reference = ($line -replace '\s+\[.*\]\s*$', '').Trim()
                 if (-not $reference -or $reference.StartsWith('#')) { continue }
+                $references++
                 $parts = $reference.Replace('/', '\').Split('\')
                 if ($parts.Count -eq 3 -and $parts[0] -ceq '..' -and
                     $parts[1] -ceq 'EllesmereUILocales' -and $parts[2] -cmatch '^[a-z]{2}[A-Z]{2}_GameNames\.lua$') {
@@ -127,8 +134,16 @@ function Get-EuiPreparedFolders {
                     foreach ($part in $parts) { Assert-EuiName $part }
                     $file = Join-Path $folder.FullName ($reference.Replace('\', '/'))
                 }
+                $allowed = @('standard', 'camelot')
+                $excluded = @()
+                if ($line -match '\[AllowLoadGameType\s+((?:standard|camelot)(?:[\s,]+(?:standard|camelot))*)\s*\]') {
+                    $allowed = $Matches[1] -split '[\s,]+'
+                }
+                if ($line -match '\[ExcludeLoadGameType\s+((?:standard|camelot)(?:[\s,]+(?:standard|camelot))*)\s*\]') {
+                    $excluded = $Matches[1] -split '[\s,]+'
+                }
+                if (-not @($clients | Where-Object { $_ -in $allowed -and $_ -notin $excluded }).Count) { continue }
                 if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { throw "Incomplete addon '$($folder.Name)': missing '$reference'." }
-                $references++
             }
             if (-not $references) { throw "Empty addon TOC: '$($toc.FullName)'." }
         }

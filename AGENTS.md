@@ -37,6 +37,10 @@ At entry to any EllesmereUI task in confirmed Codex Cloud, read [Cloud task pref
 
 ## Installer ZIP naming and incremental delivery
 
+Read and apply [distribution integrity](.agents/references/distribution-integrity.md)
+for both maintained destinations before integration, staged review, publication
+or ZIP delivery. PR Sandbox Testing uses the same baseline and candidate gates.
+
 For EUI changes delivered for in-game testing or manual commit, read and follow [incremental ZIP delivery](.agents/references/incremental-zip-delivery.md) before building or recommending an artifact. The reference owns purpose selection, cumulative scope, branch-specific bases, packaging, and operational compatibility. Ordinary branch synchronization and the local install menu retain their existing workflows. Apply the installer naming and branch rules to every EUI export, including standalone Local/Cloud requests, normal updates, Upstream Testing, PR Sandbox Testing and portable exports.
 
 ## Delegation

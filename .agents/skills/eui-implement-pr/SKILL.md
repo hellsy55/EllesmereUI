@@ -20,6 +20,11 @@ resolve or reuse the frozen `lua_runtime` through the shared maintenance context
 and Cloud, run `<python_runtime> -B .tools/options_layout.py --preflight` before
 application. Read-only PR evaluation does not require these runtimes.
 
+Follow [distribution integrity](../../references/distribution-integrity.md)
+before applying the PR and on the exact final candidate, including disposable
+PR Sandbox Testing candidates. Use the reviewed PR base and head for the
+removal audit and the actual destination for the baseline gate.
+
 On the final integrated tree, run
 `<python_runtime> -B .tools/options_layout.py --validate` and guardrails with
 the pinned runtimes before staged review, commit or publication. Missing runtime
@@ -52,9 +57,9 @@ If declined, finish normally. If accepted, use the branch-specific name and prot
 only final contents of eligible added or modified runtime files from that net
 diff, with real addon folders ready for extraction over `Interface/AddOns`.
 Exclude unchanged files, infrastructure, documentation, AGENTS, tooling, and all
-noninstallable files. Do not encode deletions or add artificial entries; list
-deleted installable paths separately for manual removal. Do not generate an
-empty ZIP, make another commit/push, or install the artifact.
+noninstallable files. Encode eligible distributed removals through the existing
+installer manifest and verify reconstruction. Withhold unsupported deletion
+routes. Do not generate an empty ZIP, make another commit/push, or install the artifact.
 
 When an installer is actually generated, preserve normal Codex artifact delivery
 and upload the same final local file through the official Google Drive

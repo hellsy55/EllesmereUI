@@ -193,6 +193,10 @@ corrected ZIP with the revised summary and fresh verification evidence.
 
 ## Verify and report
 
+Apply the [distribution and deletion checkpoints](distribution-integrity.md)
+before generating or delivering either ZIP. Verify exact reconstruction against
+the independent Git or prepared AddOns snapshots for the selected purpose.
+
 Use native Git to verify the destination clone's origin, active branch, exact
 base object and ancestry to HEAD. Compare every affected path against the base,
 HEAD, actual checkout and index, accounting for Git filters, unrelated edits

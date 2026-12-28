@@ -11,6 +11,7 @@ import zipfile
 
 import normalize_tocs as tocs
 from check_lib_updates import parse_externals, package_ignores
+from distribution_integrity import check_load_graph
 
 PACKAGER_REF = 'e50a250f8705041e40f2fa1ddcb280a686d65aa0'
 PACKAGER_SHA256 = '59b15a8d851b09e6d0fdec702aec91331b9b49d84dbe778da6c621b48f268703'
@@ -37,8 +38,8 @@ def git(root, *args):
     return result.stdout.decode('utf-8').strip()
 
 
-def check_source(root, target, *, for_release=False):
-    policy, classification = tocs.load_policy()
+def check_source(root, target, *, for_release=False, policy_path=None):
+    policy, classification = tocs.load_policy(policy_path) if policy_path else tocs.load_policy()
     if for_release:
         tocs.require_confirmed_interface(policy, target)
     errors, changes = tocs.plan(root, policy, classification, target)
@@ -156,6 +157,9 @@ def check_archive(root, target, archive):
         for name, (_, kind) in expected.items():
             if kind != 'embedded' and name not in seen:
                 errors.append('Missing packaged manifest: ' + name)
+        if not errors:
+            errors.extend(check_load_graph({name for name in names if not name.endswith('/')},
+                                           package.read, {name: kind for name, (_, kind) in expected.items()}))
     if errors:
         raise ValueError('\n'.join(errors))
     print(f'Archive validated: {archive}; {len(seen)} suite/embedded manifests; '
