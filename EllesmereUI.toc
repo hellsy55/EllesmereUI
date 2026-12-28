@@ -87,7 +87,6 @@ EllesmereUI_Profiles.lua
 EllesmereUI_PartyMode.lua
 # Addon Manager: optional, account defaults and per-character overrides
 EllesmereUI_AddonManager.lua
-EllesmereUI_WispAndRuin.lua
 EUI_MacroFactory.lua
 EUI_UnlockMode_PointAnchors.lua
 EUI_UnlockMode.lua
