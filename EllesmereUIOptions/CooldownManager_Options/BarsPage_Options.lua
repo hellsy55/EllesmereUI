@@ -1389,8 +1389,10 @@ local function BuildCDMBarsPage(pageName, parent, yOffset)
 
     if not isFocusKick then
     hdr, h = W:SectionHeader(parent, "BAR LAYOUT", y);  y = y - h
-    -- The selected bar's mover (the key is read at the click).
-    EllesmereUI.BuildSectionUnlockJump(hdr, { key = function() return "CDM_" .. BD().key end })
+    -- The selected bar's mover (the key is read at the click); a bar on the cursor has none.
+    EllesmereUI.BuildSectionUnlockJump(hdr, { key = function() return "CDM_" .. BD().key end,
+        disabled = function() return BD().anchorTo == "mouse" end,
+        disabledTooltip = "Anchor to Cursor", requireState = "disabled" })
 
     -- Row 1: (Sync) Visibility. Mouseover stays structurally absent for CDM bars
     -- (noMouseover), matching the old VIS_VALUES_CDM list.
@@ -2320,12 +2322,7 @@ local function BuildCDMBarsPage(pageName, parent, yOffset)
         local function ApplyBorder()
             ns.RefreshCDMIconAppearance(BD().key); Refresh(); UpdateCDMPreview()
         end
-        local function ClassRGB()
-            local _, classFile = UnitClass("player")
-            local cc = classFile and RAID_CLASS_COLORS and RAID_CLASS_COLORS[classFile]
-            if cc then return cc.r, cc.g, cc.b end
-            return 1, 1, 1
-        end
+        local function ClassRGB() return EllesmereUI.PlayerClassRGB(EllesmereUI.GetOwnClassColor) end
         local function Blizz() return EllesmereUI.BlizzStyle.Get("cdmicons") end
         local function IsNone() return (BD().borderThickness or "thin") == "none" or Blizz() end
         EllesmereUI.BuildInlineSwatches(rgn, {
@@ -2451,6 +2448,12 @@ local function BuildCDMBarsPage(pageName, parent, yOffset)
                   end),
             },
         })
+    end
+
+    -- After undo or redo restored a shape pick (undoDeep on both shape rows:
+    -- the pick also writes the zoom, the border and the active state).
+    local function ShapeUndone()
+        ns.BuildAllCDMBars(); Refresh(); UpdateCDMPreviewAndResize()
     end
 
     -- Shape dropdown values
@@ -2587,6 +2590,7 @@ local function BuildCDMBarsPage(pageName, parent, yOffset)
                       return "This option requires the Border Style to be set to Solid"
                   end
               end,
+              undoDeep=BD, undoCogShallow=true, undoAfter=ShapeUndone,
               getValue=function() return BD().iconShape or "none" end,
               setValue=function(v)
                   -- The shape and its side writes: ns.CDMO_PickIconShape.
@@ -2851,6 +2855,7 @@ local function BuildCDMBarsPage(pageName, parent, yOffset)
                         b.borderBehind = bh
                         b.borderR = br; b.borderG = bg; b.borderB = bb; b.borderA = ba
                         b.borderClassColor = cc
+                        CopyGradientKeys(bd, b, "border")
                     end)
                     ns.BuildAllCDMBars(); Refresh(); UpdateCDMPreview(); EllesmereUI:RefreshPage()
                 end,
@@ -3138,6 +3143,7 @@ local function BuildCDMBarsPage(pageName, parent, yOffset)
                     b.borderBehind = bh
                     b.borderR = br; b.borderG = bg; b.borderB = bb; b.borderA = ba
                     b.borderClassColor = cc
+                    CopyGradientKeys(bd, b, "border")
                 end)
                 ns.BuildAllCDMBars(); Refresh(); UpdateCDMPreview(); EllesmereUI:RefreshPage()
             end,
@@ -3234,6 +3240,7 @@ local function BuildCDMBarsPage(pageName, parent, yOffset)
                     return "This option requires the Border Style to be set to Solid"
                 end
             end,
+            undoDeep=BD, undoCogShallow=true, undoAfter=ShapeUndone,
             getValue=function() return BD().iconShape or "none" end,
             setValue=function(v)
                 -- The shape and its side writes: ns.CDMO_PickIconShape.
@@ -3746,7 +3753,9 @@ local function BuildCDMBarsPage(pageName, parent, yOffset)
                 EllesmereUI.BuildSyncIcon({
                     region = panGlowRow._leftRegion,
                     undoBarrier = true,   -- also writes Nameplates and other bars' stores
-                    tooltip = "Apply this pandemic glow to Nameplates, all CDM bars, and tracking bars. A surface that can't show a style uses its closest match.",
+                    tooltip = EllesmereUI._IS_STANDALONE
+                        and "Apply this pandemic glow to all CDM bars and tracking bars. A surface that can't show a style uses its closest match."
+                        or "Apply this pandemic glow to Nameplates, all CDM bars, and tracking bars. A surface that can't show a style uses its closest match.",
                     isSynced = function()
                         return EllesmereUI.IsPandemicGlowSyncedToAll(EllesmereUI.PandemicPayloadFromCdmBar(BD()), { skipCdmKey = barKey })
                     end,
@@ -4070,6 +4079,27 @@ local function BuildCDMBarsPage(pageName, parent, yOffset)
               EllesmereUI:RefreshPage()
           end }
 
+    -- Type /cd to open Blizzard CDM (global): the suite's row for this
+    -- account-wide key is on the Quality of Life page, which a standalone
+    -- does not have. It closes the section. The command is registered as the
+    -- addon loads, so a change reloads.
+    local slashCfg = EllesmereUI._IS_STANDALONE and { type="toggle", text="Type /cd to open Blizzard CDM (global)",
+          undoReload=true, noCapture=true,
+          getValue=function()
+              return EllesmereUIDB and EllesmereUIDB.blizzCDMSlash == true
+          end,
+          setValue=function(v)
+              if not EllesmereUIDB then return end
+              EllesmereUIDB.blizzCDMSlash = v and true or nil
+              EllesmereUI:ShowConfirmPopup({
+                  title       = "Reload Required",
+                  message     = "The /cd change applies after a UI reload.",
+                  confirmText = "Reload Now",
+                  cancelText  = "Later",
+                  reload      = true,
+              })
+          end } or nil
+
     -- Cooldown/utility bars only: buff bars have no cooldown edge. Bar Strata
     -- Build the remaining controls in order so conditional settings share rows.
     -- WoW Forever closes with Show Non-On Use Trinkets (retail places it beside
@@ -4091,6 +4121,7 @@ local function BuildCDMBarsPage(pageName, parent, yOffset)
     end
     extraSlots[#extraSlots + 1] = glowCombatCfg
     if EllesmereUI.IS_FOREVER then extraSlots[#extraSlots + 1] = trinketCfg end
+    if slashCfg then extraSlots[#extraSlots + 1] = slashCfg end
     for i = 1, #extraSlots, 2 do
         _, h = W:DualRow(parent, y, extraSlots[i], extraSlots[i + 1] or EllesmereUI.BlankRowCfg());  y = y - h
     end

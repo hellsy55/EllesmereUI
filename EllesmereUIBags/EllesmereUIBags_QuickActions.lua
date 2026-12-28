@@ -293,6 +293,7 @@ function SetActive(on)
         if EUI_Bags._pinSelectMode then internals.ExitPinSelectMode() end
         if EUI_Bags._assignSelectMode then internals.ExitAssignSelectMode() end
         if ns.ProtectModeOff then ns.ProtectModeOff() end
+        if ns.SortLockModeOff then ns.SortLockModeOff() end
     end
     active = on or nil
     StopHover()

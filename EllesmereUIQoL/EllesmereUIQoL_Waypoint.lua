@@ -320,14 +320,13 @@ local function ParseOne(part)
 end
 
 local slashName = "/euiway"  -- "/way" once registered under it
+local CLEAR = { clear = true, reset = true, remove = true }
 
 -- Several destinations in one line: separated by ";" or pasted back to back
 -- ("/way A /way B").
 local function HandleWay(msg, linksOnly, silent, quietInvalid)
     msg = strtrim(msg or "")
-    local word = msg:lower()
-    if word == "clear" or word == "reset" or word == "remove" then
-        -- Link-only Paste must never clear an active route.
+    if CLEAR[msg:lower()] then
         if linksOnly then return end
         listed = nil
         SyncArrival()
@@ -335,17 +334,22 @@ local function HandleWay(msg, linksOnly, silent, quietInvalid)
         return
     end
     msg = msg:gsub("/[Ee][Uu][Ii][Ww][Aa][Yy]%f[%s%z]", ";"):gsub("/[Ww][Aa][Yy]%f[%s%z]", ";")
-    local specs = {}
+    local specs, unread = {}, {}
     for part in msg:gmatch("[^;]+") do
         local spec = ParseOne(part)
-        if spec then specs[#specs + 1] = spec end
-    end
-    -- The usage line only when nothing parsed: a destination that parsed and
-    -- then failed has printed its own reason.
-    if #specs == 0 then
-        if not quietInvalid then
-            Say(EllesmereUI.L("Usage:") .. " " .. slashName .. " [#mapID | zone] x y [description] [; ...]")
+        if spec then
+            specs[#specs + 1] = spec
+        else
+            -- A clear among others needs no word: the new list replaces the old one anyway.
+            part = strtrim(part)
+            if part ~= "" and not CLEAR[part:lower()] then unread[#unread + 1] = part end
         end
+    end
+    -- The usage line only for a destination that could not be read: one that
+    -- parsed and then failed has printed its own reason.
+    local usage = EllesmereUI.L("Usage:") .. " " .. slashName .. " [#mapID | zone] x y [description] [; ...]"
+    if #specs == 0 then
+        if not quietInvalid and not silent then Say(usage) end
         return
     end
     local dests = {}
@@ -365,6 +369,10 @@ local function HandleWay(msg, linksOnly, silent, quietInvalid)
         end
     end
     if #dests > 0 then ShowDestinations(dests, linksOnly, silent) end
+    if #unread > 0 and not quietInvalid and not silent then
+        EUI.PrintError(slashName .. " " .. table.concat(unread, " ; "))
+        Say(usage)
+    end
 end
 -- Paste can display one independent Blizzard worldmap link per valid /way
 -- even when the command belongs to TomTom or another addon. This read-only

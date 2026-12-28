@@ -14,7 +14,7 @@ if EUI_CLIENT_BLOCKED then return end -- pre-12.1 client failsafe (EllesmereUI_C
 --  shared with Cursor/BattleRes/Bloodlust: each NewDB merges its own defaults
 --  into the SAME profile table, repointed by the profile system on swap.
 -------------------------------------------------------------------------------
-if not (EllesmereUI and EllesmereUI._ModuleNS and EllesmereUI.NewCombatQueue and EllesmereUI.SetFramePlacer and EllesmereUI.RAID_PREP_IDS and EllesmereUI.SetFontFamily and EllesmereUI.CharData and EllesmereUI.IsZeroValue and EllesmereUI.PlainString and EllesmereUI.IsSecret and EllesmereUI.Gradient and EllesmereUI.GetBorderGradientPainter and EllesmereUI.GradientEndColor and EllesmereUI.CropHeight and EllesmereUI.CropTexCoords and EllesmereUI.RoundAuraCorners and EllesmereUI.TrackRoundedBorderColor and EllesmereUI.RoundCorners and EllesmereUI.RoundedStyleOK and EllesmereUI.MakeTooltipLook and EllesmereUI.ShowTooltipFrame and EllesmereUI.HideTooltipFrame and EllesmereUI.TooltipFontScale and EllesmereUI.Motion and EllesmereUI.Motion.Toast and EllesmereUI.CloseWindow and EllesmereUI.AbbrevDungeon and EllesmereUI.GetUpgradeTrack and EllesmereUI.GetCraftedTrackColor and EllesmereUI.UPGRADE_TRACK_COLORS and EllesmereUI.BindLabel and EllesmereUI.ParseKeystoneLink and EllesmereUI.ItemLevelRGB and EllesmereUI.JUNK_BADGE and EllesmereUI._IsItemKnown and EllesmereUI._SetKnownItemsActive and EllesmereUI._RegisterKnownItemsChanged and EllesmereUI._NotifyKnownItemsColorChanged and EllesmereUI._SyncKnownItemsColor and EllesmereUI._KNOWN_ITEM_COLOR and EllesmereUI.UnlockAnchorPlaces) then EUI_CLIENT_BLOCKED = true; return end -- stale-parent guard (the Raid Tools tip takes the tooltip look and its show and hide through MakeTooltipLook, ShowTooltipFrame, HideTooltipFrame and TooltipFontScale; the Upgrade Calculator's close fades it out through CloseWindow, and its toggle and opens ask Motion whether it is fading out; the level-up toast animates through Motion.Toast):a partially updated install (old parent, new child) goes dormant via the line-1 failsafe instead of erroring (the Shifter's loot windows use the parent's frame placer; Raid Buff Check reads the parent's buff lists; the group death alert, /keys and Raid Buff Check names take the parent's font families; its per-character data is in the parent's roster: CharData; Self Combat Text's power gains read the parent's secret helpers: IsZeroValue, PlainString, IsSecret; the loot roll timer bar's fill and the Battle Res and Bloodlust shape outlines paint their Gradients through the parent's Gradient painter, their edge borders through its GetBorderGradientPainter, their End modes through its GradientEndColor; the Battle Res and Bloodlust icons take their Adjust Crop from its CropHeight and CropTexCoords and their Corner Radius from its RoundAuraCorners and TrackRoundedBorderColor; the loot roll bars round through its RoundCorners and RoundedStyleOK)
+if not (EllesmereUI and EllesmereUI._ModuleNS and EllesmereUI.NewCombatQueue and EllesmereUI.SetFramePlacer and EllesmereUI.RAID_PREP_IDS and EllesmereUI.SetFontFamily and EllesmereUI.CharData and EllesmereUI.IsZeroValue and EllesmereUI.PlainString and EllesmereUI.IsSecret and EllesmereUI.Gradient and EllesmereUI.GetBorderGradientPainter and EllesmereUI.GradientEndColor and EllesmereUI.CropHeight and EllesmereUI.CropTexCoords and EllesmereUI.RoundAuraCorners and EllesmereUI.TrackRoundedBorderColor and EllesmereUI.RoundCorners and EllesmereUI.RoundedStyleOK and EllesmereUI.MakeTooltipLook and EllesmereUI.ShowTooltipFrame and EllesmereUI.HideTooltipFrame and EllesmereUI.TooltipFontScale and EllesmereUI.Motion and EllesmereUI.Motion.Toast and EllesmereUI.CloseWindow and EllesmereUI.AbbrevDungeon and EllesmereUI.GetUpgradeTrack and EllesmereUI.GetCraftedTrackColor and EllesmereUI.UPGRADE_TRACK_COLORS and EllesmereUI.BindLabel and EllesmereUI.ParseKeystoneLink and EllesmereUI.ItemLevelRGB and EllesmereUI.JUNK_BADGE and EllesmereUI._IsItemKnown and EllesmereUI._SetKnownItemsActive and EllesmereUI._RegisterKnownItemsChanged and EllesmereUI._NotifyKnownItemsColorChanged and EllesmereUI._SyncKnownItemsColor and EllesmereUI._KNOWN_ITEM_COLOR and EllesmereUI.UnlockAnchorPlaces and EllesmereUI.GetOwnClassColor and EllesmereUI.OnClassColorChanged and EllesmereUI.CoinString) then EUI_CLIENT_BLOCKED = true; return end -- stale-parent guard (the Raid Tools tip takes the tooltip look and its show and hide through MakeTooltipLook, ShowTooltipFrame, HideTooltipFrame and TooltipFontScale; the Upgrade Calculator's close fades it out through CloseWindow, and its toggle and opens ask Motion whether it is fading out; the level-up toast animates through Motion.Toast):a partially updated install (old parent, new child) goes dormant via the line-1 failsafe instead of erroring (the Shifter's loot windows use the parent's frame placer; Raid Buff Check reads the parent's buff lists; the group death alert, /keys and Raid Buff Check names take the parent's font families; its per-character data is in the parent's roster: CharData; Self Combat Text's power gains read the parent's secret helpers: IsZeroValue, PlainString, IsSecret; the loot roll timer bar's fill and the Battle Res and Bloodlust shape outlines paint their Gradients through the parent's Gradient painter, their edge borders through its GetBorderGradientPainter, their End modes through its GradientEndColor; the Battle Res and Bloodlust icons take their Adjust Crop from its CropHeight and CropTexCoords and their Corner Radius from its RoundAuraCorners and TrackRoundedBorderColor; the loot roll bars round through its RoundCorners and RoundedStyleOK)
 local QOL_ADDON_NAME, ns = ...
 EllesmereUI._ModuleNS["EllesmereUIQoL"] = ns  -- LOD options files read this module ns via the registry
 ns.CombatQueue = EllesmereUI.NewCombatQueue(CreateFrame("Frame"))
@@ -607,11 +607,15 @@ qolFrame:SetScript("OnEvent", function(self)
         end
         local function BankOpen()
             if not (C_PlayerInteractionManager and C_PlayerInteractionManager.IsInteractingWithNpcOfType) then return false end
-            -- Both bank types: character banker and the warband (account) bank.
+            -- Every bank: character banker, the warband (account) bank and the guild bank.
             local PIT, IsAt = Enum.PlayerInteractionType, C_PlayerInteractionManager.IsInteractingWithNpcOfType
             -- some bankers open the character bank as CharacterBanker
             return (IsAt(PIT.Banker) or (PIT.CharacterBanker and IsAt(PIT.CharacterBanker))
-                or IsAt(PIT.AccountBanker)) and true or false
+                or IsAt(PIT.AccountBanker) or IsAt(PIT.GuildBanker)) and true or false
+        end
+        -- An open trade turns UseContainerItem into putting the item in the offer.
+        local function TradeOpen()
+            return (TradeFrame and TradeFrame:IsShown()) and true or false
         end
         -- "Exclude Warbound Containers": checks the item's own bind type
         -- instead of asking the bank if it would accept a deposit right now --
@@ -727,6 +731,7 @@ qolFrame:SetScript("OnEvent", function(self)
                 -- MAIL_CLOSED no longer fires on retail (kept for older clients) -- interaction-manager HIDE drives resume.
                 containerFrame:RegisterEvent("MAIL_CLOSED")
                 containerFrame:RegisterEvent("BANKFRAME_CLOSED")
+                containerFrame:RegisterEvent("TRADE_CLOSED")
                 if C_PlayerInteractionManager then
                     containerFrame:RegisterEvent("PLAYER_INTERACTION_MANAGER_FRAME_HIDE")
                 end
@@ -756,6 +761,7 @@ qolFrame:SetScript("OnEvent", function(self)
                 containerFrame:UnregisterEvent("MERCHANT_CLOSED")
                 containerFrame:UnregisterEvent("MAIL_CLOSED")
                 containerFrame:UnregisterEvent("BANKFRAME_CLOSED")
+                containerFrame:UnregisterEvent("TRADE_CLOSED")
                 if C_PlayerInteractionManager then
                     containerFrame:UnregisterEvent("PLAYER_INTERACTION_MANAGER_FRAME_HIDE")
                 end
@@ -806,6 +812,7 @@ qolFrame:SetScript("OnEvent", function(self)
             if not skipMerchantGate and MerchantOpen() then return end
             if not skipMailGate and MailOpen() then return end
             if not skipBankGate and BankOpen() then return end
+            if TradeOpen() then return end
             if PlayerIsCasting() then _missedScan = true; return end
             -- Loot window up: LOOT_CLOSED restarts once the payout container leaves the bag.
             if _lootOpen then return end
@@ -845,7 +852,8 @@ qolFrame:SetScript("OnEvent", function(self)
                 _openBusy = false
                 if (madeProgress or _missedScan) and IsEnabled()
                     and not InCombatLockdown()
-                    and not MerchantOpen() and not MailOpen() and not BankOpen() and not _lootOpen then
+                    and not MerchantOpen() and not MailOpen() and not BankOpen()
+                    and not TradeOpen() and not _lootOpen then
                     _missedScan = false
                     C_Timer.After(0.3, function() ScanAndOpen(false, false, false) end)
                 end
@@ -855,7 +863,8 @@ qolFrame:SetScript("OnEvent", function(self)
             local function step(idx)
                 if myGen ~= _cycleGen then return end
                 if idx > #toOpen then return finish() end
-                if not IsEnabled() or InCombatLockdown() or MerchantOpen() or MailOpen() or BankOpen() then return finish() end
+                if not IsEnabled() or InCombatLockdown() or MerchantOpen() or MailOpen() or BankOpen()
+                    or TradeOpen() then return finish() end
                 -- Re-checked per step: the cycle paces itself across seconds of timers, so a cast can start long after the entry gate passed.
                 if PlayerIsCasting() then _missedScan = true; return finish() end
                 -- Loot window opened mid-cycle: stop; LOOT_CLOSED restarts cleanly.
@@ -997,6 +1006,11 @@ qolFrame:SetScript("OnEvent", function(self)
                 C_Timer.After(0.5, function() ScanAndOpen(false, false, true) end)
                 return
             end
+            if event == "TRADE_CLOSED" then
+                -- Settle first: a traded item is still arriving, and Blizzard's window may not have hidden yet.
+                C_Timer.After(0.5, function() ScanAndOpen(false) end)
+                return
+            end
             if event == "MAIL_CLOSED" then
                 -- Legacy, doesn't fire on retail (kept for older clients).
                 C_Timer.After(0.5, function() ScanAndOpen(false, true, false) end)
@@ -1008,9 +1022,9 @@ qolFrame:SetScript("OnEvent", function(self)
                     C_Timer.After(0.5, function() ScanAndOpen(false, true, false) end)
                 elseif interactionType == Enum.PlayerInteractionType.Banker
                     or interactionType == Enum.PlayerInteractionType.CharacterBanker
-                    or interactionType == Enum.PlayerInteractionType.AccountBanker then
-                    -- AccountBanker: the warband bank signals its own type, and
-                    -- BankOpen() gates both (same BankFrame).
+                    or interactionType == Enum.PlayerInteractionType.AccountBanker
+                    or interactionType == Enum.PlayerInteractionType.GuildBanker then
+                    -- The warband and guild banks signal their own types; BankOpen() gates them all.
                     C_Timer.After(0.5, function() ScanAndOpen(false, false, true) end)
                 end
                 return
@@ -1134,7 +1148,7 @@ qolFrame:SetScript("OnEvent", function(self)
             trainBtn:SetScript("OnEnter", function(self)
                 local n, gold = TrainableSummary()
                 if n <= 0 then return end
-                local goldStr = C_CurrencyInfo.GetCoinTextureString(gold)
+                local goldStr = EllesmereUI.CoinString(gold)
                 local msg = (n == 1)
                     and EllesmereUI.Lf("Learn %1$d skill for %2$s", n, goldStr)
                     or  EllesmereUI.Lf("Learn %1$d skills for %2$s", n, goldStr)
@@ -1281,7 +1295,7 @@ qolFrame:SetScript("OnEvent", function(self)
     -- (L translates g/s -> o/a in frFR; copper "c" is untranslated).
     local function RepairCostString(cost)
         if EllesmereUIDB and EllesmereUIDB.repairCoinIcons then
-            return C_CurrencyInfo.GetCoinTextureString(cost)
+            return EllesmereUI.CoinString(cost)
         end
         local g = floor(cost / 10000)
         local s = floor((cost % 10000) / 100)
@@ -1473,22 +1487,29 @@ qolFrame:SetScript("OnEvent", function(self)
         end
     end
 
-    local function StartRepairTopUp(remainCost)
+    -- onAnswer: the bill has not moved since the guild was asked, so its answer may still be on
+    -- the way. Runs once the bill moves. With own gold for the whole bill the answer clears it
+    -- whoever pays, so nothing is paid here before the deadline.
+    local function StartRepairTopUp(remainCost, onAnswer)
         CancelRepairTopUp()
         if not repairTopUp then
             repairTopUp = CreateFrame("Frame", "EUI_RepairTopUp", UIParent)
         end
         local gen = repairTopUpGen
         local settled = false
+        local holdOff = onAnswer and GetMoney() >= remainCost
 
         local function Finish(afford)
             settled = true
             CancelRepairTopUp()
+            repairWatcher:UnregisterAllEvents()
             -- Giving up isn't the same as being broke: gold still in pocket is nobody's fault.
             if not afford then
+                repairWatchSweep = nil  -- the visit is over, so is a sweep still on hold
                 if GetMoney() < remainCost then ReportRepairBroke() end
                 return
             end
+            ReleaseJunkSweep()
             -- Re-read: seconds have passed, player may have repaired by hand, so the armed figure can't be trusted.
             local nowCost, stillNeed = GetRepairAllCost()
             if not (stillNeed and nowCost > 0) then return end
@@ -1501,7 +1522,17 @@ qolFrame:SetScript("OnEvent", function(self)
             -- MERCHANT_CLOSED rather than merchantOpen: two frames listening for
             -- the same event have no defined order, so the flag may not be down yet
             if event == "MERCHANT_CLOSED" or not CanMerchantRepair() then return Finish(false) end
-            if GetMoney() >= remainCost then return Finish(true) end
+            if onAnswer then
+                local bill, stillNeed = GetRepairAllCost()
+                if not stillNeed or bill < remainCost then
+                    settled = true
+                    CancelRepairTopUp()
+                    return onAnswer()
+                end
+            end
+            local deadline = event == "DEADLINE"
+            if GetMoney() >= remainCost and (deadline or not holdOff) then return Finish(true) end
+            if deadline then Finish(false) end
         end
 
         Poll()
@@ -1509,10 +1540,8 @@ qolFrame:SetScript("OnEvent", function(self)
         repairTopUp:SetScript("OnEvent", Poll)
         repairTopUp:RegisterEvent("PLAYER_MONEY")
         repairTopUp:RegisterEvent("MERCHANT_CLOSED")
-        C_Timer.After(TOPUP_WINDOW, function()
-            if settled or gen ~= repairTopUpGen then return end
-            Finish(false)
-        end)
+        if onAnswer then repairTopUp:RegisterEvent("UPDATE_INVENTORY_DURABILITY") end
+        C_Timer.After(TOPUP_WINDOW, function() Poll(nil, "DEADLINE") end)
     end
 
     local function OnRepairWatchEvent()  -- PLAYER_MONEY: accumulate only, never decide
@@ -1527,11 +1556,13 @@ qolFrame:SetScript("OnEvent", function(self)
         repairWatchLast = now
     end
 
-    -- One timer settles everything: resolving early on a big-enough deduction would
-    -- misread an unrelated purchase as paying the whole bill, and MERCHANT_CLOSED
-    -- could fire before an in-flight deduction lands. sweep is the junk sweep this
-    -- watch holds back, released on the debit or here at the latest; a watch
-    -- superseded by a new merchant never gets this far, which is correct (that merchant holds its own).
+    -- Settles half a second after asking: resolving early on a big-enough deduction
+    -- would misread an unrelated purchase as paying the whole bill, and MERCHANT_CLOSED
+    -- could fire before an in-flight deduction lands. A bill that has not moved by then
+    -- is unanswered: the waiter above watches it, and the same half second runs from the
+    -- answer. sweep is the junk sweep this watch holds back, released on the debit or
+    -- here; a watch superseded by a new merchant never gets this far, which is correct
+    -- (that merchant holds its own).
     local function StartRepairWatch(cost, moneyBefore, guildFunds, sweep)
         if not repairWatcher then
             repairWatcher = CreateFrame("Frame", "EUI_RepairWatcher", UIParent)
@@ -1547,11 +1578,17 @@ qolFrame:SetScript("OnEvent", function(self)
         repairWatcher:RegisterEvent("PLAYER_MONEY")
 
         local gen = repairWatchGen
-        C_Timer.After(0.5, function()
+        local function Settle()
             if gen ~= repairWatchGen then return end
-            repairWatcher:UnregisterAllEvents()
             local remainCost, stillNeed = GetRepairAllCost()
             if not (stillNeed and remainCost > 0) then remainCost = 0 end
+
+            if remainCost >= cost then
+                -- Short of gold, the sweep's income may be what pays, so it is not held for the answer.
+                if GetMoney() < remainCost then ReleaseJunkSweep() end
+                return StartRepairTopUp(remainCost, function() C_Timer.After(0.5, Settle) end)
+            end
+            repairWatcher:UnregisterAllEvents()
 
             local own = repairWatchOut
             local paid = cost - remainCost
@@ -1571,7 +1608,8 @@ qolFrame:SetScript("OnEvent", function(self)
             -- Release before handing the remainder over: funds can run dry mid-bill and the sweep's income is what the top-up waits for.
             ReleaseJunkSweep()
             if remainCost > 0 then StartRepairTopUp(remainCost) end
-        end)
+        end
+        C_Timer.After(0.5, Settle)
     end
 
     local merchantFrame = CreateFrame("Frame", "EUI_MerchantHandler", UIParent)
@@ -5123,7 +5161,7 @@ do
         local useClass = Get(which == "leave" and "combatAlertLeaveUseClassColor" or "combatAlertEnterUseClassColor")
         if useClass then
             local _, classToken = UnitClass("player")
-            local c = classToken and RAID_CLASS_COLORS and RAID_CLASS_COLORS[classToken]
+            local c = classToken and EllesmereUI.GetOwnClassColor(classToken)
             if c then return c.r, c.g, c.b end
         end
         local c = Get(which == "leave" and "combatAlertLeaveColor" or "combatAlertEnterColor")

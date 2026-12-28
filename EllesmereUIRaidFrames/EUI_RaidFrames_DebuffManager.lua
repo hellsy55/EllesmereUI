@@ -2961,6 +2961,10 @@ function ns.DM_ApplyDebuffConfig(container, d, s, styleKey)
     for i = 1, #recs do
         local r = recs[i]
         r.gkey = GroupKey(AK, r)
+        -- Its place in the row, set on every layout pass below: a group declared
+        -- later in the session (a Size, one more filter) stands where a login
+        -- declares it, not behind the others. The base's cc group comes first (1).
+        r.order = i + 1
         if r.deadOnly then deadRec = r end
         if r.tile then
             local id = r.tile.id
@@ -3036,6 +3040,7 @@ function ns.DM_ApplyDebuffConfig(container, d, s, styleKey)
                     elementWidth = recordSize, elementHeight = ns.RFC_IconH(s, recordSize),
                     elementSpacing = s.debuffSpacing or 1,
                     lineSpacing = s.debuffSpacing or 1,
+                    layoutIndex = r.order,
                 })
             elseif r.ccLead then
                 -- The CC row's record form keeps the row's lead (flow order 0 sorts
@@ -3047,6 +3052,7 @@ function ns.DM_ApplyDebuffConfig(container, d, s, styleKey)
                 }
                 container:SetAuraGroupLayout(gkey, leadLayout)
             else
+                layout.layoutIndex = r.order
                 container:SetAuraGroupLayout(gkey, layout)
             end
         end
@@ -3296,8 +3302,10 @@ function ns.DM_ApplyDebuffConfig(container, d, s, styleKey)
                                         elementWidth = recordSize, elementHeight = ns.DM_TileIconH(s, t, recordSize),
                                         elementSpacing = t.spacing or 1,
                                         lineSpacing = t.spacing or 1,
+                                        layoutIndex = r.order,
                                     })
                                 else
+                                    tLayout.layoutIndex = r.order
                                     tc:SetAuraGroupLayout(gkey, tLayout)
                                 end
                             end

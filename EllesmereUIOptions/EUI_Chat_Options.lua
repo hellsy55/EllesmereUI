@@ -1268,6 +1268,23 @@ initFrame:SetScript("OnEvent", function(self)
             rightRgn._lastInline = nil
             EllesmereUI.RegisterWidgetRefresh(cbDDRefresh)
         end
+        -- Inline cog on Sidebar Icons, in a standalone only: the M+ Portals flyout's random
+        -- hearthstone follows an account-wide switch (EllesmereUI.FavoriteHearthPool) whose
+        -- rows in the suite are on the Minimap and DataBars pages. No M+ Portals on WoW Forever.
+        if EllesmereUI._IS_STANDALONE and not EllesmereUI.IS_FOREVER then
+            EllesmereUI.BuildInlineCog(iconOptionsRow._rightRegion, {
+                title = "M+ Portals",
+                rows = {
+                    { type="toggle", label="Prioritize Favorite Hearthstones", noCapture=true,
+                      tooltip="Random hearthstone picks use your Toy Box favorites.",
+                      get=function() return EllesmereUIDB and EllesmereUIDB.prioritizeFavoriteHearthstones or false end,
+                      set=function(v)
+                          if not EllesmereUIDB then return end
+                          EllesmereUIDB.prioritizeFavoriteHearthstones = v or nil
+                      end },
+                },
+            })
+        end
         y = y - h
 
         -- Row 3: Sidebar Icon Size (+ cog: Icon Spacing) | Free Move Icons
@@ -1321,9 +1338,18 @@ initFrame:SetScript("OnEvent", function(self)
             hitBtn:SetFrameLevel(rgn:GetFrameLevel() + 5)
             hitBtn:SetScript("OnEnter", function() resetFS:SetTextColor(1, 0.3, 0.3, 1) end)
             hitBtn:SetScript("OnLeave", function() resetFS:SetTextColor(1, 1, 1, 0.8) end)
-            hitBtn:SetScript("OnClick", function()
-                Set("iconPositions", {})
+            local function ClearIconPositions() Set("iconPositions", {}) end
+            local function ApplyIcons()
                 if ECHAT.ApplySidebarIcons then ECHAT.ApplySidebarIcons() end
+            end
+            hitBtn:SetScript("OnClick", function()
+                -- A transaction, not a plain step: when an icon was dragged again
+                -- since, undo stops here instead of going on to an older change.
+                local ok = EllesmereUI._UndoCommitTransaction(rgn, nil, EllesmereUI.L("Reset"),
+                    DB, ApplyIcons, ClearIconPositions)
+                -- Not recording (an override session): the reset runs without a step.
+                if not ok then ClearIconPositions() end
+                ApplyIcons()
             end)
             local function UpdateResetVis()
                 local on = Cfg("freeMoveIcons")
@@ -1429,7 +1455,7 @@ initFrame:SetScript("OnEvent", function(self)
                   getValue=function() return Cfg("tabHeight") or 24 end,
                   setValue=function(v)
                       Set("tabHeight", v)
-                      if ECHAT.ApplyTabLayout then ECHAT.ApplyTabLayout() end
+                      if ECHAT.ApplyTabPadding then ECHAT.ApplyTabPadding() end
                   end })
             y = y - h
 
@@ -1521,11 +1547,7 @@ initFrame:SetScript("OnEvent", function(self)
                               return (Cfg("tabFontColorActiveMode") or "custom") == "accent" and 1 or .3
                           end },
                         { tooltip="Class Color", hasAlpha=false,
-                          getValue=function()
-                              local _,class=UnitClass("player")
-                              local c=class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
-                              return c and c.r or 1,c and c.g or 1,c and c.b or 1
-                          end,
+                          getValue=function() return EllesmereUI.PlayerClassRGB(EllesmereUI.GetOwnClassColor) end,
                           setValue=function() end,
                           onClick=function() SetMode("class") end,
                           refreshAlpha=function()
@@ -1567,11 +1589,7 @@ initFrame:SetScript("OnEvent", function(self)
                           return (Cfg("tabFontColorMode") or "custom") == "accent" and 1 or .3
                       end },
                     { tooltip="Class Color", hasAlpha=false,
-                      getValue=function()
-                          local _,class=UnitClass("player")
-                          local c=class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
-                          return c and c.r or 1,c and c.g or 1,c and c.b or 1
-                      end,
+                      getValue=function() return EllesmereUI.PlayerClassRGB(EllesmereUI.GetOwnClassColor) end,
                       setValue=function() end,
                       onClick=function() SetMode("class") end,
                       refreshAlpha=function()
@@ -1631,11 +1649,7 @@ initFrame:SetScript("OnEvent", function(self)
                         { id = "class", label = "Class", follows = "Follows your class color",
                           on = function() return Mode() == "class" end,
                           set = function() SetMode("class") end,
-                          color = function()
-                              local _, class = UnitClass("player")
-                              local c = class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
-                              return c and c.r or 1, c and c.g or 1, c and c.b or 1
-                          end },
+                          color = function() return EllesmereUI.PlayerClassRGB(EllesmereUI.GetOwnClassColor) end },
                     }
                     -- The Custom Color as stored (its swatch's color), also while on a mode.
                     startCustom = function()
@@ -1664,11 +1678,7 @@ initFrame:SetScript("OnEvent", function(self)
                         start = function()
                             local mode = Mode()
                             if mode == "accent" then return EllesmereUI.GetAccentColor() end
-                            if mode == "class" then
-                                local _, class = UnitClass("player")
-                                local c = class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
-                                return c and c.r or 1, c and c.g or 1, c and c.b or 1
-                            end
+                            if mode == "class" then return EllesmereUI.PlayerClassRGB(EllesmereUI.GetOwnClassColor) end
                             local c = Cfg(key) or fallback
                             return c.r, c.g, c.b
                         end,
@@ -1749,11 +1759,7 @@ initFrame:SetScript("OnEvent", function(self)
                           return (Cfg(modeKey) or "custom") == "accent" and 1 or .3
                       end },
                     { tooltip="Class Color", hasAlpha=false,
-                      getValue=function()
-                          local _,class=UnitClass("player")
-                          local c=class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
-                          return c and c.r or 1,c and c.g or 1,c and c.b or 1
-                      end,
+                      getValue=function() return EllesmereUI.PlayerClassRGB(EllesmereUI.GetOwnClassColor) end,
                       setValue=function() end,
                       onClick=function() SetMode("class") end,
                       refreshAlpha=function()
@@ -1829,11 +1835,7 @@ initFrame:SetScript("OnEvent", function(self)
                       end,
                       refreshAlpha=function() return UnderlineMode() == "accent" and 1 or .3 end },
                     { tooltip="Class Color", hasAlpha=false,
-                      getValue=function()
-                          local _,cl=UnitClass("player")
-                          local c=cl and RAID_CLASS_COLORS and RAID_CLASS_COLORS[cl]
-                          return c and c.r or 1,c and c.g or 1,c and c.b or 1
-                      end,
+                      getValue=function() return EllesmereUI.PlayerClassRGB(EllesmereUI.GetOwnClassColor) end,
                       setValue=function() end,
                       onClick=function()
                           Set("activeUnderlineColorMode","class")
@@ -2029,7 +2031,7 @@ initFrame:SetScript("OnEvent", function(self)
                       onClick = function() SetMode("accent") end,
                       refreshAlpha = ModeAlpha("accent") },
                     { hasAlpha = false,
-                      getValue = function() local _,cl=UnitClass("player"); local c=cl and RAID_CLASS_COLORS and RAID_CLASS_COLORS[cl]; return c and c.r or 1,c and c.g or 1,c and c.b or 1 end,
+                      getValue = function() return EllesmereUI.PlayerClassRGB(EllesmereUI.GetOwnClassColor) end,
                       setValue = function() end,
                       onClick = function() SetMode("class") end,
                       refreshAlpha = ModeAlpha("class") },
