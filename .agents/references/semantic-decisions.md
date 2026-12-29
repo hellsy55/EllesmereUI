@@ -183,3 +183,15 @@ distributable again. Reopen the decision if material premises change.
   opacity, and gradient to Power and Class Resource. Shared mode exposes one
   editor on Bar Display. Existing profiles without this setting retain their
   independent values.
+
+### 2026-12-29 - Combine v10.2.7 bag sizing and Patch Notes
+
+- For the Retail integration of upstream release 05dc19f5e1457582ab854223c090fdb7f5b5f2a6,
+  retain the fork's Auto-Expand Height preference, fixed bottom-right growth,
+  base height and available screen limits. Keep Fit Items Only under Auto-Size
+  to Fit, where it limits the category list's contribution to the window height.
+  Keep bag-specific settings out of bank layout and size offline bags from
+  the visible offline item panel.
+- Keep upstream Patch Notes ordering, add v10.2.7 with the official date
+  28/12/2026 and preserve existing dates and fork entries for retained releases.
+  Retire the displayed v10.1.4 block and its exclusive content.
