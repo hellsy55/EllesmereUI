@@ -31,7 +31,7 @@ the pinned runtimes before staged review, commit or publication. Missing runtime
 support or a failed check blocks the application workflow. Rerun the layout
 checkpoint after any conflict resolution, adaptation or library change.
 
-After an approved application, stage only intended changes, show the root staged review, and commit using the required English imperative subject and body without AI signatures. Include the PR number and upstream source in the commit body for traceability.
+After an approved application, stage only intended changes and show the root staged review. Use a single English imperative subject. Keep PR and upstream references in the review report.
 
 ## Optional incremental installer and Drive delivery
 
