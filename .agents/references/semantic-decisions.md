@@ -195,3 +195,13 @@ distributable again. Reopen the decision if material premises change.
 - Keep upstream Patch Notes ordering, add v10.2.7 with the official date
   28/12/2026 and preserve existing dates and fork entries for retained releases.
   Retire the displayed v10.1.4 block and its exclusive content.
+
+### 2026-12-30 - Adopt upstream Blizzard Skins in v10.2.8
+
+- The fork maintainer selected the upstream Blizzard Skins implementation for
+  Retail integration of release 289fe6841d5be41c9dab7200aa82f92d907d7e96.
+  Use its options, runtime and shareable settings together. Combine other
+  modules and retain compatible fork behavior.
+- Use the upstream Patch Notes version order, apply the official v10.2.8 date
+  30/12/2026 and preserve dates and fork entries for retained releases. Retire
+  the displayed v10.1.6 block and its exclusive content in Retail and XPTR.

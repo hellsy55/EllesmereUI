@@ -355,17 +355,9 @@ local function EUI_BuildSocketIconRow(itemLink)
     for i = 1, 4 do
         local _, gemLink = C_Item.GetItemGem(itemLink, i)
         if gemLink then
-            -- Store a minimal item:<id> link for hover tooltips. It does not
-            -- depend on the fully-localized hyperlink remaining hydrated after
-            -- the paint pass, while still resolving to the same gem tooltip.
-            local gemID
-            if C_Item.GetItemInfoInstant then
-                gemID = select(1, C_Item.GetItemInfoInstant(gemLink))
-            end
-            gemLinks[#gemLinks + 1] = gemID and ("item:" .. gemID) or gemLink
-
-            local icon = C_Item.GetItemIconByID(gemID or gemLink)
-            if not icon and C_Item.GetItemInfoInstant then
+            gemLinks[#gemLinks + 1] = gemLink
+            local icon = C_Item.GetItemIconByID(gemLink)
+            if not icon then
                 icon = select(5, C_Item.GetItemInfoInstant(gemLink))
             end
             row[#row + 1] = { icon = icon or 134400, isAtlas = false }
@@ -1070,23 +1062,12 @@ local function SkinCharacterSheet()
         if GetFFD(frame).titlesPanel then
             GetFFD(frame).titlesPanel:SetShown(isCharacterTab and titlesPane ~= nil and titlesPane:IsShown())
         end
-        local equipmentPane = _G.PaperDollFrame and _G.PaperDollFrame.EquipmentManagerPane
-        if GetFFD(frame).equipPanel then
-            GetFFD(frame).equipPanel:SetShown(isCharacterTab and equipmentPane ~= nil and equipmentPane:IsShown())
-        end
         if GetFFD(frame).iLvlText         then GetFFD(frame).iLvlText:SetShown(isCharacterTab)         end
         if GetFFD(frame).sidebarBgFrame   then GetFFD(frame).sidebarBgFrame:SetShown(isCharacterTab)   end
         -- Takes the stat sections with it: a section's own shown state is its
         -- category setting, which the layout pass reads.
         if GetFFD(frame).scrollFrame      then GetFFD(frame).scrollFrame:SetShown(isCharacterTab)      end
-        -- Only show the stats thumb when its content actually overflows.
-        if GetFFD(frame).scrollBar then
-            if isCharacterTab then
-                if GetFFD(frame).updateScrollThumb then GetFFD(frame).updateScrollThumb() end
-            else
-                GetFFD(frame).scrollBar:SetShown(false)
-            end
-        end
+        if GetFFD(frame).scrollBar        then GetFFD(frame).scrollBar:SetShown(isCharacterTab)        end
         if GetFFD(frame).socketContainer  then GetFFD(frame).socketContainer:SetShown(isCharacterTab)  end
 
         if GetFFD(frame).modelScene   then GetFFD(frame).modelScene:SetShown(isCharacterTab)   end
@@ -2241,9 +2222,6 @@ local function SkinCharacterSheet()
             local link = slotID and GetInventoryItemLink("player", slotID)
             local stats = link and C_Item.GetItemStats(link)
             local val = stats and stats[modKey]
-            if statName == "Versatility" and (not val or val == 0) then
-                val = stats and stats.ITEM_MOD_VERSATILITY_2
-            end
             if type(val) == "number" and val > 0 then
                 local f = statGlows[slotID]
                 if not f then
@@ -2422,9 +2400,6 @@ local function SkinCharacterSheet()
                 EllesmereUI._updateStatCategoryVisibility()
             end
         end)
-    end)
-    frame:HookScript("OnHide", function()
-        StopStatHighlights()
     end)
 
     -- Show/hide whole stat categories per their DB setting.
@@ -3495,610 +3470,7 @@ local function SkinCharacterSheet()
     end)
 
     CreateEUIButton("Titles", L("Titles"), 2)._panel = titlesPanel
-    local equipmentButton = CreateEUIButton("Equipment", L("Equipment"), 3)
-
-    -- Create Equipment Panel (same position and size as stats panel)
-    local equipPanel = CreateFrame("Frame", "EUI_CharSheet_EquipPanel", frame)
-    equipPanel:SetWidth(190)
-    equipPanel:SetPoint("TOPLEFT", statsPanel, "TOPLEFT", 0, 0)
-    equipPanel:SetPoint("BOTTOMLEFT", statsPanel, "BOTTOMLEFT", 0, 0)
-    equipPanel:SetFrameLevel(50)
-    equipPanel:Hide()
-    GetFFD(frame).equipPanel = equipPanel
-
-    -- Equipment panel has no backdrop of its own; it uses the shared statsBg.
-
-    -- Scroll frame for equipment (flush-left to match the titles sidebar)
-    local equipScrollFrame = CreateFrame("ScrollFrame", "EUI_CharSheet_EquipScrollFrame", equipPanel)
-    equipScrollFrame:SetPoint("TOPLEFT",     equipPanel, "TOPLEFT",     0, -0)
-    equipScrollFrame:SetPoint("BOTTOMRIGHT", equipPanel, "BOTTOMRIGHT", 0,  0)
-    equipScrollFrame:EnableMouseWheel(true)
-
-    local equipScrollChild = CreateFrame("Frame", "EUI_CharSheet_EquipScrollChild", equipScrollFrame)
-    equipScrollChild:SetWidth(180)
-    equipScrollFrame:SetScrollChild(equipScrollChild)
-
-    equipScrollFrame:SetScript("OnMouseWheel", function(self, delta)
-        local currentScroll = equipScrollFrame:GetVerticalScroll()
-        local maxScroll = math.max(0, equipScrollChild:GetHeight() - equipScrollFrame:GetHeight())
-        local newScroll = currentScroll - delta * 20
-        newScroll = math.max(0, math.min(newScroll, maxScroll))
-        equipScrollFrame:SetVerticalScroll(newScroll)
-    end)
-
-    local activeEquipmentSetID = EllesmereUIDB and EllesmereUIDB.lastEquippedSet
-    local selectedSetID = nil
-    -- Persistent tile pool. Rebuilt once; reused across every refresh.
-    local setTilePool = {}
-
-    -- Forward declaration; defined after the buttons.
-    local RefreshEquipmentSets
-
-    -- ============================================================
-    -- Equipment panel header: "Gear Sets" title with physical-pixel 1px dividers
-    -- ============================================================
-    local setsHeaderFrame = CreateFrame("Frame", nil, equipScrollChild)
-    setsHeaderFrame:SetHeight(14)
-    setsHeaderFrame:SetPoint("TOPLEFT",  equipScrollChild, "TOPLEFT",  5, -30)
-    setsHeaderFrame:SetPoint("TOPRIGHT", equipScrollChild, "TOPRIGHT", -5, -30)
-
-    local setsHeaderText = setsHeaderFrame:CreateFontString(nil, "OVERLAY")
-    setsHeaderText:SetFont(fontPath, 11, "")
-    setsHeaderText:SetText(L("Gear Sets"))
-    setsHeaderText:SetTextColor(0.047, 0.824, 0.616, 1)
-    setsHeaderText:SetPoint("CENTER", setsHeaderFrame, "CENTER", 0, 0)
-
-    do
-        local PP_ES = EllesmereUI and EllesmereUI.PanelPP
-        local LINE_H = (PP_ES and PP_ES.mult) or 1
-
-        local leftLine = setsHeaderFrame:CreateTexture(nil, "ARTWORK")
-        leftLine:SetColorTexture(0.047, 0.824, 0.616, 0.8)
-        if PP_ES and PP_ES.DisablePixelSnap then PP_ES.DisablePixelSnap(leftLine) end
-        leftLine:SetHeight(LINE_H)
-        leftLine:SetPoint("LEFT",  setsHeaderFrame, "LEFT", 0, 0)
-        leftLine:SetPoint("RIGHT", setsHeaderText,  "LEFT", -6, 0)
-
-        local rightLine = setsHeaderFrame:CreateTexture(nil, "ARTWORK")
-        rightLine:SetColorTexture(0.047, 0.824, 0.616, 0.8)
-        if PP_ES and PP_ES.DisablePixelSnap then PP_ES.DisablePixelSnap(rightLine) end
-        rightLine:SetHeight(LINE_H)
-        rightLine:SetPoint("LEFT",  setsHeaderText,  "RIGHT", 6, 0)
-        rightLine:SetPoint("RIGHT", setsHeaderFrame, "RIGHT", 0, 0)
-    end
-
-    -- ============================================================
-    -- Text-link row (New Set | Equip | Save), placed below the header
-    -- ============================================================
-    local linksRow = CreateFrame("Frame", nil, equipScrollChild)
-    linksRow:SetHeight(14)
-    linksRow:SetPoint("TOPLEFT",  setsHeaderFrame, "BOTTOMLEFT",  0, -8)
-    linksRow:SetPoint("TOPRIGHT", setsHeaderFrame, "BOTTOMRIGHT", 0, -8)
-
-    local function MakeTextLink(parent, label, onClick)
-        local btn = CreateFrame("Button", nil, parent)
-        local fs = btn:CreateFontString(nil, "OVERLAY")
-        fs:SetFont(fontPath, 10, "")
-        fs:SetText(label)
-        fs:SetTextColor(1, 1, 1, 0.7)
-        fs:SetPoint("CENTER", btn, "CENTER", 0, 0)
-        btn:SetSize((fs:GetStringWidth() or 30) + 8, 14)
-        btn._fs = fs
-        btn:SetScript("OnEnter", function() fs:SetTextColor(1, 1, 1, 1) end)
-        btn:SetScript("OnLeave", function() fs:SetTextColor(1, 1, 1, 0.7) end)
-        btn:SetScript("OnClick", onClick)
-        return btn
-    end
-
-    local newSetBtn = MakeTextLink(linksRow, L("New"), function()
-        if InCombatLockdown() then return end
-        EllesmereUI:ShowInputPopup({
-            title = L("New Equipment Set"),
-            message = L("New equipment set name:"),
-            confirmText = L("Create"),
-            cancelText = L("Cancel"),
-            onConfirm = function(newName)
-                if newName and newName ~= "" then
-                    C_EquipmentSet.CreateEquipmentSet(newName)
-                    RefreshEquipmentSets()
-                end
-            end,
-        })
-    end)
-
-    local equipTopBtn, equipTopText
-    equipTopBtn = MakeTextLink(linksRow, L("Equip"), function()
-        if InCombatLockdown() then return end
-        equipTopText:SetText(L("Equipped!"))
-        equipTopText:SetTextColor(0.047, 0.824, 0.616, 1)
-        if selectedSetID then
-            EUI_EquipSet(selectedSetID)
-            activeEquipmentSetID = selectedSetID
-            if EllesmereUIDB then EllesmereUIDB.lastEquippedSet = selectedSetID end
-            RefreshEquipmentSets()
-        end
-        C_Timer.After(1, function()
-            if equipTopText then
-                equipTopText:SetText(L("Equip"))
-                equipTopText:SetTextColor(1, 1, 1, 0.7)
-            end
-        end)
-    end)
-    equipTopText = equipTopBtn._fs
-
-    local saveTopBtn, saveTopText
-    saveTopBtn = MakeTextLink(linksRow, L("Save"), function()
-        if InCombatLockdown() then return end
-        saveTopText:SetText(L("Saved!"))
-        saveTopText:SetTextColor(0.047, 0.824, 0.616, 1)
-        if selectedSetID then C_EquipmentSet.SaveEquipmentSet(selectedSetID) end
-        C_Timer.After(1, function()
-            if saveTopText then
-                saveTopText:SetText(L("Save"))
-                saveTopText:SetTextColor(1, 1, 1, 0.7)
-            end
-        end)
-    end)
-    saveTopText = saveTopBtn._fs
-
-    -- Save has nothing to do while the SELECTED set is the one currently
-    -- equipped (its saved contents already match) -- signal that at half
-    -- opacity. Purely visual: the link stays clickable. Driven from both
-    -- refresh paths so selection clicks AND gear swaps retrack it.
-    local function UpdateSaveOpacity()
-        local dim = false
-        if selectedSetID then
-            local _, _, _, isEquipped = C_EquipmentSet.GetEquipmentSetInfo(selectedSetID)
-            dim = isEquipped == true
-        end
-        saveTopBtn:SetAlpha(dim and 0.5 or 1)
-    end
-
-    -- Evenly space the three text links across the row
-    newSetBtn:ClearAllPoints()
-    newSetBtn:SetPoint("LEFT", linksRow, "LEFT", 0, 0)
-    equipTopBtn:ClearAllPoints()
-    equipTopBtn:SetPoint("CENTER", linksRow, "CENTER", 0, 0)
-    saveTopBtn:ClearAllPoints()
-    saveTopBtn:SetPoint("RIGHT", linksRow, "RIGHT", 0, 0)
-
-    -- A set is "complete" when every referenced item is on the character (equipped
-    -- OR in bags/bank) -- deliberately not "all equipped" (that's "active"). numLost counts truly-absent items only.
-    local function IsEquipmentSetComplete(setName)
-        local setID = C_EquipmentSet.GetEquipmentSetID(setName)
-        if not setID then return true end
-        local _, _, _, _, _, _, _, numLost = C_EquipmentSet.GetEquipmentSetInfo(setID)
-        return (numLost or 0) == 0
-    end
-
-    -- Returns only items that are truly missing -- not equipped AND not in
-    -- bags or bank. Items sitting in bags are NOT reported.
-    local function GetMissingSetItems(setName)
-        local setID = C_EquipmentSet.GetEquipmentSetID(setName)
-        if not setID then return {} end
-
-        local setItems = C_EquipmentSet.GetItemIDs(setID)
-        if not setItems then return {} end
-
-        local missing = {}
-        -- "Cloak" (not "Back") so this doesn't collide with the "Back" nav-button
-        -- key elsewhere in the catalog; matches EUI_UpgradeCalc.lua's slotNames[15].
-        local slotNames = {
-            "Head", "Neck", "Shoulder", "Cloak",
-            "Chest", "Waist", "Legs", "Feet",
-            "Wrist", "Hands", "Finger 1", "Finger 2",
-            "Trinket 1", "Trinket 2", "Main Hand", "Off Hand",
-            "Tabard", "Chest (Relic)", "Back (Relic)"
-        }
-
-        for slot, setItemID in pairs(setItems) do
-            if setItemID and setItemID ~= 0 then
-                local equippedID = GetInventoryItemID("player", slot)
-                if equippedID ~= setItemID then
-                    -- Not equipped: check bags+bank+reagent bank via GetItemCount
-                    -- (item, includeBank, reagentBank); bags always count.
-                    local count = C_Item.GetItemCount(setItemID, true, true) or 0
-                    if count == 0 then
-                        local itemName = (C_Item.GetItemInfo and C_Item.GetItemInfo(setItemID))
-                            or "Unknown Item"
-                        table.insert(missing, {
-                            slot = slotNames[slot] or "Unknown",
-                            itemID = setItemID,
-                            itemName = itemName,
-                        })
-                    end
-                end
-            end
-        end
-
-        return missing
-    end
-
-    -- Rebuild the equipment-set tiles.
-    RefreshEquipmentSets = function()
-        -- Physical-pixel-snapped tile step matching the titles sidebar
-        local PP_EQ = EllesmereUI and EllesmereUI.PanelPP
-        local PP_MULT_EQ = (PP_EQ and PP_EQ.mult) or 1
-        local TILE_H = 24
-        local TILE_GAP = math.max(PP_MULT_EQ, math.floor(2 / PP_MULT_EQ + 0.5) * PP_MULT_EQ)
-        local TILE_STEP = TILE_H + TILE_GAP
-        local EG_EQ = EllesmereUI.ELLESMERE_GREEN or { r = 0.51, g = 0.784, b = 1 }
-
-        -- Gather sets; detect which one is currently equipped so we can
-        -- pre-select it on first open.
-        local equipmentSets = {}
-        local setIDs = C_EquipmentSet.GetEquipmentSetIDs()
-        if setIDs then
-            for _, setID in ipairs(setIDs) do
-                local setName, _, _, isEquipped = C_EquipmentSet.GetEquipmentSetInfo(setID)
-                if setName and setName ~= "" then
-                    table.insert(equipmentSets, { id = setID, name = setName })
-                    if isEquipped then activeEquipmentSetID = setID end
-                end
-            end
-        end
-
-        if not selectedSetID and activeEquipmentSetID then
-            selectedSetID = activeEquipmentSetID
-        end
-
-        -- Lazy-create a tile with all sub-frames + once-bound scripts. Data
-        -- travels via fields on `tile`, so closures don't capture per-set state.
-        local function _acquireTile(index)
-            local tile = setTilePool[index]
-            if tile then return tile end
-
-            tile = CreateFrame("Button", nil, equipScrollChild)
-            tile:SetWidth(170)
-            tile:SetHeight(TILE_H)
-
-            tile._bg = tile:CreateTexture(nil, "BACKGROUND")
-            tile._bg:SetAllPoints()
-
-            -- Selection highlight (accent, 40% alpha). Sits above bg, below
-            -- hover so the hover brighten still lands over a selected tile.
-            tile._selection = tile:CreateTexture(nil, "ARTWORK", nil, -1)
-            tile._selection:SetAllPoints()
-            tile._selection:Hide()
-
-            tile._hover = tile:CreateTexture(nil, "ARTWORK")
-            tile._hover:SetColorTexture(1, 1, 1, 0.15)
-            tile._hover:SetAllPoints()
-            tile._hover:Hide()
-
-            tile._text = tile:CreateFontString(nil, "OVERLAY")
-            tile._text:SetFont(fontPath, 10, "")
-            tile._text:SetPoint("LEFT", tile, "LEFT", 10, 0)
-
-            tile._specIcon = tile:CreateTexture(nil, "OVERLAY")
-            tile._specIcon:SetSize(16, 16)
-            tile._specIcon:SetPoint("RIGHT", tile, "RIGHT", -45, 0)
-            tile._specIcon:Hide()
-
-            -- Cogwheel
-            local cog = CreateFrame("Button", nil, tile)
-            cog:SetWidth(16); cog:SetHeight(16)
-            cog:SetPoint("RIGHT", tile, "RIGHT", -5, 0)
-            local cogTex = cog:CreateTexture(nil, "OVERLAY")
-            cogTex:SetTexture("Interface\\AddOns\\EllesmereUI\\media\\icons\\cogs-3.png")
-            cogTex:SetVertexColor(1, 1, 1, 1)
-            cogTex:SetAllPoints()
-            cog:SetAlpha(0.75)
-            cog:SetScript("OnEnter", function(self) self:SetAlpha(1) end)
-            cog:SetScript("OnLeave", function(self) self:SetAlpha(0.75) end)
-            cog:SetScript("OnClick", function(self)
-                local sid = tile._setID
-                if not sid then return end
-                local items = {
-                    { text = "Change Name", onClick = function()
-                        if InCombatLockdown() then return end
-                        local pickSid   = tile._setID
-                        local pickSname = tile._setName
-                        if not (pickSid and pickSname) then return end
-                        EllesmereUI:ShowInputPopup({
-                            title = L("Rename Equipment Set"),
-                            message = "New name for equipment set:",
-                            initialText = pickSname,
-                            confirmText = "Rename",
-                            cancelText = "Cancel",
-                            onConfirm = function(newName)
-                                if newName then newName = newName:trim() end
-                                if newName and newName ~= "" and newName ~= pickSname then
-                                    local _, curIcon = C_EquipmentSet.GetEquipmentSetInfo(pickSid)
-                                    C_EquipmentSet.ModifyEquipmentSet(pickSid, newName, curIcon)
-                                    RefreshEquipmentSets()
-                                end
-                            end,
-                        })
-                        if EllesmereUI._inputPopup then
-                            EllesmereUI._inputPopup._editBox:HighlightText()
-                        end
-                    end },
-                    { text = "Change Icon", onClick = function()
-                        if InCombatLockdown() then return end
-                        local pickSid   = tile._setID
-                        local pickSname = tile._setName
-                        if not (pickSid and pickSname) then return end
-                        local _, curIcon = C_EquipmentSet.GetEquipmentSetInfo(pickSid)
-                        EllesmereUI:ShowInputPopup({
-                            title = L("Change Equipment Set Icon"),
-                            message = "Icon file ID for '" .. pickSname .. "':",
-                            initialText = tostring(curIcon or ""),
-                            confirmText = "Set",
-                            cancelText = "Cancel",
-                            onConfirm = function(text)
-                                local iconID = tonumber(text or "")
-                                if iconID then
-                                    C_EquipmentSet.ModifyEquipmentSet(pickSid, pickSname, iconID)
-                                    RefreshEquipmentSets()
-                                end
-                            end,
-                        })
-                        if EllesmereUI._inputPopup then
-                            EllesmereUI._inputPopup._editBox:HighlightText()
-                        end
-                    end },
-                    { text = "Unassigned", onClick = function()
-                        if InCombatLockdown() then return end
-                        C_EquipmentSet.UnassignEquipmentSetSpec(sid)
-                        RefreshEquipmentSets()
-                    end },
-                }
-                for i = 1, GetNumSpecializations() do
-                    local id, specName = C_SpecializationInfo.GetSpecializationInfo(i)
-                    if id then
-                        local specIdx = i
-                        items[#items + 1] = { text = specName, onClick = function()
-                            if InCombatLockdown() then return end
-                            C_EquipmentSet.AssignSpecToEquipmentSet(sid, specIdx)
-                            RefreshEquipmentSets()
-                        end }
-                    end
-                end
-                if EllesmereUI and EllesmereUI.ShowContextMenu then
-                    EllesmereUI.ShowContextMenu(self, items)
-                end
-            end)
-            tile._cog = cog
-
-            -- Delete X
-            local del = CreateFrame("Button", nil, tile)
-            del:SetWidth(14); del:SetHeight(14)
-            del:SetPoint("RIGHT", cog, "LEFT", -5, 0)
-            local delTxt = del:CreateFontString(nil, "OVERLAY")
-            -- 12pt "x" nudged up 1px; larger sizes overflow the 14x14 button and
-            -- render as a giant X.
-            delTxt:SetFont(fontPath, 12, "")
-            delTxt:SetText("x")
-            delTxt:SetTextColor(1, 1, 1, 0.8)
-            delTxt:SetPoint("CENTER", del, "CENTER", 0, 1)
-            del:SetScript("OnEnter", function() delTxt:SetTextColor(1, 0.2, 0.2, 1) end)
-            del:SetScript("OnLeave", function() delTxt:SetTextColor(1, 1, 1, 0.8) end)
-            del:SetScript("OnClick", function()
-                local sid, sname = tile._setID, tile._setName
-                if not (sid and sname) then return end
-                EllesmereUI:ShowConfirmPopup({
-                    title = L("Delete Equipment Set"),
-                    message = string.format(L("Delete equipment set '%s'?"), sname),
-                    confirmText = L("Delete"),
-                    cancelText = L("Cancel"),
-                    onConfirm = function()
-                        C_EquipmentSet.DeleteEquipmentSet(sid)
-                        RefreshEquipmentSets()
-                    end,
-                })
-            end)
-            tile._del = del
-
-            -- Drag-to-actionbar
-            tile:RegisterForDrag("LeftButton")
-            tile:SetScript("OnDragStart", function()
-                if tile._setID and C_EquipmentSet.PickupEquipmentSet then
-                    C_EquipmentSet.PickupEquipmentSet(tile._setID)
-                end
-            end)
-
-            -- Single-click selects, double-click equips.
-            tile._lastClick = 0
-            tile:SetScript("OnClick", function()
-                local sid = tile._setID
-                if not sid then return end
-                selectedSetID = sid
-                local now = GetTime()
-                if (now - (tile._lastClick or 0)) < 0.4 then
-                    tile._lastClick = 0
-                    if not InCombatLockdown() then
-                        EUI_EquipSet(sid)
-                        activeEquipmentSetID = sid
-                        if EllesmereUIDB then EllesmereUIDB.lastEquippedSet = sid end
-                    end
-                else
-                    tile._lastClick = now
-                end
-                RefreshEquipmentSets()
-            end)
-
-            tile:SetScript("OnEnter", function()
-                tile._hover:Show()
-                if not IsEquipmentSetComplete(tile._setName) then
-                    local missing = GetMissingSetItems(tile._setName)
-                    if #missing > 0 then
-                        GameTooltip:SetOwner(tile, "ANCHOR_RIGHT")
-                        GameTooltip:AddLine("Missing Items:", 1, 0.3, 0.3, 1)
-                        for _, item in ipairs(missing) do
-                            local icon = (C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(item.itemID))
-                                or (GetItemIcon and GetItemIcon(item.itemID))
-                            local iconText = icon and string.format("|T%s:16|t", icon) or ""
-                            GameTooltip:AddLine(
-                                string.format("%s %s: %s", iconText, L(item.slot), item.itemName),
-                                1, 1, 1, true)
-                        end
-                        GameTooltip:Show()
-                    end
-                end
-            end)
-            tile:SetScript("OnLeave", function()
-                GameTooltip:Hide()
-                tile._hover:Hide()
-            end)
-
-            -- Expose for the color monitor (expects _setText / _setName).
-            tile._setText = tile._text
-
-            setTilePool[index] = tile
-            return tile
-        end
-
-        -- Configure existing tiles; reveal + position them.
-        local yOffset = -70
-        for i, setData in ipairs(equipmentSets) do
-            local tile = _acquireTile(i)
-
-            tile._setID   = setData.id
-            tile._setName = setData.name
-
-            tile._text:SetText(setData.name)
-            if IsEquipmentSetComplete(setData.name) then
-                tile._text:SetTextColor(1, 1, 1, 1)
-            else
-                tile._text:SetTextColor(1, 0.3, 0.3, 1)
-            end
-
-            -- Equipped set = 50% accent bg; selected set = 40% accent overlay.
-            if activeEquipmentSetID == setData.id then
-                tile._bg:SetColorTexture(EG_EQ.r, EG_EQ.g, EG_EQ.b, 0.5)
-            else
-                tile._bg:SetColorTexture(1, 1, 1, 0.05)
-            end
-            if tile._selection then
-                if selectedSetID == setData.id then
-                    tile._selection:SetColorTexture(EG_EQ.r, EG_EQ.g, EG_EQ.b, 0.15)
-                    tile._selection:Show()
-                else
-                    tile._selection:Hide()
-                end
-            end
-
-            -- Spec icon
-            local assignedSpec = C_EquipmentSet.GetEquipmentSetAssignedSpec(setData.id)
-            if assignedSpec then
-                local _, _, _, specIcon = C_SpecializationInfo.GetSpecializationInfo(assignedSpec)
-                if specIcon then
-                    tile._specIcon:SetTexture(specIcon)
-                    tile._specIcon:Show()
-                else
-                    tile._specIcon:Hide()
-                end
-            else
-                tile._specIcon:Hide()
-            end
-
-            tile:ClearAllPoints()
-            tile:SetPoint("TOPLEFT", equipScrollChild, "TOPLEFT", 5, yOffset)
-            tile:Show()
-            yOffset = yOffset - TILE_STEP
-        end
-
-        -- Hide unused pooled tiles.
-        for i = #equipmentSets + 1, #setTilePool do
-            setTilePool[i]:Hide()
-        end
-
-        equipScrollChild:SetHeight(-yOffset)
-        UpdateSaveOpacity()
-    end
-
-    -- Event-driven recolor of set tiles on gear/set-edit changes and panel open;
-    -- re-detects the equipped set so the accent highlight tracks gear swaps without a full tile rebuild.
-    local function RefreshEquipSetColors()
-        if not (CharacterFrame and CharacterFrame:IsShown() and GetFFD(CharacterFrame).equipPanel and GetFFD(CharacterFrame).equipPanel:IsShown()) then
-            return
-        end
-        local EG_EQ = EllesmereUI.ELLESMERE_GREEN or { r = 0.51, g = 0.784, b = 1 }
-        local newActiveID = nil
-        local setIDs = C_EquipmentSet.GetEquipmentSetIDs()
-        if setIDs then
-            for _, setID in ipairs(setIDs) do
-                local _, _, _, isEquipped = C_EquipmentSet.GetEquipmentSetInfo(setID)
-                if isEquipped then
-                    newActiveID = setID
-                    break
-                end
-            end
-        end
-        activeEquipmentSetID = newActiveID
-        for _, tile in ipairs(setTilePool) do
-            if tile:IsShown() and tile._setText and tile._setName then
-                if IsEquipmentSetComplete(tile._setName) then
-                    tile._setText:SetTextColor(1, 1, 1, 1)
-                else
-                    tile._setText:SetTextColor(1, 0.3, 0.3, 1)
-                end
-                if tile._bg then
-                    if tile._setID and tile._setID == newActiveID then
-                        tile._bg:SetColorTexture(EG_EQ.r, EG_EQ.g, EG_EQ.b, 0.5)
-                    else
-                        tile._bg:SetColorTexture(1, 1, 1, 0.05)
-                    end
-                end
-                if tile._selection then
-                    if tile._setID and tile._setID == selectedSetID then
-                        tile._selection:SetColorTexture(EG_EQ.r, EG_EQ.g, EG_EQ.b, 0.1)
-                        tile._selection:Show()
-                    else
-                        tile._selection:Hide()
-                    end
-                end
-            end
-        end
-        UpdateSaveOpacity()
-    end
-
-    -- Debounced refresh: PLAYER_EQUIPMENT_CHANGED (fires per slot), EQUIPMENT_SETS_CHANGED
-    -- and EQUIPMENT_SWAP_FINISHED coalesce into one refresh on the next frame.
-    local _refreshPending     = false
-    local _colorRefreshPending = false
-    local function QueueFullRefresh()
-        if _refreshPending then return end
-        _refreshPending = true
-        C_Timer.After(0.01, function()
-            _refreshPending = false
-            if CharacterFrame and CharacterFrame:IsShown()
-               and GetFFD(CharacterFrame).equipPanel and GetFFD(CharacterFrame).equipPanel:IsShown() then
-                RefreshEquipmentSets()
-            end
-        end)
-    end
-    local function QueueColorRefresh()
-        if _colorRefreshPending then return end
-        _colorRefreshPending = true
-        -- 0.3s debounce: mass equip/unequip fires PLAYER_EQUIPMENT_CHANGED per slot;
-        -- Blizzard's numLost/isEquipped metadata needs all slots to settle first.
-        C_Timer.After(0.3, function()
-            _colorRefreshPending = false
-            RefreshEquipSetColors()
-        end)
-    end
-
-    local equipmentColorMonitor = CreateFrame("Frame")
-    equipmentColorMonitor:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
-    equipmentColorMonitor:RegisterEvent("EQUIPMENT_SWAP_FINISHED")
-    equipmentColorMonitor:RegisterEvent("EQUIPMENT_SETS_CHANGED")
-    equipmentColorMonitor:SetScript("OnEvent", QueueColorRefresh)
-    if CharacterFrame then
-        CharacterFrame:HookScript("OnShow", QueueColorRefresh)
-    end
-
-    -- EQUIPMENT_SETS_CHANGED is a structural change (add/remove/rename).
-    local equipSetChangeFrame = CreateFrame("Frame")
-    equipSetChangeFrame:RegisterEvent("EQUIPMENT_SETS_CHANGED")
-    equipSetChangeFrame:SetScript("OnEvent", QueueFullRefresh)
-
-    equipPanel:HookScript("OnShow", function()
-        RefreshEquipmentSets()
-    end)
-
-    equipmentButton._panel = equipPanel
+    CreateEUIButton("Equipment", L("Equipment"), 3)
 
     -- Labels chain from the stats panel's TOPLEFT and span its full width.
     -- Frame level is raised above the stats panel so statsBg doesn't cover them.
@@ -4129,13 +3501,116 @@ local function SkinCharacterSheet()
     hooksecurefunc("PaperDollFrame_UpdateSidebarTabs", SyncTopButtons)
     SyncTopButtons()
 
-    -- Keep Blizzard's sidebar state and secure flyout handling, while the
-    -- fork's equipment panel provides the visible set controls. Moving the
-    -- stock list off screen leaves its native sizing and row creation intact.
+    -- Blizzard's Equipment Manager pane moves into the column under the
+    -- labels. Its list is never resized or measured from here: a size change
+    -- runs the list's update (and so its row build) in the caller's context,
+    -- and the rows must only ever be built by Blizzard's own code. Its native
+    -- button row + list (354px) is taller than the column, so the WHOLE pane
+    -- is scaled to fit instead: every frame inside keeps its own width and
+    -- height, so no size handler runs. Offsets on the pane are in its units.
     local emPane = _G.PaperDollFrame and _G.PaperDollFrame.EquipmentManagerPane
     if emPane then
+        local EM_PANE_SCALE = 0.85
+        emPane:SetScale(EM_PANE_SCALE)
         emPane:ClearAllPoints()
-        emPane:SetPoint("TOPRIGHT", UIParent, "TOPLEFT", -100, 0)
+        emPane:SetPoint("TOPLEFT", statsPanel, "TOPLEFT", 0, -27 / EM_PANE_SCALE)
+        emPane:SetFrameLevel(statsPanel:GetFrameLevel() + 1)
+        if emPane.ScrollBox then
+            emPane.ScrollBox:ClearAllPoints()
+            emPane.ScrollBox:SetPoint("TOPLEFT", emPane, "TOPLEFT", 0, -23)
+        end
+
+        -- Equip / Save and the scroll bar trade Blizzard's red panel-button
+        -- and trim art for the house look. Art is faded and our textures and
+        -- borders are added beside it; no field, size or script of Blizzard's
+        -- is written, so the pane's own code runs as before.
+        local WS = ns.WSkin
+        if WS then
+            local emButtons = { emPane.EquipSet or _G.PaperDollFrameEquipSet,
+                                emPane.SaveSet or _G.PaperDollFrameSaveSet }
+            for _, b in ipairs(emButtons) do WS.Button(b) end
+            -- Labels: white while enabled, gray while not, painted after
+            -- Blizzard's own update. Never from the buttons' OnEnable /
+            -- OnDisable: the update toggles them before it writes the set
+            -- list, so a hook there would run inside it. The flyout's Ignore
+            -- This Slot enables Save outside the update; that label keeps
+            -- Blizzard's color until the next update.
+            local function PaintEMLabels()
+                if EllesmereUIDB and (EllesmereUIDB.themedCharacterSheet == false or EllesmereUI.BlizzWindowSkinsKilled()) then return end
+                for _, b in ipairs(emButtons) do
+                    local lab = b.Text or b:GetFontString()
+                    if lab then
+                        if b:IsEnabled() then WS.White(lab) else lab:SetTextColor(0.5, 0.5, 0.5) end
+                    end
+                end
+            end
+            hooksecurefunc("PaperDollEquipmentManagerPane_Update", PaintEMLabels)
+            PaintEMLabels()
+            local sb = emPane.ScrollBar
+            if sb then
+                WS.ScrollBar(sb)
+                -- WowTrimScrollBar keeps its trough on a child frame that
+                -- WS.ScrollBar does not reach.
+                if sb.Background then WS.FadeRegions(sb.Background) end
+            end
+        end
+
+        -- Blizzard seats the button row flush on the list, with the slack
+        -- above it. Lift the row by its own anchor so the gap splits evenly;
+        -- a button chained to its sibling follows it. Moving the buttons
+        -- leaves the list's size alone.
+        local EM_BUTTON_LIFT = 8
+        local equipBtn = emPane.EquipSet or _G.PaperDollFrameEquipSet
+        local saveBtn = emPane.SaveSet or _G.PaperDollFrameSaveSet
+        for _, b in ipairs({ equipBtn, saveBtn }) do
+            local anchors, chained = {}, false
+            for i = 1, b:GetNumPoints() do
+                local a = { b:GetPoint(i) }
+                if a[2] == equipBtn or a[2] == saveBtn then chained = true end
+                anchors[i] = a
+            end
+            if not chained and #anchors > 0 then
+                b:ClearAllPoints()
+                for _, a in ipairs(anchors) do
+                    b:SetPoint(a[1], a[2], a[3], a[4], a[5] + EM_BUTTON_LIFT)
+                end
+            end
+        end
+
+        -- The list and the button row fill the column like the other panes.
+        -- Their widths change only through a restricted Execute: a list resize
+        -- runs the list's update, and its rows must only ever be built by
+        -- Blizzard's own code, which a restricted snippet keeps untainted. A
+        -- restricted handle reaches an unprotected frame only out of combat, so
+        -- a sheet skinned in combat widens when the fight ends. A frame with
+        -- access constraints or forbidden aspects is left alone: the snippet
+        -- would pass forbidden on to every frame it referenced.
+        local list = emPane.ScrollBox
+        if list and equipBtn and saveBtn then
+            -- Pane units; the scroll bar keeps its 8 px gap and 8 px width.
+            local listW = math.floor(statsPanel:GetWidth() / EM_PANE_SCALE) - 16
+            local function WidenEquipmentPane()
+                for _, f in ipairs({ list, equipBtn, saveBtn }) do
+                    if f:HasAccessConstraints() or f:HasAnyForbiddenAspects() then return end
+                end
+                local sizer = CreateFrame("Frame", nil, UIParent, "SecureHandlerBaseTemplate")
+                SecureHandlerSetFrameRef(sizer, "list", list)
+                SecureHandlerSetFrameRef(sizer, "equip", equipBtn)
+                SecureHandlerSetFrameRef(sizer, "save", saveBtn)
+                sizer:SetAttribute("listW", listW)
+                sizer:SetAttribute("btnW", math.floor(listW / 2))
+                SecureHandlerExecute(sizer, [[
+                    self:GetFrameRef("list"):SetWidth(self:GetAttribute("listW"))
+                    self:GetFrameRef("equip"):SetWidth(self:GetAttribute("btnW"))
+                    self:GetFrameRef("save"):SetWidth(self:GetAttribute("btnW"))
+                ]])
+            end
+            if InCombatLockdown() then
+                ns.CombatQueue.Defer("CharSheetEquipmentWidth", WidenEquipmentPane)
+            else
+                WidenEquipmentPane()
+            end
+        end
     end
 
     -- Gear set rows trade Blizzard's stat-strip art for the sheet's flat
@@ -4486,10 +3961,6 @@ local function SkinCharacterSheet()
     local RefreshAllSocketIcons
     if not ns.CharSheetStock() then
     local globalSocketContainer = CreateFrame("Frame", "EUI_CharSheet_SocketContainer", frame)
-    -- Give the overlay a real hit rect. The gem children can render outside a
-    -- zero-sized parent, but they do not receive mouse input reliably there;
-    -- matching the Inspect Sheet overlay makes gem hover tooltips interactive.
-    globalSocketContainer:SetAllPoints(frame)
     globalSocketContainer:SetFrameLevel(100)
     local isCharacterTab = (frame.selectedTab or 1) == 1
     if isCharacterTab then
@@ -4515,95 +3986,6 @@ local function SkinCharacterSheet()
         end
         return 0.75, 0.75, 0.75, 1       -- silver
     end
-
-    -- Character equipment slots can remain the mouse-focus owner even while a
-    -- gem overlay is visibly above them. Keep a tiny watcher active only while
-    -- one slot is hovered; it geometrically tests the two gem regions and
-    -- supplies the same gem tooltip even when the overlay itself never gets an
-    -- OnEnter. This leaves the slot's normal clicks and item tooltip intact.
-    local socketHoverWatcher = CreateFrame("Frame", nil, globalSocketContainer)
-    socketHoverWatcher:Hide()
-    local socketHoverSlot
-    local socketHoverGemFrame
-
-    local function ShowCharacterGemTooltip(gemFrame)
-        local liveLink = gemFrame and gemFrame.euiGemLink
-        if not liveLink then return false end
-        GameTooltip:SetOwner(gemFrame, "ANCHOR_RIGHT")
-        GameTooltip:SetHyperlink(liveLink)
-        GameTooltip:Show()
-        return true
-    end
-
-    local function RestoreCharacterSlotTooltip(slot)
-        if not slot or not slot:IsShown() or not slot:IsMouseOver() then return end
-        local slotID = slot:GetID()
-        if not slotID or slotID <= 0 then return end
-        GameTooltip:SetOwner(slot, "ANCHOR_RIGHT")
-        GameTooltip:SetInventoryItem("player", slotID)
-        GameTooltip:Show()
-    end
-
-    local function IsCharacterSlotMouseFocus(slot)
-        if not GetMouseFoci then
-            return slot and slot:IsMouseOver()
-        end
-
-        local foci = GetMouseFoci()
-        local focus = foci and foci[1]
-        if not focus then return false end
-
-        for _, gemFrame in ipairs(GetFFD(slot).charSocketsFrames or {}) do
-            if focus == gemFrame then
-                return true
-            end
-        end
-
-        local node = focus
-        while node and node ~= UIParent and node ~= WorldFrame do
-            if node == slot then
-                return true
-            end
-            if not node.GetParent then break end
-            node = node:GetParent()
-        end
-        return false
-    end
-
-    socketHoverWatcher:SetScript("OnUpdate", function(self)
-        local slot = socketHoverSlot
-        if not slot or not slot:IsShown() or not slot:IsMouseOver() then
-            socketHoverSlot = nil
-            socketHoverGemFrame = nil
-            self:Hide()
-            return
-        end
-
-        -- IsMouseOver() is purely geometric and remains true when another panel
-        -- overlaps the character slot. Only drive GameTooltip while the actual
-        -- topmost mouse focus still belongs to this slot (or one of its gem
-        -- overlays), otherwise leave the other UI's tooltip completely alone.
-        if not IsCharacterSlotMouseFocus(slot) then
-            socketHoverGemFrame = nil
-            return
-        end
-
-        local hitFrame
-        for _, gemFrame in ipairs(GetFFD(slot).charSocketsFrames or {}) do
-            if gemFrame:IsShown() and gemFrame.euiGemLink and gemFrame:IsMouseOver() then
-                hitFrame = gemFrame
-                break
-            end
-        end
-
-        if hitFrame == socketHoverGemFrame then return end
-        socketHoverGemFrame = hitFrame
-        if hitFrame then
-            ShowCharacterGemTooltip(hitFrame)
-        else
-            RestoreCharacterSlotTooltip(slot)
-        end
-    end)
 
     -- Each socket is a small Frame (not a raw texture) so it can carry a 1px pixel-perfect border.
     local function GetOrCreateSocketIcons(slot, side, slotIndex)
@@ -4632,22 +4014,6 @@ local function SkinCharacterSheet()
             GetFFD(slot).charSocketsIcons[i]  = icon
         end
 
-        if not GetFFD(slot).charSocketHoverHooked then
-            GetFFD(slot).charSocketHoverHooked = true
-            slot:HookScript("OnEnter", function(self)
-                socketHoverSlot = self
-                socketHoverGemFrame = nil
-                socketHoverWatcher:Show()
-            end)
-            slot:HookScript("OnLeave", function(self)
-                if socketHoverSlot == self then
-                    socketHoverSlot = nil
-                    socketHoverGemFrame = nil
-                    socketHoverWatcher:Hide()
-                end
-            end)
-        end
-
         GetFFD(slot).charSocketsSide = side
         GetFFD(slot).charSocketsSlotIndex = slotIndex
 
@@ -4667,7 +4033,6 @@ local function SkinCharacterSheet()
         local gemsEnabled = not (EllesmereUIDB and EllesmereUIDB.showGems == false)
         if not invLink or not gemsEnabled then
             for _, gemFrame in ipairs(GetFFD(slot).charSocketsFrames or {}) do
-                gemFrame.euiGemLink = nil
                 gemFrame:Hide()
             end
             return
@@ -4731,26 +4096,24 @@ local function SkinCharacterSheet()
                     local r, g, b, a = GemBorderColor(rarity)
                     PP_GEM.SetBorderColor(gemFrame, r, g, b, a)
 
-                    -- Keep the resolved link on the icon frame itself. This avoids
-                    -- relying on the loop index after the paint pass and makes the
-                    -- Character Sheet hover behavior match the Inspect Sheet.
-                    gemFrame.euiGemLink = gemLink
                     gemFrame:Show()
 
                     gemFrame:SetScript("OnEnter", function(self)
-                        ShowCharacterGemTooltip(self)
+                        if GetFFD(slot).gemLinks[i] then
+                            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+                            GameTooltip:SetHyperlink(GetFFD(slot).gemLinks[i])
+                            GameTooltip:Show()
+                        end
                     end)
                     gemFrame:SetScript("OnLeave", function()
                         GameTooltip:Hide()
                     end)
                 elseif gemFrame then
-                    gemFrame.euiGemLink = nil
                     gemFrame:Hide()
                 end
             end
         else
             for _, gemFrame in ipairs(GetFFD(slot).charSocketsFrames or {}) do
-                gemFrame.euiGemLink = nil
                 gemFrame:Hide()
             end
         end
