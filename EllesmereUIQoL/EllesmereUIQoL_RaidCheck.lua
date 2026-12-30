@@ -1200,7 +1200,7 @@ local function BooleanReportLine(key)
     local result=#missing>0 and EllesmereUI.Lf("Missing %s: %s",title,table.concat(missing,", "))
         or (title..": "..EllesmereUI.L("no data available right now."))
     if #unknown>0 then
-        if #missing>0 then result=result.." | No data: "..table.concat(unknown,", ")
+        if #missing>0 then result=result..". No data: "..table.concat(unknown,", ")
         else result=result.." ("..table.concat(unknown,", ")..")" end
     end
     return result
@@ -1308,7 +1308,7 @@ local function HeartyFoodReportLine()
     local result=#missing>0 and EllesmereUI.Lf("Missing %s: %s",title,table.concat(missing,", "))
         or (title..": "..EllesmereUI.L("no data available right now."))
     if #unknown>0 then
-        if #missing>0 then result=result.." | No data: "..table.concat(unknown,", ")
+        if #missing>0 then result=result..". No data: "..table.concat(unknown,", ")
         else result=result.." ("..table.concat(unknown,", ")..")" end
     end
     return result
