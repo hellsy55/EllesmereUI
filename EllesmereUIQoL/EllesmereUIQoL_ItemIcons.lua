@@ -915,6 +915,11 @@ function II.SetTooltipPip(on)
     Apply("tooltip")
 end
 
+function II.RefreshLayout()
+    layoutDirty = true
+    Apply("layout")
+end
+
 function II.SetSlotList(slotKey, keys)
     if not SLOT_INDEX[slotKey] or type(keys) ~= "table" then return end
     local s = Writable()
@@ -927,8 +932,7 @@ function II.SetSlotList(slotKey, keys)
         end
     end
     s.slots[slotKey] = list
-    layoutDirty = true
-    Apply("layout")
+    II.RefreshLayout()
 end
 
 function II.SetStyle(key, field, value)

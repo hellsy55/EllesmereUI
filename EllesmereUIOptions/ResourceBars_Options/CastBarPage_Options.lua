@@ -115,7 +115,7 @@ function ns.ERB_BuildCastBarPage(pageName, parent, yOffset)
     local cbhDis, cbhTip, cbhRaw = EllesmereUI.MatchGuard("ERB_CastBar", "Height", castOff, "Player Cast Bar")
     local cbwDis, cbwTip, cbwRaw = EllesmereUI.MatchGuard("ERB_CastBar", "Width", castOff, "Player Cast Bar")
     classSizeRow, h = W:DualRow(parent, y,
-        { type = "slider", text = "Height",
+        { type = "slider", text = "Height", cmpSyncPaths = { "castBar.height" },
           min = 1, max = 60, step = 1,
           disabled = cbhDis, disabledTooltip = cbhTip, rawTooltip = cbhRaw,
           getValue = function() local p = DB(); return p and p.castBar.height or 20 end,
@@ -123,7 +123,7 @@ function ns.ERB_BuildCastBarPage(pageName, parent, yOffset)
               local p = DB(); if not p then return end
               p.castBar.height = v; RefreshCast()
           end },
-        { type = "slider", text = "Width",
+        { type = "slider", text = "Width", cmpSyncPaths = { "castBar.width" },
           min = 50, max = 800, step = 1,
           disabled = cbwDis, disabledTooltip = cbwTip, rawTooltip = cbwRaw,
           getValue = function() local p = DB(); return p and p.castBar.width or 220 end,

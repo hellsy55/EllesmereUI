@@ -154,6 +154,22 @@ local function ApplyPos()
     end
 end
 
+-- Compare both profiles even if only one has registered its live mover.
+EllesmereUI._compareUnlockElements = EllesmereUI._compareUnlockElements or {}
+EllesmereUI._compareUnlockElements.SelfCombatText = function()
+    local root = EllesmereUI.CompareProfileRoot()
+    local profile = db and db.profile or root and root.addons and root.addons.EllesmereUIQoL
+    local opts = profile and profile.selfCombatText
+    if not opts or opts.enabled ~= true then return { { key = UNLOCK_KEY, off = true } } end
+    local pos = opts.pos
+    if not pos and not _G.EllesmereUIUnitFrames_Player then
+        pos = { point = "BOTTOM", relPoint = "CENTER", x = 0, y = -140 }
+    end
+    return { { key = UNLOCK_KEY, label = "Self Combat Text", own = true, w = BOX_W, h = BOX_H,
+        point = pos and pos.point, relPoint = pos and (pos.relPoint or pos.point),
+        x = pos and pos.x, y = pos and pos.y } }
+end
+
 local function RegisterMover()
     EllesmereUI:RegisterUnlockElements({ EllesmereUI.MakeUnlockElement({
         key = UNLOCK_KEY, label = "Self Combat Text", group = "Quality of Life", order = 730,

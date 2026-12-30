@@ -654,7 +654,9 @@ function Take.PreviewGuard()
     g:SetScript("OnUpdate", function()
         local pv = Take.Pv
         -- a selector that stays in use: its own hover
-        local sel = g:IsMouseOver() and not g._bar:IsMouseOver() and Take.UsableSelector()
+        -- (not under the bar, an open menu, a popup)
+        local over = g:IsMouseMotionFocus()
+        local sel = over and Take.UsableSelector()
         sel = sel and sel:IsMouseOver() and sel or nil
         if sel ~= g._sel then
             local old = g._sel
@@ -664,8 +666,6 @@ function Take.PreviewGuard()
         end
         if not (pv and (pv.tiles or pv.mgr)) then return end
         local tile, key, ghost
-        -- (an open menu, Editing Spec's, lies over the page)
-        local over = g:IsMouseOver() and not Take.OpenList()
         if over then tile, key, ghost = Take.TileUnder() end
         if (ghost or pv.mgr) and key == pv.key then tile = nil end
         -- a marked row of a custom manager: its card, the cover takes the mouse
@@ -1751,6 +1751,13 @@ function Take.ManagerSlot(e, t)
         local now = Take.Manager(e.folder, e.page)
         return not now or now.same or false
     end
+    -- The raid frames stay on the spec's own Debuff Manager while comparing: they take
+    -- the changed one now, a pull could not resize their icons (_ERF_DMTipHold).
+    local function Follow()
+        if not (m.dm and EllesmereUI._soBaseManagers) then return end
+        EllesmereUI._soDmHeld = false   -- neither a group nor none: read anew
+        EllesmereUI.SpecOverrides_ApplyDm()
+    end
     slot.items[1] = { part = part, a = e.a and EllesmereUI.L("Custom") or EllesmereUI.L("None"), b = EllesmereUI.L("Custom"),
         tbbKey = e.key, reason = e.why, item = true, spell = true, frame = slot.frame, kind = "toggle", val = { n = 1, true },
         -- one that replaces A's or reaches other specs is never ticked for the user
@@ -1764,6 +1771,7 @@ function Take.ManagerSlot(e, t)
         last = function()
             Take.ManagerReset()
             if gid then EllesmereUI.SpecOverrides_ManagerChanged(m.dm, gid) end
+            Follow()
         end,
         -- runs only with true (undo's record passes false)
         set = function(v)
@@ -1779,7 +1787,7 @@ function Take.ManagerSlot(e, t)
             if not (gid and Has()) then return end
             local to = EllesmereUI.SpecOverrides_GroupById(gid)
             Take.mgrDone = EllesmereUI.Lf("Imported the %1$s for '%2$s'", e.name, tostring(to and to.name or "?"))
-            C_Timer.After(0, function() Take.ScrollToTile(e.key) end)
+            C_Timer.After(0, function() Follow(); Take.ScrollToTile(e.key) end)
         end }
     return slot
 end
@@ -2034,6 +2042,7 @@ local function InstallHooks()
                 if force then
                     local picture = Take.Pv.picture
                     Take.PvDown()
+                    Take.pvEnd = GetTime()
                     S.peekBuild = nil
                     if picture then picture() end
                 elseif not S.swapped then
@@ -2085,7 +2094,7 @@ local function InstallHooks()
     end
     if EllesmereUI.SpecOverrides_CondTransition then
         hooksecurefunc(EllesmereUI, "SpecOverrides_CondTransition", function()
-            S.condMoved = S.active
+            S.condMoved = S.active or S.building ~= nil
             RequestRestart()
         end)
     end
@@ -2094,7 +2103,7 @@ local function InstallHooks()
     -- recheck. In combat the recheck defers and its regen drain lands here.
     if EllesmereUI.Conditions_Recheck then
         hooksecurefunc(EllesmereUI, "Conditions_Recheck", function()
-            if S.active and not InCombatLockdown() and ResolveBGid() ~= S.bGid then
+            if (S.active or S.building == 2) and not InCombatLockdown() and ResolveBGid() ~= S.bGid then
                 RequestRestart()
             end
         end)
@@ -2152,14 +2161,23 @@ local function InstallHooks()
         -- a fade-out stands still in a hidden window: the card goes at once
         HideCard()
         Take.HideDock(true)
-        if not Ghosts.UnlockOpen() then End(); return end
+        if not Ghosts.UnlockSession() then End(); return end
         -- The custom Buff and Debuff Manager are live meanwhile: a pull suspends
         -- Unlock Mode without telling, the frames would fight with the base ones.
         -- Only now: the page still on screen would open their editing session.
         if EllesmereUI.SpecOverrides_BaseManagers then EllesmereUI.SpecOverrides_BaseManagers(false) end
     end)
+    -- Opened while a fight holds Unlock Mode back (until half a second after it):
+    -- the page shows and writes the base managers again. (Unlock Mode itself
+    -- hides a window opened over it.)
+    EllesmereUI:RegisterOnShow(function()
+        local root = _G.EllesmereUIFrame
+        if (S.active or S.building) and root and root:IsShown() and not Ghosts.UnlockOpen() then Ghosts.BaseBack() end
+    end)
+    -- Folded to the mini window no walk runs (Walk): one when it unfolds.
+    EllesmereUI:RegisterOnCollapse(function(on) if not on then RequestWalk() end end)
     if EllesmereUI.RegisterUnlockModeListener then
-        EllesmereUI:RegisterUnlockModeListener("EUI_ProfileCompare", Ghosts.OnUnlock)
+        EllesmereUI:RegisterUnlockModeListener("EUI_ProfileCompare", Ghosts.OnUnlock, Ghosts.OnPause)
     end
     -- A bar created in Unlock Mode registers its element late: B is read again.
     if EllesmereUI.RegisterUnlockElements then
@@ -2208,15 +2226,19 @@ end
 End = function(keep)
     S.Unwind(0)   -- a peek the game cut off
     S.peekBuilding = nil
+    -- (a spec change may build the page anew first, which ends the preview)
+    local previewed = Take.Pv ~= nil or (Take.pvEnd or 0) >= (S.asked or math.huge)
+    Take.pvEnd, S.asked = nil, nil
     Take.EndPreview(true)
     local wasPeeking = S.peeking
     local peekBuilt = S.peekBuild
     Ov.PeekSwap(false)
     S.peeking, S.onlyInA, S.peekBuild, S.peekGone = false, false, nil, nil
-    Take.Close()
+    Take.Close(keep)
+    if keep and previewed then Take.Say(EllesmereUI.L("The preview was closed: your spec or overrides changed.")) end
     Spells.ClearMarks()
     if EllesmereUI.SetStrike then ClearStrikes() end
-    S.active = false
+    S.active, S.building, S.again = false, nil, nil
     if EllesmereUI._specOvBtnPageState then EllesmereUI._specOvBtnPageState() end
     if not keep and EllesmereUI.SpecOverrides_BaseManagers then EllesmereUI.SpecOverrides_BaseManagers(false) end
     if not keep and EllesmereUI._SO_QueueManagerSession then EllesmereUI._SO_QueueManagerSession() end
@@ -2253,11 +2275,15 @@ End = function(keep)
     -- A peek showing B's build, or tiles only in B: the page is built again.
     if Take.FlushTiles(keep) or peekBuilt then EllesmereUI:RefreshPage(true)
     elseif wasPeeking and CanFastRefresh() then EllesmereUI:RefreshPage() end
-    -- Bar Glows gives up the row of the glows on no bar
-    if (Spells.glowRowN or 0) > 0 and not peekBuilt and EllesmereUI:GetActiveModule() == CDM_FOLDER
-        and EllesmereUI:GetActivePage() == Spells.GLOW_PAGE then
-        local ns = EllesmereUI._ModuleNS and EllesmereUI._ModuleNS[CDM_FOLDER]
-        if ns and ns.BarGlowHeaderRedraw then pcall(ns.BarGlowHeaderRedraw) end
+    -- Bar Glows gives up the row of the glows on no bar: at once while it is the
+    -- open page, else it is built again on its next visit
+    if (Spells.glowRowN or 0) > 0 then
+        if EllesmereUI:GetActiveModule() ~= CDM_FOLDER or EllesmereUI:GetActivePage() ~= Spells.GLOW_PAGE then
+            EllesmereUI:InvalidateModulePageCache(CDM_FOLDER)
+        elseif not peekBuilt then
+            local ns = EllesmereUI._ModuleNS and EllesmereUI._ModuleNS[CDM_FOLDER]
+            if ns and ns.BarGlowHeaderRedraw then pcall(ns.BarGlowHeaderRedraw) end
+        end
     end
     Spells.glowRowN = 0
     if wasPeeking then PeekKeep.GoldBack() end
@@ -2275,7 +2301,7 @@ Start = function(bName, keep)
     if SessionActive() then return end
     if S.active then End(keep) end
     -- (not while Unlock Mode is open: OnHide in InstallHooks)
-    if EllesmereUI.SpecOverrides_BaseManagers and not Ghosts.UnlockOpen() then EllesmereUI.SpecOverrides_BaseManagers(true) end
+    if EllesmereUI.SpecOverrides_BaseManagers and not Ghosts.UnlockSession() then EllesmereUI.SpecOverrides_BaseManagers(true) end
     -- A condition brought or took a custom Buff Manager: the raid frames follow
     if S.condMoved and EllesmereUI._SO_BaseFollow then EllesmereUI._SO_BaseFollow() end
     S.condMoved = nil
@@ -2319,8 +2345,12 @@ Start = function(bName, keep)
     local function Step(fn)
         return function() if token == S.token then Take.OrEnd(fn) end end
     end
+    -- A spec or condition that moves from here on is asked for once more at the
+    -- end (RequestRestart): 1 while the copies are built, 2 once B's condition is read.
+    S.building, S.again = 1, nil
     EllesmereUI.RunBudgeted(build, 8, Step(function()
         S.bGid = ResolveBGid()
+        S.building = 2
         S.view = EllesmereUI.SpecOverrides_ViewActive
             and EllesmereUI.SpecOverrides_ViewActive() or false
         S.ovOn = Ov.OnNow()
@@ -2331,9 +2361,10 @@ Start = function(bName, keep)
         EllesmereUI.RunBudgeted(finish, 8, Step(function()
             if not StillValid() then End(); return end
             Ov.Refresh()
-            S.active = true
+            local again = S.again
+            S.active, S.building, S.again = true, nil, nil
             -- Unlock Mode opened and closed while this was building
-            if EllesmereUI.SpecOverrides_BaseManagers and not Ghosts.UnlockOpen() then EllesmereUI.SpecOverrides_BaseManagers(true) end
+            if EllesmereUI.SpecOverrides_BaseManagers and not Ghosts.UnlockSession() then EllesmereUI.SpecOverrides_BaseManagers(true) end
             if EllesmereUI.RefreshCompareLocks then EllesmereUI.RefreshCompareLocks() end
             -- the Settings Overrides button is locked while this runs
             if EllesmereUI._specOvBtnPageState then EllesmereUI._specOvBtnPageState() end
@@ -2348,6 +2379,7 @@ Start = function(bName, keep)
             UpdateBanner(IsExcludedPage())
             RequestWalk()
             Ghosts.Refresh()
+            if again then RequestRestart() end
         end))
     end))
 end

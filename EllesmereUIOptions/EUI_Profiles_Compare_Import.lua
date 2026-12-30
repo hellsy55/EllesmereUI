@@ -51,13 +51,13 @@ do
         -- stay blocked, as for the hand
         if S.view then
             if not (per and acc) then return nil end
-            local ok, _, cond = pcall(per, acc)
-            return (ok and cond) and EllesmereUI.L("Conditional: set it in the group") or nil
+            local r = Ov.Traced(per, acc)
+            return (r and r[2]) and EllesmereUI.L("Conditional: set it in the group") or nil
         end
         if per then
             if not acc then return nil end
-            local ok, tip = pcall(per, acc)
-            return ok and FirstLine(tip) or nil
+            local r = Ov.Traced(per, acc)
+            return r and FirstLine(r[1]) or nil
         end
         local tip = FirstLine(region._specOvTip)
         if tip then return tip end
@@ -87,6 +87,7 @@ do
         return #fks == 2 and (fks[2] == fks[1] .. "Px" or fks[2] == fks[1] .. "Room")
     end
     local function OvReason(d, module, region)
+        if d.bGone then return EllesmereUI.Lf("Only in '%1$s'", S.aName or "?") end
         -- a colour goes whole: every channel must be free
         if (d.col and not d.colOk) or (not d.col and #d.fks > 1 and not Ov.Pair(d.fks)) then
             return EllesmereUI.L("Cannot be imported: set it in the override group")
@@ -139,6 +140,40 @@ do
         end
         if acc.cmpGate and not (aRow.gate and aRow.gate[d.acc]) then return hidden end
         return nil
+    end
+
+    -- Only a setter with an explicit list of independent writes can take a
+    -- base value while the module has another sync destination.
+    local function SyncGuard(module, page)
+        local folder = page == "Dragon Riding" and "EllesmereUIDragonRiding" or module
+        local targets = EllesmereUI.GetSyncedProfiles and EllesmereUI.GetSyncedProfiles(folder)
+        if not (targets and targets[S.aName]) then return nil end
+        local profiles = EllesmereUIDB and EllesmereUIDB.profiles
+        local hasTarget = false
+        for name in pairs(targets) do
+            if name ~= S.aName and profiles and profiles[name] then hasTarget = true; break end
+        end
+        if not hasTarget then return nil end
+        local excluded = EllesmereUI._syncExclusions and EllesmereUI._syncExclusions[folder]
+        return function(it)
+            if it.ovr and not it.rm and it.raw ~= nil then return nil end -- adds or updates local ownership
+            local paths = it.acc and it.acc.cmpSyncPaths
+            if excluded and paths and #paths > 0 then
+                local independent = true
+                for _, path in ipairs(paths) do independent = independent and excluded[path] == true end
+                if independent then return nil end
+            end
+            return EllesmereUI.L("Import is blocked because this setting may sync to another profile.")
+        end
+    end
+
+    local function SyncSlots(slots, guard)
+        if guard then
+            for _, slot in ipairs(slots) do
+                for _, it in ipairs(slot.items) do it.reason = it.reason or guard(it) end
+            end
+        end
+        return slots
     end
 
     -- regions -> slots { title, frame, items }; item { part, a, b, reason }
@@ -323,7 +358,7 @@ do
                 slots[#slots + 1] = slot
             end
         end
-        return slots
+        return SyncSlots(slots, SyncGuard(module, page))
     end
 
     local function PageSlots()
@@ -333,8 +368,9 @@ do
     end
     function Take.PageSnap()
         local slots = Take.Snap(PageSlots())
-        for _, s in ipairs(Spells.PageSlots()) do slots[#slots + 1] = s end
-        for _, s in ipairs(Spells.BarSlots()) do slots[#slots + 1] = s end
+        local guard = SyncGuard(EllesmereUI:GetActiveModule(), EllesmereUI:GetActivePage())
+        for _, s in ipairs(SyncSlots(Spells.PageSlots(), guard)) do slots[#slots + 1] = s end
+        for _, s in ipairs(SyncSlots(Spells.BarSlots(), guard)) do slots[#slots + 1] = s end
         return slots
     end
 
@@ -554,11 +590,47 @@ do
         return root[1] and root or nil
     end
 
+    -- The marks of racials Blizzard placed (per character, outside every
+    -- profile): an import takes them off the spells it moves. close() notes
+    -- which, swap() puts them back on undo and off again on redo. Not in
+    -- ImportRoot: the module sets them by itself, and undo would then refuse
+    -- the step as changed elsewhere.
+    local function RacialMarks(module)
+        local function All(create)
+            return module == "EllesmereUICooldownManager" and EllesmereUI.CharData("cdmNativeRacials", create) or nil
+        end
+        local was, gone, undone = DeepCopy(All() or {}), {}, false
+        local marks = {}
+        function marks.close()
+            local all = All() or {}
+            for spec, ids in pairs(was) do
+                for id in pairs(type(ids) == "table" and ids or {}) do
+                    if not (type(all[spec]) == "table" and all[spec][id]) then gone[#gone + 1] = { spec, id } end
+                end
+            end
+        end
+        function marks.swap()
+            undone = not undone
+            local all = gone[1] and All(true)
+            for _, g in ipairs(all and gone or {}) do
+                local spec, id = g[1], g[2]
+                if undone then
+                    if type(all[spec]) ~= "table" then all[spec] = {} end
+                    all[spec][id] = true
+                elseif type(all[spec]) == "table" then
+                    all[spec][id] = nil
+                end
+            end
+        end
+        return marks
+    end
+
     -- What an import wrote though B leaves it unset (a setting that follows
     -- another one) goes again, key by key, as long as every imported value
     -- stands without it. Only in the module's own profile, against B's copy;
     -- lists are paired by id or key, an entry of A alone is left as it is.
-    -- was: a copy of the profile before the import. Returns whether a key went.
+    -- was: a copy of the profile before the import. Returns the keys that went,
+    -- { table, key, value }, or false.
     local function ClearFollowers(module, was, items)
         local live, copy = LiveProfileOf(module), S.copies[module]
         if not (was and live and copy) then return false end
@@ -600,10 +672,25 @@ do
                 for _, it in ipairs(hold) do
                     if not Holds(it) then ok = false; break end
                 end
-                if ok then table.remove(keys, i); gone, again = true, true else t[k] = v end
+                if ok then
+                    table.remove(keys, i)
+                    gone, again = gone or {}, true
+                    gone[#gone + 1] = { t, k, DeepCopy(v) }
+                else
+                    t[k] = v
+                end
             end
         end
         return gone
+    end
+    -- The undo of a later change by hand writes such a value back through its
+    -- setter: the step takes it for its own then (SideHolds, x.newToo).
+    local function AlsoNew(u, gone)
+        for _, g in ipairs(gone or {}) do
+            for _, x in ipairs(u.diff or {}) do
+                if x.tbl == g[1] and x.key == g[2] then x.newToo = g[3] end
+            end
+        end
     end
 
     -- Writes items whose value in A still differs from B's. One plain
@@ -616,8 +703,10 @@ do
     -- and whether anything was written at all.
     local function Apply(items, frame, tag, label)
         local module = EllesmereUI:GetActiveModule()
+        local guard = SyncGuard(module, EllesmereUI:GetActivePage())
         local live, elements, ovr = {}, false, {}
         for _, it in ipairs(items) do
+            if guard and guard(it) then return 0 end
             if not Holds(it) then
                 -- override lines after the setters (a new entry's default is the new base)
                 if it.ovr then ovr[#ovr + 1] = it else live[#live + 1] = it end
@@ -661,7 +750,10 @@ do
             if hold then Take.Try(hold, false, done) end
             Notify(it.frame)
             EllesmereUI._UndoInputEnd(u)
-            if u and u.import then u.t = nil end   -- no slider drag merges into it
+            if u and u.import then
+                u.t = nil   -- no slider drag merges into it
+                AlsoNew(u, ok and gone)
+            end
         else
             local root = ImportRoot(live, module)
             -- the override store joins the step (made first, so undo finds it)
@@ -673,6 +765,7 @@ do
                 prof.specOverrides = prof.specOverrides or {}
                 root[#root + 1] = prof.specOverrides
             end
+            local marks = RacialMarks(module)
             local afters, seenAfter = {}, {}
             for _, it in ipairs(live) do
                 if type(it.after) == "function" and not seenAfter[it.after] then
@@ -684,6 +777,7 @@ do
             -- through each setter, run once with the value undo put back
             -- (not a row that asks for a reload).
             local function after()
+                marks.swap()   -- before the refresh, which places racials by them
                 if hold then hold(true) end
                 if not Refresh(module) then
                     for _, it in ipairs(live) do
@@ -791,7 +885,11 @@ do
                 local ok, err = pcall(fn, ordered)
                 if not ok then geterrorhandler()(err) end
             end
-            if u then EllesmereUI._UndoEnd(u) end
+            marks.close()
+            if u then
+                EllesmereUI._UndoEnd(u)
+                AlsoNew(u, gone)
+            end
             -- a page refresh only re-reads the rows: the preview shows the new list now
             for _, it in ipairs(live) do
                 local repaint = (it.list or it.settle) and PreviewRepaint(module)
@@ -812,7 +910,8 @@ do
     -- parent switch made takeable (before: takeable on the page before).
     -- added: the CDM bars this import brought ({ key, name, tip, never }), the
     -- first of them selected by now; withRows: settings came along.
-    local function Notice(taken, more, added, withRows, of)
+    -- say: this text instead (Take.Say).
+    local function Notice(taken, more, added, withRows, of, say)
         local banner = I.Strip()
         if not banner then return end
         local n = banner._takeNote
@@ -828,7 +927,7 @@ do
             n:HookScript("OnHide", function() n.Thanks(true) end)
         end
         -- a custom manager alone (Take.ManagerSlot)
-        local whole = taken > 0 and (of or 0) == 1 and not added and Take.mgrDone or nil
+        local whole = say or taken > 0 and (of or 0) == 1 and not added and Take.mgrDone or nil
         Take.mgrDone = nil
         local function Compose(name)
             local t
@@ -900,6 +999,15 @@ do
         C_Timer.After(8, function() if n._gen == gen then n:Hide() end end)
     end
 
+    function Take.Say(text) Notice(0, 0, nil, nil, 0, text) end
+    function Take.SayChanged() Take.Say(EllesmereUI.L("The values may have changed. Nothing was imported.")) end
+    -- Whether y, read again, is what x showed: an import writes only that.
+    function Take.AsShown(x, y)
+        return x and y and x.part == y.part and x.basePart == y.basePart and x.a == y.a and x.b == y.b
+            and x.baseA == y.baseA and x.reason == y.reason and x.waits == y.waits
+            and (x.raw == nil) == (y.raw == nil) and SamePacked(x.val, y.val) or false
+    end
+
     -- quiet: the import only opened a row's own question (cmpAsks), whose
     -- answer writes later; no "nothing" note meanwhile.
     -- added: new CDM bars: the first is selected, its preview flashes once.
@@ -932,9 +1040,14 @@ do
     -- A badge click: every takeable difference of the slot, after a
     -- confirmation (a row that asks itself skips it); confirm reads again.
     -- pick(it, i): only the slot's settings it accepts (a card line's import)
+    local function SpellSlots(region)
+        return SyncSlots(Spells.Slots(region._cmpSpellBar, region._cmpSpellKey),
+            SyncGuard(EllesmereUI:GetActiveModule(), EllesmereUI:GetActivePage()))
+    end
+
     local function BadgeItems(region, pick)
         if Blocked() then return nil end
-        local slots = region._cmpSpellKey ~= nil and Spells.Slots(region._cmpSpellBar, region._cmpSpellKey)
+        local slots = region._cmpSpellKey ~= nil and SpellSlots(region)
             or Take.Snap({ region })
         if pick and slots[1] then
             local keep = {}
@@ -951,10 +1064,16 @@ do
         end
         return items, slots[1]
     end
-    local function BadgeImport(region, title, pick)
+    -- shown: the items a question listed; nothing is written once one differs.
+    local function BadgeImport(region, title, pick, shown)
         local items, slot = BadgeItems(region, pick)
         -- the region is a pool frame: it must still show the clicked row
-        if not items or (title and slot.title ~= title) then return end
+        local ok = items ~= nil and (not title or slot.title == title) and (not shown or #shown == #items)
+        for i, it in ipairs(ok and shown or {}) do ok = ok and Take.AsShown(it, items[i]) end
+        if not ok then
+            if shown and S.active then Take.SayChanged() end
+            return
+        end
         local before = TakeableKeys(Take.PageSnap())
         local n, rebuild, wrote = Apply(items, region, EllesmereUI.Lf("Import from '%1$s'", ShortName(S.bName)))
         if wrote then After(before, n, items, rebuild, n == 0 and #items == 1 and items[1].asks) end
@@ -1033,12 +1152,17 @@ do
         end
         if noUndo then parts[#parts + 1] = "|cffe0a140" .. EllesmereUI.L("This cannot be undone.") .. "|r" end
         local msg = table.concat(parts, "\n\n")
-        EllesmereUI:ShowConfirmPopup({
+        -- a restart takes the question down (Take.Close)
+        Take.asked = EllesmereUI:ShowConfirmPopup({
             title = rmOnly and EllesmereUI.Lf("Remove from override '%1$s'", ShortName(G)) or EllesmereUI.Lf("Import from '%1$s'", ShortName(S.bName)),
             message = msg,
             confirmText = rmOnly and EllesmereUI.L("Remove") or EllesmereUI.L("Import"),
             cancelText = EllesmereUI.L("Cancel"),
-            onConfirm = function() BadgeImport(region, slot.title, pick) end,
+            onCancel = function() Take.asked = nil end,
+            onConfirm = function()
+                Take.asked = nil
+                BadgeImport(region, slot.title, pick, items)
+            end,
         })
     end
 
@@ -1053,12 +1177,13 @@ do
         if why then return { { why, GREY_RGB[1], GREY_RGB[2], GREY_RGB[3], lock = true } } end
         -- a spell's circle in the CDM preview: its slot, as its click reads it
         local spell = region._cmpSpellKey
-        local s = MarkAsks(spell ~= nil and Spells.Slots(region._cmpSpellBar, spell) or Take.Snap({ region }))[1]
+        local s = MarkAsks(spell ~= nil and SpellSlots(region) or Take.Snap({ region }))[1]
         -- a spell that changed place or is in one profile only: grey, the dialog row
         -- (the bar's spell list) that imports it
         local function Moved()
             local res = spell ~= nil and Spells.Bar(region._cmpSpellBar)
             local r = res and res[spell]
+            if r and r.away then return { r.away, GREY_RGB[1], GREY_RGB[2], GREY_RGB[3] } end
             local ls = r and (r.moved or r.onlyA or r.onlyB) and Spells.ListSlot(region._cmpSpellBar)
             if not ls then return nil end
             -- the default buff bar's list leaves a buff in place: no promise
@@ -1157,7 +1282,7 @@ do
     function Take.CardActs(region, diffs, hit)
         if Blocked() then return nil end
         local spell = region._cmpSpellKey
-        local slot = (spell ~= nil and Spells.Slots(region._cmpSpellBar, spell) or Take.Snap({ region }))[1]
+        local slot = (spell ~= nil and SpellSlots(region) or Take.Snap({ region }))[1]
         if not slot then return nil end
         local acts, n = { take = {}, dock = region, hit = hit }, 0
         -- a line with a reason (not one only A has): grey, a lock at its end
@@ -2476,12 +2601,8 @@ do
             dlg._msgStd = true
         end
         dlg._msg:SetText(not dlg._msgStd and dlg._msgBase or "")   -- UpdateCount writes the rest
-        local module = EllesmereUI:GetActiveModule()
-        -- Skyriding syncs under a folder of its own, not the module's (syncFolder)
-        if EllesmereUI:GetActivePage() == "Dragon Riding" then module = "EllesmereUIDragonRiding" end
-        local synced = EllesmereUI.IsProfileSynced
-        if module and synced and synced(module, S.aName) then
-            dlg._note:SetText(EllesmereUI.Lf("'%1$s' is synced for this module: the synced profiles get these values at the next logout or profile switch.", S.aName))
+        if SyncGuard(EllesmereUI:GetActiveModule(), EllesmereUI:GetActivePage()) then
+            dlg._note:SetText(EllesmereUI.L("Settings that may sync to another profile are excluded from import."))
         else
             dlg._note:SetText("")
         end
@@ -2509,7 +2630,7 @@ do
         local held = S.peekBuild
         local depth = S.PushBack(function() S.peekBuild = held end)
         if pv and test then S.peekBuild = nil end
-        local list = Spells.BarSlots()
+        local list = SyncSlots(Spells.BarSlots(), SyncGuard(EllesmereUI:GetActiveModule(), EllesmereUI:GetActivePage()))
         S.Unwind(depth)
         for _, s in ipairs(list) do
             for _, it in ipairs(s.items) do
@@ -2535,9 +2656,13 @@ do
         -- alone: what a setting that only imports alone, or one undo never
         -- records, sends the way of its row's card, which asks first
         local alone, own = nil, {}
+        -- left: ticked lines not found again as the dialog shows them
+        local left = 0
+        for _, on in pairs(dlg._ticked) do if on then left = left + 1 end end
         for _, s in ipairs(slots) do
             for i, it in ipairs(s.items) do
                 local key = Key(s, it, seen)
+                if dlg._ticked[key] and Take.AsShown(dlg._items[key], it) then left = left - 1 end
                 if dlg._ticked[key] and (it.waits or (it.noUndo and not it.reason)) then
                     alone = alone or it.alone or s
                     if alone == (it.alone or s) then own.frame = s.frame; own[i] = true end
@@ -2547,6 +2672,7 @@ do
             end
         end
         dlg._close()
+        if left > 0 then return Take.SayChanged() end
         if alone and #items == 0 then
             return Take.Badge(own.frame, function(_, i) return own[i] end)
         end
@@ -2586,10 +2712,16 @@ do
         return false
     end
 
-    function Take.Close()
+    -- restart: B is read anew, so an open dialog or question showed old values.
+    -- A note just said stays: an import can cause the restart itself.
+    function Take.Close(restart)
+        local open = Take.asked or dlg and dlg._dimmer:IsShown()
         if dlg then dlg._close() end
+        EllesmereUI:CloseConfirmPopup(Take.asked)
+        Take.asked = nil
         local banner = I.Strip()
-        if banner and banner._takeNote then banner._takeNote:Hide() end
+        if not restart and banner and banner._takeNote then banner._takeNote:Hide() end
+        if restart and open then Take.SayChanged() end
     end
 end
 
