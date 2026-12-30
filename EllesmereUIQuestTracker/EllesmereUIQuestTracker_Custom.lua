@@ -3021,6 +3021,7 @@ EQT.BlizzardPanel = BlizzardPanel  -- the spot retail's list follows on a preset
 local function TakeBlizzardSpot()
     local left, top, w, h = BlizzardPanel()
     if not left then return false end
+    left = EQT.DockedLeft() or left
     local c = EQT.DB()
     if (c.customWidth or DEF_WIDTH) == DEF_WIDTH then
         c.customWidth = Clamp(math.floor(w + 0.5), WIDTH_MIN, WIDTH_MAX)
@@ -3395,12 +3396,14 @@ function EQT.KeptVisible() end                -- (shown): the kept frames follow
 function EQT.KeptDirty() end                  -- the kept frames or the list's area changed: measured again
 function EQT.KeptPopupsDirty() end            -- only Blizzard's pop-up blocks over their rows (a scroll)
 function EQT.KeptSweep() end                  -- (module): a muted module of Blizzard's placed a block
+function EQT.KeptModule() end                 -- (module): a module of Blizzard's was muted (once each)
 function EQT.KeptLook() end                   -- the header look or the background's paint changed
 function EQT.InitRetail() end                 -- the end of InitCustom
 function EQT.QuestGroup() end                 -- (questID): a group of its own under Group Quests by Zone
 function EQT.Following() return false end     -- the list follows Blizzard's tracker (a preset layout)
 function EQT.FollowSpot() end                 -- the list's spot while it follows (a point), else nil
 function EQT.FollowMaxH() end                 -- its max height while it follows, else nil
+function EQT.DockedLeft() end                 -- the left edge of a list Blizzard's tracker is docked to, else nil
 function EQT.QuestListChanged() end           -- a render is due: the Quest Item Hotkey scans again (_QoL.lua)
 EQT.cardKinds = { quest = true }              -- row kinds whose hover shows the quest card
 
@@ -3512,7 +3515,8 @@ EllesmereUI._compareUnlockElements.EllesmereUIQuestTracker = function()
     local p = qt.position
     if custom then p = qt.customPos and GrowSpot() end
     p = p or {}
-    return { { key = UNLOCK_KEY, own = true, point = p.point, relPoint = p.relPoint, x = p.x, y = p.y } }
+    local x = p.x and p.x - (p.dockX or 0)
+    return { { key = UNLOCK_KEY, own = true, point = p.point, relPoint = p.relPoint, x = x, y = p.y } }
 end
 
 function EQT.InitCustom()
