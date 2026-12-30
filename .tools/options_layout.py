@@ -497,7 +497,7 @@ def findings(source):
 
 
 def validate(root):
-    """Run the same required layout checks against any final candidate tree."""
+    """Run the required layout and semantic checks against a final candidate tree."""
     tests = Path(__file__).resolve().with_name("tests")
     for command in (
         [tests / "test_options_layout.py"],
@@ -505,6 +505,7 @@ def validate(root):
         [tests / "test_options_panel_navigation.py", "--source", root / "EllesmereUI_Panel.lua"],
         [tests / "test_nameplates_extras_layout.py", "--source",
          root / "EllesmereUIOptions/Nameplates_Options/GeneralPage_Options.lua"],
+        [tests / "test_semantic_audit.py", "--root", root],
     ):
         subprocess.run([sys.executable, "-B", *command], check=True)
 
@@ -513,7 +514,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[1])
     parser.add_argument("--validate", action="store_true",
-                        help="run the full layout checkpoint, including Lua 5.1 fixtures")
+                        help="run layout checks and semantic audit examples with Lua 5.1")
     parser.add_argument("--preflight", action="store_true",
                         help="check execution support for the Lua 5.1 fixtures")
     args = parser.parse_args()

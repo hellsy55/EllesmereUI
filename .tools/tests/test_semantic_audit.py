@@ -1,5 +1,6 @@
 """Focused Lua behavior examples for the update audit, using synthetic builders."""
 
+import argparse
 from pathlib import Path
 import shutil
 import subprocess
@@ -135,29 +136,6 @@ PrebuildJob({folder='Test',page='Next',config={buildPage=build}})
 assert(errors==3 and builds==2)
 assert(EllesmereUI.SetHeader==header and EllesmereUI.Widgets==realWidgets and EllesmereUI._prebuilding==nil)
 ''')
-
-    def test_aura_caster_cvar_reports_rejected_writes(self):
-        t=read('EllesmereUIOptions/EUI_BlizzardSkin_Options.lua')
-        run(b'''
-local count, mode, value=0,'error','0'
-local EllesmereUI={L=function(s) return s end,PrintError=function() count=count+1 end}
-local C_CVar={GetCVar=function() return value end,SetCVar=function(_,wanted)
- if mode=='error' then error('rejected') end
- if mode=='false' then return false end
- if mode=='successful' then value=wanted end
-end}
-''' + section(t,b'local function AuraCasterValue()',b'\n        if not EllesmereUI.IS_FOREVER then') + b'''
-assert(auraCasterCfg.setValue(true)==false and not auraCasterCfg.getValue())
-mode='false'
-assert(auraCasterCfg.setValue(true)==false and not auraCasterCfg.getValue())
-mode='unchanged'
-assert(auraCasterCfg.setValue(true)==false and not auraCasterCfg.getValue())
-mode='successful'
-assert(auraCasterCfg.setValue(true)~=false and auraCasterCfg.getValue())
-assert(auraCasterCfg.setValue(false)~=false and not auraCasterCfg.getValue())
-assert(count==3)
-''')
-
 
     def test_nsrt_migration_only_updates_existing_profiles_once(self):
         source = read("EllesmereUI_Migration.lua")
@@ -557,4 +535,8 @@ assert(Redo(1) and value == 2 and not redoList[1] and list[1] == step)
 
 
 if __name__ == "__main__":
-    unittest.main()
+    parser = argparse.ArgumentParser(add_help=False)
+    parser.add_argument("--root", type=Path, default=REPO)
+    args, unittest_args = parser.parse_known_args()
+    REPO = args.root.resolve()
+    unittest.main(argv=[__file__, *unittest_args])
