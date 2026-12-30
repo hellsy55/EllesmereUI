@@ -1647,14 +1647,13 @@ local function BuildSidebar()
     --  room for the lower navigation arrow and the version/opacity/CPU controls.
     -----------------------------------------------------------------------
     local ADDON_FOOTER_RESERVE  = 64
-    local ADDON_ARROW_RESERVE   = 28
     local ADDON_SCROLL_STEP     = 60   -- match the main content scroll
     local ADDON_SMOOTH_SPEED    = 12   -- match the main content scroll
 
     local addonScrollFrame = CreateFrame("ScrollFrame", nil, sidebar)
     addonScrollFrame:SetWidth(SIDEBAR_W)
     addonScrollFrame:SetPoint("TOPLEFT", sidebar, "TOPLEFT", 0, ADDON_NAV_TOP)
-    addonScrollFrame:SetPoint("BOTTOMLEFT", sidebar, "BOTTOMLEFT", 0, ADDON_FOOTER_RESERVE + ADDON_ARROW_RESERVE)
+    addonScrollFrame:SetPoint("BOTTOMLEFT", sidebar, "BOTTOMLEFT", 0, ADDON_FOOTER_RESERVE)
     addonScrollFrame:SetFrameLevel(sidebar:GetFrameLevel() + 1)
     addonScrollFrame:EnableMouseWheel(true)
     addonScrollFrame:SetClipsChildren(true)
@@ -1893,7 +1892,7 @@ local function BuildSidebar()
     -- RefreshSidebarStates reads the same values.
     EllesmereUI.SIDEBAR_GROUP_ROW_H = 28
     EllesmereUI.SIDEBAR_CHILD_ROW_H = 28   -- includes 6px air gap between addons
-    EllesmereUI.SIDEBAR_GROUP_GAP   = 10   -- extra vertical space between groups
+    EllesmereUI.SIDEBAR_BOTTOM_PAD  = 6    -- keep the final selection border clear of the scroll edge
     local GROUP_ROW_H    = EllesmereUI.SIDEBAR_GROUP_ROW_H
     local CHILD_ROW_H    = EllesmereUI.SIDEBAR_CHILD_ROW_H
     local CHILD_INDENT_X = NAV_LEFT + 16   -- label indent past the group label
@@ -2234,9 +2233,7 @@ local function BuildSidebar()
     local _y = 0
     local _groupHeaders = EUI_NS.sidebarGroupButtons
     local _infoByFolder = EUI_NS.navInfo
-    local GROUP_GAP = EllesmereUI.SIDEBAR_GROUP_GAP
-    for i, group in ipairs(EUI_NS.navGroups) do
-        if i > 1 then _y = _y + GROUP_GAP end
+    for _, group in ipairs(EUI_NS.navGroups) do
         local header = CreateGroupHeader(group)
         header:SetPoint("TOPLEFT", addonScrollChild, "TOPLEFT", 0, -_y)
         _groupHeaders[group.key] = header
@@ -2573,7 +2570,7 @@ local function BuildSidebar()
             end
         end
     end
-    addonScrollChild:SetHeight(_y)
+    addonScrollChild:SetHeight(_y + EllesmereUI.SIDEBAR_BOTTOM_PAD)
 
     -- Class art (decorative, purely visual -- does not affect layout of any other element)
     do
@@ -6912,16 +6909,10 @@ local function RefreshSidebarStates()
 
     local GROUP_H   = EllesmereUI.SIDEBAR_GROUP_ROW_H
     local CHILD_H   = EllesmereUI.SIDEBAR_CHILD_ROW_H
-    local GROUP_GAP = EllesmereUI.SIDEBAR_GROUP_GAP
-    -- Collapsed groups keep their header and hide their rows; the rows below close up.
-    -- The gap between groups follows only a group that shows rows, so collapsed
-    -- headers stack at the row pitch.
+    -- Collapsed groups keep their header and hide their rows.
     local collapsed = EllesmereUIDB and EllesmereUIDB.sidebarCollapsed
     local y = 0
-    local afterRows = false
     for _, group in ipairs(EUI_NS.navGroups) do
-        if afterRows then y = y + GROUP_GAP end
-        afterRows = false
         local shut = collapsed and collapsed[group.key] and true or false
         local header = groupHeaders[group.key]
         if header then
@@ -6947,7 +6938,6 @@ local function RefreshSidebarStates()
                     btn:SetPoint("TOPLEFT", scrollChild, "TOPLEFT", 0, -y)
                     btn:Show()
                     y = y + CHILD_H
-                    afterRows = true
                 end
 
                 local loaded = info.alwaysLoaded or IsAddonLoaded(info.folder)
@@ -6984,7 +6974,7 @@ local function RefreshSidebarStates()
     end
 
     if scrollChild.SetHeight then
-        scrollChild:SetHeight(math.max(CHILD_H, y))
+        scrollChild:SetHeight(math.max(CHILD_H, y) + EllesmereUI.SIDEBAR_BOTTOM_PAD)
     end
 
     -- Default to Global Settings if no module is active
