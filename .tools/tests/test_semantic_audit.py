@@ -137,6 +137,31 @@ assert(errors==3 and builds==2)
 assert(EllesmereUI.SetHeader==header and EllesmereUI.Widgets==realWidgets and EllesmereUI._prebuilding==nil)
 ''')
 
+    def test_aura_caster_cvar_reports_rejected_writes(self):
+        t=read('EllesmereUIOptions/EUI_BlizzardSkin_Options.lua')
+        run(b'''
+local count, mode, value=0,'error','0'
+local EllesmereUI={L=function(s) return s end,PrintError=function() count=count+1 end}
+local C_CVar={GetCVar=function() return value end,SetCVar=function(_,wanted)
+ if mode=='error' then error('rejected') end
+ if mode=='false' then return false end
+ if mode=='successful' then value=wanted end
+end}
+''' + section(t,b'local function AuraCasterValue()',b'\n        _, h = W:DualRow(parent, y, ttTextScaleCfg, auraCasterCfg)') + b'''
+assert(auraCasterCfg.setValue(true)==false and not auraCasterCfg.getValue())
+mode='false'
+assert(auraCasterCfg.setValue(true)==false and not auraCasterCfg.getValue())
+mode='unchanged'
+assert(auraCasterCfg.setValue(true)==false and not auraCasterCfg.getValue())
+mode='successful'
+assert(auraCasterCfg.setValue(true)~=false and auraCasterCfg.getValue())
+assert(auraCasterCfg.setValue(false)~=false and not auraCasterCfg.getValue())
+assert(count==3)
+C_CVar=nil
+assert(auraCasterCfg.disabled() and not auraCasterCfg.getValue())
+assert(auraCasterCfg.setValue(true)==false and count==4)
+''')
+
     def test_nsrt_migration_only_updates_existing_profiles_once(self):
         source = read("EllesmereUI_Migration.lua")
         engine = section(source, b"local _migrations", b"-- A spec's Cooldown Manager")

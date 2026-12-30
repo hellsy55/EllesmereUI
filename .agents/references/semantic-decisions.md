@@ -227,3 +227,11 @@ distributable again. Reopen the decision if material premises change.
 - Use the upstream Patch Notes version order, apply the official v10.2.8 date
   30/12/2026 and preserve dates and fork entries for retained releases. Retire
   the displayed v10.1.6 block and its exclusive content in Retail and XPTR.
+
+### 2026-12-30 - Restore the aura caster tooltip toggle
+
+- Restore Show Aura Caster Name on Tooltip alongside Text Size Scale in the
+  upstream Blizzard Skins options adopted in v10.2.8. Use the existing
+  account-wide tooltipShowAuraCasterNames CVar and disable the control when
+  the client does not expose it. This is a scoped exception to the preceding
+  Blizzard Skins decision and applies to Retail and subsequent XPTR integration.
