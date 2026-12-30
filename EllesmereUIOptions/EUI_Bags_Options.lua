@@ -596,7 +596,7 @@ initFrame:SetScript("OnEvent", function(self)
                       and "Grow the bag window (more columns + taller, keeping its shape) so all of the active tab's slots are visible without scrolling. It only grows while open -- switching to a bigger tab enlarges it, smaller tabs keep the size -- and resets when you close the bags."
                       or "Grow the bag window (more columns + taller, keeping its shape) so all of the active tab's slots are visible without scrolling. It only grows while open -- switching to a bigger tab enlarges it, smaller tabs keep the size -- and resets when you close the bags. Never smaller than your normal size.",
                   disabled=function() return BagAnchor.On() end,
-                  disabledTooltip="Anchor Bag Window controls the bag size; disable it to use Auto-Size to Fit.",
+                  disabledTooltip="Turn off Anchor Bag Window to use Auto-Size to Fit.", rawTooltip=true,
                   getValue=function() return db.profile.bagAutoSize == true end,
                   setValue=function(v)
                       if BagAnchor.On() then return end
@@ -608,7 +608,7 @@ initFrame:SetScript("OnEvent", function(self)
             layoutSlots[#layoutSlots + 1] = { type="toggle", text="Auto-Expand Height",
                 tooltip="Automatically grow the bag window upwards from its fixed bottom-right corner to fit visible content. Works with Grid, Compact and List. Screen limits retain scrolling if needed; Auto-Size to Fit can also grow the window leftwards.",
                 disabled=function() return BagAnchor.On() end,
-                disabledTooltip="Anchor Bag Window already expands height automatically; disable it to adjust Auto-Expand Height separately.",
+                disabledTooltip="Anchor Bag Window already expands the window height automatically. Turn it off to control Auto-Expand Height separately.", rawTooltip=true,
                 getValue=function() return BagAnchor.On() or db.profile.bagAutoExpandHeight == true end,
                 setValue=function(v)
                     if BagAnchor.On() then return end

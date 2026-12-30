@@ -2099,7 +2099,7 @@ initFrame:SetScript("OnEvent", function(self)
               getValue = function() return SHDB().iconFadeTime or 0 end,
               setValue = function(v) SHDB().iconFadeTime = v; RefreshSH() end },
             { type = "toggle", text = "Show GCD Swipe",
-              tooltip = "Display the GCD and spell cast/channel progress over Spell History icons using Midnight's native cooldown widget.",
+              tooltip = "Show the global cooldown and the progress of casts and channels as a swipe over Spell History icons.",
               disabled = iconOff, disabledTooltip = "Icon History",
               getValue = function() return SHDB().iconGCDSwipe or false end,
               setValue = function(v) SHDB().iconGCDSwipe = v; RefreshSH() end }
