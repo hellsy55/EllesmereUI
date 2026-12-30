@@ -117,8 +117,11 @@ In Local and Cloud, run the layout checkpoint above for every final Retail
 and PTR candidate, including no-ops and fast-forwards, before staged review,
 commit, publication or update completion. For an isolated candidate, use the
 validators from the verified workflow checkout with
-`--validate --root <candidate-tree>`. This runs the source scan and executes
-the Nameplates and options panel navigation fixtures against that destination.
+`--validate --root <candidate-tree>`. This is the same entry point used by
+GitHub Actions. It runs the source scan, the Nameplates and options panel
+navigation fixtures, and the semantic audit behavior examples against that
+destination. Resolve fixture failures before publication, including stale
+fixtures for functionality retired by an approved integration decision.
 Keep the validators in both maintained branches through
 Sync B. Use an existing Lua 5.1 interpreter (`lua5.1` on PATH or `LUA51` set to its
 absolute path), or on Windows an existing Lua 5.1 DLL (`LUA51_DLL` or the
