@@ -1283,7 +1283,7 @@ initFrame:SetScript("OnEvent", function(self)
         -- Text Size Scale (tooltipFontScale): the game tooltip's title and body sizes
         -- (_ttFontSpec in EUI_BlizzardSkin_TooltipSkin.lua) and our own tooltips'
         -- (EllesmereUI.TooltipFontScale), both read only under the reskin. Mirrored
-        -- on the Fonts page as Tooltip Font Size Scale. The section's last slot.
+        -- on the Fonts page as Tooltip Font Size Scale.
         local ttTextScaleCfg = { type="slider", text="Text Size Scale",
             min=0.7, max=1.5, step=0.05, format="%.0f%%",
             displayMul=100,
@@ -1297,7 +1297,30 @@ initFrame:SetScript("OnEvent", function(self)
                 TooltipPreviewRepaint()
             end }
 
-        _, h = W:DualRow(parent, y, ttTextScaleCfg, EllesmereUI.BlankRowCfg());  y = y - h
+        local function AuraCasterValue()
+            if not (C_CVar and C_CVar.GetCVar and C_CVar.SetCVar) then return nil end
+            local ok, value = pcall(C_CVar.GetCVar, "tooltipShowAuraCasterNames")
+            if ok and (value == "0" or value == "1") then return value end
+        end
+        local auraCasterCfg = { type="toggle", text="Show Aura Caster Name on Tooltip",
+            tooltip="Show the aura caster's name in Blizzard unit-aura tooltips. This is an account-wide setting, including Player Aura Bars and Nameplates tooltips. Names are supplied by the game, not EUI nicknames.",
+            disabled=function() return AuraCasterValue() == nil end,
+            disabledTooltip="This option is not available on this client.",
+            getValue=function() return AuraCasterValue() == "1" end,
+            setValue=function(v)
+                local wanted = v and "1" or "0"
+                local current = AuraCasterValue()
+                if current == wanted then return end
+                local ok, result
+                if current ~= nil then
+                    ok, result = pcall(C_CVar.SetCVar, "tooltipShowAuraCasterNames", wanted)
+                end
+                if not ok or result == false or AuraCasterValue() ~= wanted then
+                    EllesmereUI.PrintError(EllesmereUI.L("Could not change the aura caster tooltip setting."))
+                    return false
+                end
+            end }
+        _, h = W:DualRow(parent, y, ttTextScaleCfg, auraCasterCfg);  y = y - h
 
         -----------------------------------------------------------------------
         --  Blizzard Bars, Popups & Buttons: on-screen elements that are not
