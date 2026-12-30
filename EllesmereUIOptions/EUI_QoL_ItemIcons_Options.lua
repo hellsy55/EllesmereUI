@@ -60,7 +60,7 @@ local SLOT_DD_W = 270
 -- The slot rows' labelled half: the real control replaces this dropdown
 local PLACEHOLDER, PLACEHOLDER_ORDER = { __placeholder = "..." }, { "__placeholder" }
 
-local function Off() return not II.IsEnabled() end
+local function Off() return II.GetSettings().enabled ~= true end
 local function Always() return true end
 local function Placeholder() return "__placeholder" end
 local function Nothing() end
@@ -106,6 +106,33 @@ end
 
 local function WriteSlot(slotKey, list)
     if not SameList(list, II.GetSettings().slots[slotKey]) then II.SetSlotList(slotKey, list) end
+end
+
+local function CompareSlot(slotKey)
+    local function Read()
+        local keys, names = {}, {}
+        for _, key in ipairs(II.GetSettings().slots[slotKey]) do
+            if II.IsElementAvailable(key) then
+                keys[#keys + 1], names[#names + 1] = key, EllesmereUI.L(ELEMENT_LABELS[key])
+            end
+        end
+        return #names > 0 and table.concat(names, ", ") or EllesmereUI.L("None"), keys
+    end
+    local function Write(_, keys)
+        local list, i = {}, 1
+        for _, saved in ipairs(II.GetSettings().slots[slotKey]) do
+            if not II.IsElementAvailable(saved) then
+                list[#list + 1] = saved
+            elseif keys[i] then
+                list[#list + 1] = keys[i]
+                i = i + 1
+            end
+        end
+        while keys[i] do list[#list + 1] = keys[i]; i = i + 1 end
+        WriteSlot(slotKey, list)
+    end
+    return { type = "dropdown", text = SLOT_LABELS[slotKey], cmpWhole = true,
+        getValue = Read, setValue = Write, undoAfter = II.RefreshLayout }
 end
 
 -- One slot's reorder checkbox list in place of the row half's placeholder. Any
@@ -157,8 +184,7 @@ end
 
 -- Show On: one checkbox per managed window. Only the bags that show are
 -- open to it: Blizzard's bags and bank, or EUI Bags (II.BlizzardBagsInUse).
-local function BuildShowOn(rgn)
-    if rgn._control then rgn._control:Hide() end
+local function ShowOnItems()
     local blizzBags = II.BlizzardBagsInUse()
     -- With EUI Bags running, Blizzard's bags show only while it stands down for
     -- WoW Forever's Gamepad interface style
@@ -178,9 +204,23 @@ local function BuildShowOn(rgn)
             items[#items + 1] = item
         end
     end
-    local dd, ddRefresh = EllesmereUI.BuildVisOptsCBDropdown(rgn, 210, rgn:GetFrameLevel() + 2, items,
-        function(key) return II.GetSettings().frames[key] end,
-        function(key, on) II.SetFrameEnabled(key, on) end,
+    return items
+end
+
+local function ShowOnGet(key)
+    return II.GetSettings().frames[key]
+end
+
+local function ShowOnSet(key, on)
+    for _, item in ipairs(ShowOnItems()) do
+        if item.key == key and not item.locked then II.SetFrameEnabled(key, on); return end
+    end
+end
+
+local function BuildShowOn(rgn)
+    if rgn._control then rgn._control:Hide() end
+    local dd, ddRefresh = EllesmereUI.BuildVisOptsCBDropdown(rgn, 210, rgn:GetFrameLevel() + 2, ShowOnItems(),
+        ShowOnGet, ShowOnSet,
         nil, 10, nil, nil, nil, { disabled = Off, disabledTooltip = REQUIRES })
     EllesmereUI.PanelPP.Point(dd, "RIGHT", rgn, "RIGHT", -20, 0)
     rgn._control = dd
@@ -280,7 +320,7 @@ _G._EUI_BuildItemIconsPage = function(pageName, parent, yOffset)
     mainRow, h = W:DualRow(parent, y,
         { type="toggle", text="Enable Item Icons",
           tooltip="Shows markers such as item level, upgrade track and transmog status on item buttons in the windows checked in Show On, laid out by the slots below. While a window is checked, this page replaces its own item level and overlay options.",
-          getValue=function() return II.IsEnabled() end,
+          getValue=function() return II.GetSettings().enabled == true end,
           setValue=function(v)
               II.SetEnabled(v)
               EllesmereUI:RefreshPage()  -- every other control's disabled state
@@ -290,6 +330,15 @@ _G._EUI_BuildItemIconsPage = function(pageName, parent, yOffset)
           disabled=Off, disabledTooltip=REQUIRES,
           values=PLACEHOLDER, order=PLACEHOLDER_ORDER,
           getValue=Placeholder, setValue=Nothing });  y = y - h
+    if EllesmereUI.CompareCheckItems then
+        EllesmereUI.CompareCheckItems(mainRow._rightRegion, "Show On", function()
+            local items, available = ShowOnItems(), {}
+            for _, item in ipairs(items) do
+                if not item.locked then available[#available + 1] = item end
+            end
+            return available
+        end, ShowOnGet, nil, ShowOnSet)
+    end
     if not prebuilding then BuildShowOn(mainRow._rightRegion) end
 
     -- No upgrade tracks on WoW Forever
@@ -315,7 +364,8 @@ _G._EUI_BuildItemIconsPage = function(pageName, parent, yOffset)
             cfgs[i] = slotKey and { type="dropdown", text=SLOT_LABELS[slotKey], tooltip=SLOT_TIP,
               dropdownWidth=SLOT_DD_W, disabled=Off, disabledTooltip=REQUIRES,
               values=PLACEHOLDER, order=PLACEHOLDER_ORDER,
-              getValue=Placeholder, setValue=Nothing } or EllesmereUI.BlankRowCfg()
+              getValue=Placeholder, setValue=Nothing,
+              cmpCfg=function() return CompareSlot(slotKey) end } or EllesmereUI.BlankRowCfg()
         end
         local row
         row, h = W:DualRow(parent, y, cfgs[1], cfgs[2]);  y = y - h

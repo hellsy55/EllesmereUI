@@ -87,6 +87,7 @@ do
         cdReadySoundKey = "Audio Effect on CD Ready", buffActiveSoundKey = "Audio on Buff Gain",
         buffLostSoundKey = "Audio on Buff Loss", talentConditions = "Talent Conditions",
         customIcon = "Custom Icon", showSpecGroup = "Talent Spec",
+        replaceBuffID = "Replace with Buff", replaceBuffCdID = "Replace with Buff",
     }
     -- translated; a key without a name: "someNewKey" -> "Some New Key"
     local function Human(k)
@@ -184,6 +185,26 @@ do
         local ok, st = pcall(RS.Open, barKey, bs, store, id, i, isB and prof or nil)
         return ok and st and { key = st.own, read = st.readKey, listed = id, slot = i } or nil
     end
+    -- A buff tracked since B was last used goes into B's stored order, where the
+    -- module puts it on the next login; without an order: Spells.BuffOrder.
+    -- Only that: the rest stays as stored (as in an order of the player's own),
+    -- Spells.BuffOrder sorts both profiles alike.
+    local function SettleOrder(ns, kb)
+        local pb = S.spellB[kb]
+        local bs = type(pb) == "table" and type(pb.barSpells) == "table" and pb.barSpells.buffs
+        local order = type(bs) == "table" and bs.buffDisplayOrder
+        if type(order) ~= "table" or type(order[1]) ~= "string" or not ns.ReconcileBuffDisplayOrder then return end
+        local any, dirty = ns._cdmAnyBuffReplace, ns._spellOrderDirty
+        local own = bs._buffDisplayOrderUserModified
+        local depth = S.PushBack(function()
+            ns._cdmAnyBuffReplace, ns._spellOrderDirty = any, dirty
+            bs._buffDisplayOrderUserModified = own
+        end)
+        ns._cdmAnyBuffReplace = true   -- what it stands for is A's
+        bs._buffDisplayOrderUserModified = true
+        I.UnderB(ns.ReconcileBuffDisplayOrder)
+        S.Unwind(depth)
+    end
     -- Spells Blizzard tracks that no bar of B lists show on their default bar;
     -- the game writes them down only while a profile is in use
     -- (ns.ReseedAssignedSpellsFromLiveIcons). B's copy gets those A has written
@@ -192,6 +213,12 @@ do
     function Spells.FillDefaults()
         local ns = CDM()
         if not (ns and S.spellB and ns.GetActiveSpecProfiles and ns.EnumerateCDMViewerSpells and ns.FindVariantIndexInList) then return end
+        -- B never used on this spec: the entry the game would start it with
+        local kb = I.SpecKeyB(ns)
+        if kb and kb ~= "0" and type(S.spellB[kb]) ~= "table" then
+            S.spellB[kb] = EllesmereUI.StampSpecProfile({ barSpells = { buffs = {} }, _barFilterModelV6 = true })
+        end
+        if kb then SettleOrder(ns, kb) end
         local okA, spA = pcall(ns.GetActiveSpecProfiles)
         local pa, pb = okA and Spec(spA), Spec(S.spellB)
         local all = type(pb) == "table" and pb.barSpells
@@ -201,6 +228,10 @@ do
             return type(bs) == "table" and type(bs.assignedSpells) == "table" and bs.assignedSpells or {}
         end
         if not pb._barFilterModelV6 and (#List(pb, "cooldowns") > 0 or #List(pb, "utility") > 0) then return end
+        -- (one only Bar Glows or Tracking Bars were set up on has no lists yet)
+        for _, k in ipairs({ "cooldowns", "utility" }) do
+            if type(all[k]) ~= "table" then all[k] = {} end
+        end
         local Find = ns.FindVariantIndexInList
         local RankName = EllesmereUI.IS_FOREVER and ns.CDMRankName
         local CV = _G.C_CooldownViewer
@@ -221,7 +252,7 @@ do
             -- a slot can show another spell than its own: listed by either
             local okI, info = pcall(CV and CV.GetCooldownViewerCooldownInfo, e.cdID)
             local own = okI and type(info) == "table" and info.spellID or e.sid
-            if type(all[key]) == "table" and (Has(pa, e.sid) or Has(pa, own)) and not (Has(pb, e.sid) or Has(pb, own)) then
+            if (Has(pa, e.sid) or Has(pa, own)) and not (Has(pb, e.sid) or Has(pb, own)) then
                 local la, lb = List(pa, key), List(pb, key)
                 all[key].assignedSpells = lb
                 local at, ia = #lb + 1, Find(la, e.sid) or Find(la, own)
@@ -284,14 +315,27 @@ do
     -- profiles) with their settings, keyed as the icon menu does
     -- (ResolveBuffSettingsKey, SpellPicker_Options.lua). viewer: which of them a
     -- profile shows is the order's matter (Spells.ListSlot), not a spell's.
-    function Spells.ViewerSide(ns, prof, bs, bd, out, isB)
+    -- With the buffs not learned yet, as the preview adds them (30: its MAX_PREVIEW_ICONS).
+    -- order (optional): a stored order; a copy with their keys in place comes back.
+    function Spells.ViewerBuffs(ns, order)
         local ok, list = pcall(ns.CollectDefaultBuffTrackEntries or function() end)
+        list = ok and type(list) == "table" and list or {}
+        local keys, byKey = {}, {}
+        for i, e in ipairs(list) do keys[i], byKey[e.key] = e.key, e end
+        if order then keys = { unpack(order) } end
+        if ns.CDMO_AddUnlearnedBuffs then pcall(ns.CDMO_AddUnlearnedBuffs, keys, byKey, list, 30 - #list) end
+        if order then return keys end
+        local out = {}
+        for i, k in ipairs(keys) do out[i] = byKey[k] end
+        return out
+    end
+    function Spells.ViewerSide(ns, prof, bs, bd, out, isB)
         local okA, spA = pcall(ns.GetActiveSpecProfiles)
         local pa = okA and Spec(spA) or {}
         local storeA = type(pa.spellSettingsBuff) == "table" and pa.spellSettingsBuff or {}
         local store = type(prof.spellSettingsBuff) == "table" and prof.spellSettingsBuff or {}
         local held = isB and Spells.HeldBy(ns, prof, true)
-        for i, v in ipairs(ok and type(list) == "table" and list or {}) do
+        for i, v in ipairs(Spells.ViewerBuffs(ns)) do
             local ck = v.cdID and ("c" .. v.cdID)
             if ck and v.sid and not (held and held(ck)) then
                 local twin = ns.IsCollidedBuffSid and ns.IsCollidedBuffSid(v.sid)
@@ -330,6 +374,9 @@ do
             la = h == "lowerAlphaOnCD" and (t.cdStateLowerAlpha or 0.5) or nil }
     end
     local function Text(k, v)
+        if k == "replaceBuffID" or k == "replaceBuffCdID" then
+            return not v and EllesmereUI.L("None") or k == "replaceBuffID" and Spells.Name(v, true) or Spells.BuffName("c" .. tostring(v), true)
+        end
         if v == nil then return k == "showSpecGroup" and EllesmereUI.L("Both") or EllesmereUI.L("Default") end
         local e = ENUMS[k]
         if e and e[v] then return L(e[v]) end
@@ -406,6 +453,8 @@ do
                             bR = b[stem .. "R"], bG = b[stem .. "G"], bB = b[stem .. "B"] }
                     end
                 end
+            elseif k == "replaceBuffCdID" and a.replaceBuffID ~= b.replaceBuffID then
+                -- the buff's own line brings its slot along
             elseif not SameDeep(Eff(a, baseA, k), Eff(b, baseB, k)) then
                 out[#out + 1] = { part = Human(k), a = Text(k, a[k]), b = Text(k, b[k]), k = k }
             end
@@ -527,9 +576,9 @@ do
                 n = n + 1
             end
         end
+        if barKey == "buffs" then Spells.BuffPlaces(ns, Spec(spA), Spec(S.spellB), A, res) end
         -- a spell that changed place (ListDiff, as the list row): a Position
-        -- line, never counted (the list row is). Not on the default buff bar,
-        -- whose preview follows its display order.
+        -- line, never counted (the list row is).
         if barKey ~= "buffs" and barKey ~= (ns.GHOST_CD_BAR_KEY or "__ghost_cd") then
             local function Tok(side)
                 local t = {}
@@ -826,6 +875,97 @@ do
         for i, k in ipairs(out) do if rank[k] then j = j + 1; out[i] = pres[j] end end
         return out
     end
+    -- Of a default bar's order, what its preview draws (list: ViewerBuffs).
+    function Spells.Drawn(order, list)
+        local has, out = {}, {}
+        for _, e in ipairs(list) do has[e.key] = true end
+        for _, k in ipairs(order) do if has[k] then out[#out + 1] = k end end
+        return out
+    end
+    -- Those of list (ViewerBuffs) the profile in use has elsewhere, by the
+    -- module's own look-up: { [key] = the card's line on where }. isB: in UnderB.
+    function Spells.Away(ns, prof, isB, list)
+        local out, name, held = {}, ShortName(isB and S.bName or S.aName), Spells.HeldBy(ns, prof, isB)
+        local ok, look = pcall(ns.DefaultBuffBlockerLookup)
+        for _, e in ipairs(ok and look and list or {}) do
+            local okL, bd, by, other = pcall(look, e.sid, e.cdID)
+            if okL and bd and by then
+                out[e.key] = EllesmereUI.Lf("In '%1$s' it replaces '%2$s' on bar '%3$s'", name, SpellName(by), bd.name or bd.key)
+            elseif okL and (bd or other) then
+                local at = bd and bd.key or held(e.key)
+                out[e.key] = at and EllesmereUI.Lf("In '%1$s' it is on bar '%2$s'", name, Spells.BarName(isB, at))
+                    or EllesmereUI.Lf("In '%1$s' it is on another bar", name)
+            end
+        end
+        return out
+    end
+    -- The default buff bar's icons only one profile shows there, and those in
+    -- another place: their lines, never counted (the order's row and the other
+    -- bar's are). The place is the one in each profile's own preview.
+    function Spells.BuffPlaces(ns, pa, pb, A, res)
+        local ba = pa and type(pa.barSpells) == "table" and pa.barSpells.buffs
+        local bb = pb and type(pb.barSpells) == "table" and pb.barSpells.buffs
+        if S.peeking or type(ba) ~= "table" then return end
+        local list = Spells.ViewerBuffs(ns)
+        local heldA, keyOf = Spells.HeldBy(ns, pa, false), {}
+        local raw = Spells.BuffOrder(ns, ba, heldA)
+        local order = type(bb) == "table" and Spells.BuffOrder(ns, bb, Spells.HeldBy(ns, pb, true), raw, heldA)
+        local away, listB, drawnB = {}, {}, {}
+        I.UnderB(function()
+            local was = ns._cdmAnyBuffReplace   -- what it stands for is A's
+            ns._cdmAnyBuffReplace = true
+            pcall(function()
+                away, listB = Spells.Away(ns, pb, true, list), Spells.ViewerBuffs(ns)
+                drawnB = order and Spells.Drawn(Spells.ViewerBuffs(ns, order), listB) or drawnB
+            end)
+            ns._cdmAnyBuffReplace = was
+        end)
+        for i, k in ipairs(A.order) do
+            local e = A.eff[k]
+            local ok = e.cd and "c" .. e.cd or type(e.id) == "number" and e.id > 0 and "s" .. e.id
+            if ok then keyOf[ok] = { k = k, e = e, ord = i } end
+        end
+        local function Line(at, d, line)
+            local x = at and keyOf[at]
+            if not x then return end
+            d.pos = true
+            local r = res[x.k]
+            if r and r.onlyA then return end
+            if not r then
+                r = { name = SpellName(x.k, nil, x.e.cd), diffs = {}, ord = x.ord, movedOnly = true }
+                res[x.k] = r
+            end
+            r.diffs[#r.diffs + 1], r.away = d, line
+            if not line then r.moved = true end
+        end
+        for _, e in ipairs(list) do
+            if away[e.key] then
+                Line(e.key, { part = EllesmereUI.L("Spell"), cardPart = SpellName(e.sid, nil, e.cdID), a = EllesmereUI.L("Tracked"), b = EllesmereUI.L("None"),
+                    bGone = true, only = "a", onlyText = EllesmereUI.Lf("Only in '%1$s'", ShortName(S.aName)) }, away[e.key])
+            end
+        end
+        -- only B shows it there: a pale icon after the last one (Spells.MarkGhosts)
+        local awayA = Spells.Away(ns, pa, false, listB)
+        for i, e in ipairs(listB) do
+            local k = e.key
+            if awayA[k] and e.cdID and not keyOf[k] and res[k] == nil then
+                res[k] = { name = SpellName(e.sid, nil, e.cdID), onlyB = true, movedOnly = true, ord = #A.order + i,
+                    eb = { id = e.sid, cd = e.cdID }, away = awayA[k] }
+            end
+        end
+        if not order then return end
+        local oA, oB = Spells.Drawn(Spells.ViewerBuffs(ns, raw), list), Spells.Drawn(Spells.ViewerBuffs(ns, order), list)
+        for _, mv in ipairs(Spells.ListDiff(oA, oB).moved) do
+            local k, at, both = oB[mv.b], nil, 0
+            for i, x in ipairs(drawnB) do
+                if keyOf[x] and not at then both = both + 1 end
+                if x == k then at = i; break end
+            end
+            -- the same number, as B has icons of its own before it: counted without them
+            if at == mv.a then at = both end
+            if at and not away[k] then Line(k, { part = EllesmereUI.L("Position"), a = tostring(mv.a), b = tostring(at) }) end
+        end
+    end
     -- barKey (a cooldown bar on WoW Forever): a rank reads as its slot's own
     -- spell, so a list the menu moved to the own spell matches B's rank.
     -- ref (a cooldown bar's lists compared with each other share one): a
@@ -930,7 +1070,7 @@ do
         for _, fn in ipairs({ "RebuildSpellRouteMap", "UpdateCustomBuffAuraTracking", "QueueReanchor" }) do
             if ns[fn] then pcall(ns[fn]) end
         end
-        if barKey == ns.FOCUSKICK_BAR_KEY and ns.RefreshFocusKickProxies then pcall(ns.RefreshFocusKickProxies, "spell-added") end
+        if barKey == ns.FOCUSKICK_BAR_KEY and ns.RefreshFocusKickProxies then pcall(ns.RefreshFocusKickProxies) end
         if ns.RefreshCDMIconSettings then pcall(ns.RefreshCDMIconSettings, barKey) end
         -- placed now, as the picker's add does: the preview's redraw lists the
         -- live icons, and the queued pass would leave it the old ones
@@ -1115,7 +1255,7 @@ do
         local buff, def = ns.IsBarBuffFamily(barKey) and true or false, barKey == "buffs"
         local holdA = Spells.Holders(ns, pa, false, barKey, buff, not def)
         local src, tips, reason, order, flag = {}, {}, nil, nil, nil
-        local moves = {}
+        local moves, givers = {}, {}   -- givers: A's bars a spell comes from, named before the import
         local heldA, heldB
         for _, id in ipairs(type(bb.assignedSpells) == "table" and bb.assignedSpells or {}) do
             if id ~= 0 then
@@ -1124,6 +1264,7 @@ do
                     local key = EntryKey(ns, id)
                     moves[#moves + 1] = EllesmereUI.Lf("'%1$s' moves from bar '%2$s'", type(key) == "string" and Spells.BuffName(key)
                         or SpellName(key), Spells.BarName(false, holdA[id]))
+                    givers[holdA[id]] = true
                 end
                 if not (def and holdA[id]) then src[#src + 1] = id end
             end
@@ -1137,20 +1278,23 @@ do
             local bl = pl and type(pl.barSpells) == "table" and pl.barSpells[barKey]
             if type(bl) ~= "table" then return nil end
             local s, n, t, ids = Spells.ListSig(ns, bl.assignedSpells, barKey, ref)
-            local o
+            local o, raw
             if def then
-                o = Spells.BuffOrder(ns, bl, Spells.HeldBy(ns, pl, false))
+                raw = Spells.BuffOrder(ns, bl, Spells.HeldBy(ns, pl, false))
+                o = Spells.ViewerBuffs(ns, raw)
                 s, n = s .. "|" .. table.concat(o, ",") .. "|" .. (bl._buffDisplayOrderUserModified and "1" or "0"), #o
             end
-            return s, n, t, ids, o, bl._buffDisplayOrderUserModified and true or nil
+            return s, n, t, ids, o, bl._buffDisplayOrderUserModified and true or nil, raw
         end
-        local sigA, tA, idA, oA, fA
-        sigA, nA, tA, idA, oA, fA = SigA()
+        local sigA, tA, idA, oA, fA, rawA, oB
+        sigA, nA, tA, idA, oA, fA, rawA = SigA()
         if def then
             heldA, heldB = Spells.HeldBy(ns, pa, false), Spells.HeldBy(ns, pb, true)
-            order = Spells.BuffOrder(ns, bb, heldB, oA, heldA)
+            -- compared with the buffs not learned yet in both; order is what an import writes
+            order = Spells.BuffOrder(ns, bb, heldB, rawA, heldA)
+            oB = Spells.ViewerBuffs(ns, order)
             flag = bb._buffDisplayOrderUserModified and true or nil
-            sigB, nB = sigB .. "|" .. table.concat(order, ",") .. "|" .. (flag and "1" or "0"), #order
+            sigB, nB = sigB .. "|" .. table.concat(oB, ",") .. "|" .. (flag and "1" or "0"), #oB
             for _, k in ipairs(order) do
                 local on = heldA(k)
                 if on then
@@ -1199,8 +1343,12 @@ do
         Absorb(diff, tA, tB, function(i) return Name(idA[i]) end,
             function(j, any) return (any or not holdA[idB[j]]) and Name(idB[j]) or nil end, idA)
         if def then
-            Absorb(Spells.ListDiff(oA, order), oA, order, function(i) return Spells.BuffName(oA[i]) end,
-                function(j) return Spells.BuffName(order[j]) end)
+            -- told by the icons the preview draws, unless only gaps differ
+            local list = Spells.ViewerBuffs(ns)
+            local dA, dB = Spells.Drawn(oA, list), Spells.Drawn(oB, list)
+            if table.concat(dA, ",") ~= table.concat(dB, ",") then oA, oB, nA, nB = dA, dB, #dA, #dB end
+            Absorb(Spells.ListDiff(oA, oB), oA, oB, function(i) return Spells.BuffName(oA[i]) end,
+                function(j) return Spells.BuffName(oB[j]) end)
         end
         local content = plus + minus > 0
         local title, aText, bText = EllesmereUI.L("Spells"), EllesmereUI.Lf("%1$d spells", nA or 0), nil
@@ -1248,7 +1396,10 @@ do
             -- runs only with B's list (undo's record and repaint pass other values)
             set = function(v) if v == sigB then Spells.WriteList(barKey, src, bb, pb, order, flag) end end,
             after = function() Spells.ListTouch(barKey) end,
-            settle = function() Spells.ListSettle(barKey) end }
+            settle = function()
+                Spells.ListSettle(barKey)
+                for key in pairs(givers) do Spells.ListSettle(key) end
+            end }
         return slot
     end
     function Spells.PageSlots()
@@ -2194,7 +2345,7 @@ do
             if not glow and not (acts and (acts.all or (acts.take and next(acts.take) ~= nil))) and not Take.Why() then
                 local res = Spells.Bar(m._cmpSpellBar)
                 local r = res and res[m._cmpSpellKey]
-                if r and (r.movedOnly or r.onlyA or r.onlyB) and Spells.ListSlot(m._cmpSpellBar) then
+                if r and not r.away and (r.movedOnly or r.onlyA or r.onlyB) and Spells.ListSlot(m._cmpSpellBar) then
                     acts = { dock = m, hit = hit, allText = EllesmereUI.L("Open Import"),
                         all = function() HideCard(); Take.OpenDialog({ list = true }) end }
                 end
@@ -2393,7 +2544,7 @@ do
                 if key ~= nil and not res[key] and slot._previewCdID then key = "c" .. slot._previewCdID end
                 local e = key ~= nil and res[key]
                 if e and e.diffs then
-                    Spells.Dress(slot, barKey, key, e.name, e.diffs, e.movedOnly or nil, vert)
+                    Spells.Dress(slot, barKey, key, e.name, e.diffs, e.movedOnly and not e.away or nil, vert)
                 end
             end
         end

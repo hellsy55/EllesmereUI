@@ -492,6 +492,20 @@ function Sync(fresh)
     end
 end
 
+-- Compare both profiles even if only one has registered its live mover.
+EllesmereUI._compareUnlockElements = EllesmereUI._compareUnlockElements or {}
+EllesmereUI._compareUnlockElements.WaypointArrow = function()
+    local key = "EUI_WaypointArrow"
+    local root = EllesmereUI.CompareProfileRoot()
+    local profile = root and root.addons and root.addons.EllesmereUIQoL
+    local opts = profile and profile.waypointArrow or EllesmereUIDB and EllesmereUIDB.waypointArrow
+    if not opts or opts.enabled ~= true then return { { key = key, off = true } } end
+    local pos = opts.pos and opts.pos.point and opts.pos or DEFAULT_POS
+    local w = (opts.size or DEFAULTS.size) + BOX_PAD
+    return { { key = key, label = "Waypoint Arrow", own = true, w = w, h = w + TEXT_H,
+        point = pos.point, relPoint = pos.relPoint, x = pos.x, y = pos.y } }
+end
+
 -- Unlock mode moves the arrow; the Size setting sizes it. Registered on first
 -- enable.
 local function RegisterMover()

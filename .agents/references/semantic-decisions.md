@@ -213,3 +213,24 @@ distributable again. Reopen the decision if material premises change.
   account-wide tooltipShowAuraCasterNames CVar and disable the control when
   the client does not expose it. This is a scoped exception to the preceding
   Blizzard Skins decision and applies to Retail and subsequent XPTR integration.
+
+### 2026-12-30 - Integrate the final Compare & Import behavior
+
+- The fork maintainer approved combining the remaining PR #4171 changes
+  (`4605127` through `63dc0ed4d`) with the fork's Retail implementation and
+  subsequent XPTR Sync B.
+- Keep Sync membership intact. Block imports that may write values copied
+  to another profile. In a synced module, only explicitly identified writes
+  to independent settings and safe override additions or updates are
+  eligible. Override removals can change Sync ownership and are blocked
+  in this context. A row can still show a comparison when import is blocked.
+- Keep the Class Resource spacing swatch always available. Import and
+  undo treat its saved color and custom/default state as one change.
+- Compare the World Refresh Timer and fixed Tooltip with read-only position
+  providers. Legacy tooltip migration stays in live initialization. Unlock
+  Mode comparison does not grant layout import. Default anchors that depend
+  on another live frame, such as unsaved Self Combat Text attached to the
+  player frame, may lack a comparable rectangle.
+- Existing Compare exclusions still apply, including Appearance, account
+  settings and character-specific data. Keep the feature-specific readers
+  and setters for dynamic lists and managers.

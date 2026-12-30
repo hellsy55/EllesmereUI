@@ -567,7 +567,7 @@ function ns.ERB_BuildClassResourceSection(parent, y, ctx)
                   c.enabled = v; RebuildClass()
                   EllesmereUI:RefreshPage()
               end) },
-        { type = "dropdown", text = "Orientation",
+        { type = "dropdown", text = "Orientation", cmpSyncPaths = not ctx.advanced and { "secondary.pipOrientation" } or nil,
           disabled = classOff,
           disabledTooltip = "Class Resource",
           values = { HORIZONTAL = "Horizontal", VERTICAL_UP = "Vertical Up", VERTICAL_DOWN = "Vertical Down" },
@@ -632,7 +632,7 @@ function ns.ERB_BuildClassResourceSection(parent, y, ctx)
     local cwDis, cwTip, cwRaw = classGuard("Width")
     local classSizeRow
     classSizeRow, h = W:DualRow(parent, y,
-        { type = "slider", text = "Height",
+        { type = "slider", text = "Height", cmpSyncPaths = not ctx.advanced and { "secondary.pipHeight" } or nil,
           min = 1, max = 60, step = 1,
           disabled = chDis, disabledTooltip = chTip, rawTooltip = chRaw,
           getValue = function() local c = cfg(); return c and c.pipHeight or 20 end,
@@ -641,7 +641,7 @@ function ns.ERB_BuildClassResourceSection(parent, y, ctx)
               c.pipHeight = v; SmoothRefresh()
               EllesmereUI:RefreshPage()
           end },
-        { type = "slider", text = "Width",
+        { type = "slider", text = "Width", cmpSyncPaths = not ctx.advanced and { "secondary.pipWidth" } or nil,
           min = 10, max = 800, step = 1,
           disabled = cwDis, disabledTooltip = cwTip, rawTooltip = cwRaw,
           getValue = function() local c = cfg(); return c and c.pipWidth or 214 end,
@@ -1041,7 +1041,7 @@ function ns.ERB_BuildClassResourceSection(parent, y, ctx)
     do
         local classGapRow
         classGapRow, h = W:DualRow(parent, y,
-            { type = "slider", pixel = true, text = "Bar Spacing", min = 0, max = 20, step = 1,
+            { type = "slider", pixel = true, text = "Bar Spacing", cmpSyncPaths = not ctx.advanced and { "secondary.pipSpacing" } or nil, min = 0, max = 20, step = 1,
               disabled = classOff,
               disabledTooltip = "Class Resource",
               getValue = function() local c = cfg(); return c and c.pipSpacing or 3 end,
@@ -1073,7 +1073,26 @@ function ns.ERB_BuildClassResourceSection(parent, y, ctx)
             c.gapColorEnabled = true
             SmoothRefresh(); EllesmereUI:RefreshPage()
         end
-        EllesmereUI.PrebuildSwatchCapture(classGapRow._leftRegion, gapColorGet, gapColorSet, true)
+        local function gapColorState()
+            local c = cfg(); if not c then return end
+            local r, g, b, a = gapColorGet()
+            local label = c.gapColorEnabled and EllesmereUI.L("Custom") or EllesmereUI.L("Default")
+            local color = string.format("#%02X%02X%02X (%d%%)", math.floor(r * 255 + 0.5),
+                math.floor(g * 255 + 0.5), math.floor(b * 255 + 0.5), math.floor(a * 100 + 0.5))
+            return label .. " " .. color, c.gapColorEnabled, c.gapR, c.gapG, c.gapB, c.gapA
+        end
+        local function restoreGapColor(_, enabled, r, g, b, a)
+            local c = cfg(); if not c then return end
+            c.gapColorEnabled = enabled
+            c.gapR, c.gapG, c.gapB, c.gapA = r, g, b, a
+            SmoothRefresh(); EllesmereUI:RefreshPage()
+        end
+        EllesmereUI.AddCaptureAccessor(classGapRow._leftRegion, {
+            type = "colorpicker", text = "Custom Gap Color", hasAlpha = true,
+            getValue = gapColorGet, setValue = gapColorSet,
+            cmpCfg = { type = "dropdown", text = "Custom Gap Color", cmpWhole = true,
+                getValue = gapColorState, setValue = restoreGapColor, undoAfter = SmoothRefresh },
+        })
         if not EllesmereUI._prebuilding then
             local rgn = classGapRow._leftRegion
             local ctrl = rgn._control

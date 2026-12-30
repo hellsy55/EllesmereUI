@@ -94,7 +94,7 @@ function ns.ERB_BuildHealthSection(parent, y, ctx)
                   c.enabled = v; RebuildHealth()
                   EllesmereUI:RefreshPage()
               end) },
-        { type = "dropdown", text = "Orientation",
+        { type = "dropdown", text = "Orientation", cmpSyncPaths = not ctx.advanced and { "health.orientation" } or nil,
           disabled = healthOff,
           disabledTooltip = "Health Bar",
           values = { HORIZONTAL = "Horizontal", VERTICAL_UP = "Vertical Up", VERTICAL_DOWN = "Vertical Down" },
@@ -511,7 +511,7 @@ function ns.ERB_BuildHealthSection(parent, y, ctx)
     local hwDis, hwTip, hwRaw = guard("Width")
     local healthSizeRow
     healthSizeRow, h = W:DualRow(parent, y,
-        { type = "slider", text = "Height",
+        { type = "slider", text = "Height", cmpSyncPaths = not ctx.advanced and { "health.height" } or nil,
           min = 1, max = 40, step = 1,
           disabled = hhDis, disabledTooltip = hhTip, rawTooltip = hhRaw,
           getValue = function() local c = cfg(); return c and c.height or 20 end,
@@ -520,7 +520,7 @@ function ns.ERB_BuildHealthSection(parent, y, ctx)
               c.height = v; SmoothRefresh()
               EllesmereUI:RefreshPage()
           end },
-        { type = "slider", text = "Width",
+        { type = "slider", text = "Width", cmpSyncPaths = not ctx.advanced and { "health.width" } or nil,
           min = 50, max = 800, step = 1,
           disabled = hwDis, disabledTooltip = hwTip, rawTooltip = hwRaw,
           getValue = function() local c = cfg(); return c and c.width or 220 end,

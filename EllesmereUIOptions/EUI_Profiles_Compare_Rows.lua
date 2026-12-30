@@ -299,10 +299,11 @@ end
 -- Only differences, which keep the anchor of every row they lay out (_origAnchor,
 -- ApplyInlineSearch). The counts are those of the whole page. With neither on, a
 -- hidden row was hidden by the page itself (it keeps an anchor from before).
-local function OnPage(kid)
+-- filtered: a cached page still holds the rows one of them hid when it was left.
+local function OnPage(kid, filtered)
     if kid:IsShown() then return true end
     local box = EllesmereUI._tabBar and EllesmereUI._tabBar._searchBox
-    if not (S.onlyDiff or box and box:GetText() ~= "") then return false end
+    if not (filtered or S.onlyDiff or box and box:GetText() ~= "") then return false end
     if not kid._origAnchor or kid._searchIgnore then return false end
     local Pool = EllesmereUI._Pool
     return not (Pool and Pool.IsIdle and Pool.IsIdle(kid))
@@ -373,6 +374,13 @@ local function ReadCfgs(cfgs, folder, tr)
             if keys then
                 row.ov = row.ov or {}
                 row.ov[j] = Ov.Read(acc, folder, keys)
+            end
+            -- a slot's content in B with B's overrides for this spec (RowDiffs' slotGone)
+            if ov and S.swapped and S.ovB and acc.cmpGone then
+                local all = {}
+                for fk in pairs(S.ovB) do if fk:find(folder .. FS, 1, true) == 1 then all[#all + 1] = fk end end
+                local function Shown() return (not acc.cmpShown or acc.cmpShown()) and acc.getValue() or nil end
+                row.spec = Ov.Read({ getValue = Shown }, folder, { all = all, cand = all }).p
             end
         end
         if cfgs[i].cmpItems then
@@ -450,7 +458,7 @@ local function RowDiffs(cfg, aRow, bRow)
     -- a row gated for both (cmpBoth): off in either profile, nothing to compare
     if cfg.cmpBoth and (aRow.off or bRow.off) then return nil end
     local accs = Accessors(cfg)
-    local diffs
+    local diffs, slotGone
     -- Same-named controls of one row (a style and its colour without names
     -- of their own): the first keeps the name, the others add their type.
     -- Controls from different sections of a cog (cmpSec) all add the section.
@@ -609,6 +617,13 @@ local function RowDiffs(cfg, aRow, bRow)
                 end
             end
         end
+        -- B has no content in this slot: its size, place and colors there
+        -- show nowhere, and an import would only change A's own text. Its
+        -- override lines too, unless B's overrides show content for this spec.
+        for _, d in ipairs(diffs) do slotGone = slotGone or (d.slotGone and d.accRef) end
+        for _, d in ipairs(slotGone and diffs or {}) do d.bGone = true end
+        local v = slotGone and bRow.spec and bRow.spec[1]
+        if v and not GoneIn(slotGone, v) then slotGone = nil end
     end
     -- A slot only B fills (cmpGone content unset in A, Hold to Peek's build
     -- shows it): one difference, its content (or its box list), as A's view
@@ -658,7 +673,7 @@ local function RowDiffs(cfg, aRow, bRow)
                 diffs = diffs or {}
                 diffs[#diffs + 1] = { part = EllesmereUI.Lf("%1$s (override '%2$s')", part, S.ovName or "?"),
                     cardPart = pre .. EllesmereUI.Lf("Override '%1$s'", S.ovName or "?"), baseOwn = own, base = base,
-                    basePart = part, ovr = true, rm = not xb.has or nil, aNone = not xa.has or nil, fks = Ov.WithRoom(cand), acc = j, accRef = acc,
+                    basePart = part, ovr = true, bGone = slotGone and true or nil, rm = not xb.has or nil, aNone = not xa.has or nil, fks = Ov.WithRoom(cand), acc = j, accRef = acc,
                     col = xa.keys.col, colOk = xa.keys.colOk,
                     a = ta or "?", aR = ar, aG = ag, aB = ab, b = tb or "?", bR = br, bG = bg, bB = bb }
             end
@@ -780,12 +795,12 @@ local function CountRows(cfgs, folder, page, key)
     return n, labels, nil, shared
 end
 
-local function CollectCfgs(frame, out)
+local function CollectCfgs(frame, out, filtered)
     local cfg = EllesmereUI.CompareSlotCfg(frame)
     if cfg then out[#out + 1] = cfg end
     local kids = { frame:GetChildren() }
     for i = 1, #kids do
-        if OnPage(kids[i]) then CollectCfgs(kids[i], out) end
+        if OnPage(kids[i], filtered) then CollectCfgs(kids[i], out, filtered) end
     end
 end
 
@@ -1787,7 +1802,7 @@ local CDM_FOLDER, CDM_PAGE = "EllesmereUICooldownManager", "CDM Bars"
 local Spells = {}   -- filled in EUI_Profiles_Compare_Spells.lua
 local RequestWalk   -- forward
 
-local function OnPassPage(token, folder, page, key, cfgs, wrapper)
+local function OnPassPage(token, folder, page, key, cfgs, wrapper, filtered)
     if token ~= S.token then return end
     local ex = Excluded(folder)
     if ex == true or (type(ex) == "table" and ex[page]) then return end
@@ -1795,7 +1810,7 @@ local function OnPassPage(token, folder, page, key, cfgs, wrapper)
     if folder == CDM_FOLDER and key == "__ghost_cd" then return end
     if wrapper then
         cfgs = {}
-        CollectCfgs(wrapper, cfgs)
+        CollectCfgs(wrapper, cfgs, filtered)
     end
     cfgs = cfgs or {}
     local n, labels, onlyA, shared = CountRows(cfgs, folder, page, key)
@@ -1985,13 +2000,13 @@ function EllesmereUI.CompareUnread(report)
         end
         return rows
     end
-    local function Page(folder, page, _, cfgs, wrapper)
+    local function Page(folder, page, _, cfgs, wrapper, filtered)
         local own = left[folder]
         local ex = Excluded(folder)
         if not own or ex == true or (type(ex) == "table" and ex[page]) then return end
         if wrapper then
             cfgs = {}
-            CollectCfgs(wrapper, cfgs)
+            CollectCfgs(wrapper, cfgs, filtered)
         end
         local live = LiveProfileOf(folder)
         UnderBKey(folder, page, function()
@@ -2054,8 +2069,10 @@ end
 
 local restartQueued = false
 local function RequestRestart()
+    -- while B is still built: once more when it is done (Start)
+    if S.building then S.again = true end
     if not S.active or restartQueued then return end
-    restartQueued = true
+    restartQueued, S.asked = true, GetTime()
     C_Timer.After(0, function()
         restartQueued = false
         if S.active and S.bName then Take.OrEnd(function() I.Start(S.bName, true) end) end
@@ -2070,6 +2087,7 @@ local function Walk()
     if EllesmereUI._sliderDragging or EllesmereUI._colorDragging then return end
     if not StillValid() or SessionActive() then I.End(); return end
     if Take.Pv then return end   -- a standing preview shows B: no marks, no counts
+    if EllesmereUI._panelCollapsed then return end   -- no row is shown: walked when it unfolds
 
     local recount = next(S.dirty) ~= nil and not S.peeking
     if recount then
@@ -2104,6 +2122,11 @@ local function Walk()
     end
 
     local excluded = IsExcludedPage()
+    -- Only differences was turned off: its hidden rows come back before the
+    -- count (Party hides differing rows too, those under its sync covers).
+    if S.filterPending and not S.onlyDiff and not excluded and EllesmereUI.SetInlineRowFilter then
+        EllesmereUI.SetInlineRowFilter(nil)
+    end
     local slots = {}
     CollectSlots(root, slots, excluded)
     if excluded then
@@ -2199,6 +2222,9 @@ local function Walk()
         S.filterPending, Take.keepH = false, nil
         if EllesmereUI.SetInlineRowFilter then
             EllesmereUI.SetInlineRowFilter(S.onlyDiff and RowShowsDiff or nil)
+            -- the page's own covers (party sections synced with raid) keep their place
+            -- while the rows move up: hidden as in a typed search
+            if S.onlyDiff and EllesmereUI._onInlineSearch then EllesmereUI._onInlineSearch(" ") end
         end
         Take.FilterNote(S.onlyDiff and not differs, spellN > 0 and (not glows or Spells.glowShown))
     elseif differs then

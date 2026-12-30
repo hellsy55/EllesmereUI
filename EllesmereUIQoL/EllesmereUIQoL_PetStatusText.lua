@@ -239,6 +239,19 @@ local function OnUnlock(active)
     Update()
 end
 
+-- Compare both profiles even if only one has registered its live mover.
+EllesmereUI._compareUnlockElements = EllesmereUI._compareUnlockElements or {}
+EllesmereUI._compareUnlockElements.PetStatusText = function()
+    local root = EllesmereUI.CompareProfileRoot()
+    local profile = db and db.profile or root and root.addons and root.addons.EllesmereUIQoL
+    local opts = profile and profile.petStatusText
+    if not opts or opts.enabled ~= true then return { { key = UNLOCK_KEY, off = true } } end
+    local pos = opts.pos
+    return { { key = UNLOCK_KEY, label = "Pet Status Text", own = true, w = BOX_W, h = BOX_H,
+        point = pos and pos.point or "CENTER", relPoint = pos and (pos.relPoint or pos.point) or "CENTER",
+        x = pos and pos.x or 0, y = pos and pos.y or -100 } }
+end
+
 local function RegisterMover()
     if registered then return end
     registered = true

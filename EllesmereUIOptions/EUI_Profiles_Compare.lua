@@ -23,6 +23,7 @@ if EUI_CLIENT_BLOCKED then return end -- pre-12.1 client failsafe (EllesmereUI_C
 --    region._cmpCfg      a cfg (or a function making it) in the place of the
 --                        slot's _captureCfg, which stays Spec Overrides'
 --    cfg.cmpCfg          the same for one setting inside a cfg
+--    AddCaptureAccessor  a control built by hand inside a row (BuildInlineToggle)
 --
 --  Fields of a setting's cfg (the first three run under each profile):
 --    cmpShown()    false: not on screen there, reads as unset
@@ -35,6 +36,7 @@ if EUI_CLIENT_BLOCKED then return end -- pre-12.1 client failsafe (EllesmereUI_C
 --    cmpNoImport   a reason, or function(bValue) -> reason or nil
 --    cmpAsks       true, or function(bValue): the setter opens a question
 --    cmpWhole      the setter writes several keys: undo covers the profile
+--    cmpSyncPaths  complete profile write paths for a setter safe to import when all paths are excluded from Sync
 --    cmpShared     on a selector page: one setting for every entry, counted once
 --  The other cmp* and _cmp* names are set by the widgets and by Compare.
 --
@@ -114,11 +116,13 @@ for folder, keys in pairs(EllesmereUI._PrivateAddonKeys or {}) do
 end
 
 -- Bookkeeping no row shows: an id counter, the bar picked in the menu, the
--- spec whose bar glows the page edits. Bags: keys nothing reads any more.
+-- spec whose bar glows the page edits. Bags, Mythic+ Timer: keys nothing reads
+-- any more.
 local INTERNAL_KEYS = {
     ["EllesmereUIBags"]            = { bankHideEmptyWhenNested = true, bankSubGroupBy = true },
     ["EllesmereUIDataBars"]        = { nextBarId = true, selectedBarId = true },
     ["EllesmereUICooldownManager"] = { activeSpecKey = true },
+    ["EllesmereUIMythicTimer"]     = { titleAlign = true, timerAlign = true, deathAlign = true, objectiveAlign = true },
 }
 
 -- Position subtrees: no row shows them, so the sidebar tooltip counts the
@@ -518,6 +522,13 @@ S.login = {
         ns._abrInternals.EnsureGlowModeMigrated(p.display)
     end,
     EllesmereUIMinimap = function(ns, p) ns.MigrateExtraBtns(p.minimap) end,
+    -- Our own list starts on the place and size of Blizzard's tracker (a
+    -- profile that has it off: as soon as it is turned on).
+    EllesmereUIQuestTracker = function(ns, p)
+        local qt, EQT = p.questTracker, ns.EQT
+        if type(qt) ~= "table" or qt.customPos ~= nil then return end
+        if EQT.DB() == qt then EQT.TakeBlizzardSpot() end
+    end,
 }
 -- Runs them with the module's profile, look and Unlock Mode links on B
 -- (S.latches: Latch below); all of it is put back (S.PushBack).
@@ -1063,6 +1074,20 @@ do
     if EllesmereUI.Lite and EllesmereUI.Lite.RegisterPreLogout then
         EllesmereUI.Lite.RegisterPreLogout(function() S.Unwind(0) end)
     end
+    -- For a module's _compareAlign and manager checks: fn runs with db.profile
+    -- pointing at copy; after (optional) runs once the profile is back.
+    -- Returns pcall's results.
+    function EllesmereUI.CompareOnProfile(db, copy, fn, after)
+        local keep = db.profile
+        local depth = S.PushBack(function()
+            db.profile = keep
+            if after then after() end
+        end)
+        db.profile = copy
+        local ok, err = pcall(fn)
+        S.Unwind(depth)
+        return ok, err
+    end
 end
 
 -------------------------------------------------------------------------------
@@ -1510,6 +1535,19 @@ do
         return col, ok
     end
 
+    -- fn traces getters (SpecOverrides_Accessor...): a trace the game cuts off
+    -- ends on the way back, before a swap around it does. Returns fn's results
+    -- as Pack does, nil when it failed.
+    function Ov.Traced(fn, ...)
+        local depth = S.PushBack(function()
+            local Stop, rebind = EllesmereUI.SpecOverrides_EndTrace, EllesmereUI.RunCompareRebinds
+            if Stop and Stop() and rebind then rebind() end
+        end)
+        local r = Pack(pcall(fn, ...))
+        S.Unwind(depth)
+        return r
+    end
+
     -- The stored keys the accessors of a page's rows read, traced together into
     -- tr.reads: a builder's kept tables (EllesmereUI.CompareRebind) follow the
     -- trace once for all of them, the list of those grows with every page built.
@@ -1522,8 +1560,8 @@ do
                 if acc.getValue then list[#list + 1] = acc end
             end
         end
-        local ok, reads = pcall(Reads, list, EllesmereUI.RunCompareRebinds)
-        tr.reads = ok and reads or {}
+        local r = Ov.Traced(Reads, list, EllesmereUI.RunCompareRebinds)
+        tr.reads = r and r[1] or {}
     end
 
     -- The keys behind one accessor that matter here, traced once per read of

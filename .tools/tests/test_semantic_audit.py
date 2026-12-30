@@ -477,6 +477,7 @@ local exit = { SetScript = function(_, event, cb) assert(event == "OnClick"); cb
     def test_undo_redo_require_committed_values_before_advancing(self):
         source = read("EllesmereUIOptions/EUI_Options_Undo.lua")
         apply = section(source, b"local function Apply(e, side)", b"local function StartRedoTimer()")
+        base = section(source, b"local baseHeld = false", b'-- side: "old"')
         redo = section(source, b"Redo = function(index)", b"--  Undo")
         run(b"""
 local value, errors = 2, 0
@@ -496,7 +497,13 @@ local function Trim() end
 local function HideRedoHistory() end
 local function HideCard() end
 local gen, list, redoList = 1, {}, {}
-""" + apply + redo + b"""
+local manager, baseCalls
+local function LiveManager() return manager end
+local function WayBack() return function() end end
+function EllesmereUI.SpecOverrides_BaseManagers(on)
+    baseCalls[#baseCalls + 1] = on
+end
+""" + base + apply + redo + b"""
 local step = {
     kind = "slider", old = { n = 1, 1 }, new = { n = 1, 2 },
     get = function() return value end, set = function(v) value = v end,
@@ -515,6 +522,12 @@ assert(errors == 1)
 reject(function() popupWhileApplying = true end)
 step.set = function(v) value = v end
 assert(Redo(1) and value == 2 and not redoList[1] and list[1] == step)
+value, manager, baseCalls = 1, {}, {}
+step.import = true
+redoList[1], list[1] = step, nil
+Redo(1)
+assert(value == 2 and not redoList[1] and list[1] == step)
+assert(#baseCalls == 2 and baseCalls[1] == true and baseCalls[2] == false)
 """)
 
     def test_clean_merge_can_break_a_fork_caller_in_another_file(self):
