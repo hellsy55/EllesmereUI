@@ -1916,7 +1916,7 @@ initFrame:SetScript("OnEvent", function(self)
         -- Auto-Accept Resurrection: right of Row 6, or its own row on WoW Forever, or in Row 4
         -- in a standalone.
         local resCfg = { type="toggle", text="Auto-Accept Resurrection",
-            tooltip="Only from players out of combat. The cog adds combat resurrections.",
+            tooltip="Only from players out of combat. The cog adds combat resurrections and auto release in battlegrounds.",
             getValue=function()
                 return EllesmereUIDB and EllesmereUIDB.autoAcceptRes or false
             end,
@@ -1926,11 +1926,14 @@ initFrame:SetScript("OnEvent", function(self)
                 if EllesmereUI._applyAutoAcceptRes then EllesmereUI._applyAutoAcceptRes() end
                 EllesmereUI:RefreshPage()
             end }
+        -- The cog opens with the toggle off: Auto Release works on its own.
         local function BuildResCog(rgn)
             EllesmereUI.BuildInlineCog(rgn, {
                 title = "Auto-Accept Resurrection",
                 rows = {
                     { type="toggle", label="Accept Combat Resurrections",
+                      disabled=function() return not (EllesmereUIDB and EllesmereUIDB.autoAcceptRes) end,
+                      disabledTooltip="Auto-Accept Resurrection",
                       get=function()
                           return EllesmereUIDB and EllesmereUIDB.autoAcceptResCombat or false
                       end,
@@ -1938,10 +1941,18 @@ initFrame:SetScript("OnEvent", function(self)
                           if not EllesmereUIDB then EllesmereUIDB = {} end
                           EllesmereUIDB.autoAcceptResCombat = v
                       end },
+                    { type="toggle", label="Auto Release in Battlegrounds",
+                      tooltip="Not while you can resurrect yourself, such as with a Soulstone.",
+                      get=function()
+                          return EllesmereUIDB and EllesmereUIDB.autoReleaseBG or false
+                      end,
+                      set=function(v)
+                          if not EllesmereUIDB then EllesmereUIDB = {} end
+                          EllesmereUIDB.autoReleaseBG = v
+                          if EllesmereUI._applyAutoRelease then EllesmereUI._applyAutoRelease() end
+                      end },
                 },
                 gap = 9,
-                disabled = function() return not (EllesmereUIDB and EllesmereUIDB.autoAcceptRes) end,
-                disabledTooltip = "Auto-Accept Resurrection",
             })
         end
 
@@ -2095,6 +2106,59 @@ initFrame:SetScript("OnEvent", function(self)
         end
 
 
+        -- Release Spirit Key and its instance settings.
+        local function ApplyReleaseKey()
+            if EllesmereUI._applyReleaseKey then EllesmereUI._applyReleaseKey() end
+        end
+        local releaseCfg = { type="dropdown", text="Release Spirit Key",
+            tooltip="Release Spirit can only be clicked while you hold this key. Battle resurrections, Soulstones and Reincarnation work as usual.",
+            values={ NONE = "None", SHIFT = "Shift", CTRL = "Ctrl", ALT = "Alt" },
+            order={ "NONE", "SHIFT", "CTRL", "ALT" },
+            getValue=function() return EllesmereUIDB and EllesmereUIDB.releaseKey or "NONE" end,
+            setValue=function(v)
+                if not EllesmereUIDB then EllesmereUIDB = {} end
+                EllesmereUIDB.releaseKey = v ~= "NONE" and v or nil
+                ApplyReleaseKey()
+                EllesmereUI:RefreshPage()
+            end }
+        local function DecorateReleaseKey(releaseRgn)
+            local function releaseOff() return not (EllesmereUIDB and EllesmereUIDB.releaseKey) end
+            local function Where(label, key, default, tooltip)
+                return { type="toggle", label=label, tooltip=tooltip,
+                    get=function()
+                        local v = EllesmereUIDB and EllesmereUIDB[key]
+                        if v == nil then return default end
+                        return v
+                    end,
+                    set=function(v)
+                        if not EllesmereUIDB then EllesmereUIDB = {} end
+                        EllesmereUIDB[key] = v
+                        ApplyReleaseKey()
+                    end }
+            end
+            EllesmereUI.BuildInlineCog(releaseRgn, {
+                title = "Release Spirit Key",
+                rows = {
+                    Where("In Raids", "releaseKeyRaid", true),
+                    Where("In Dungeons", "releaseKeyDungeon", true),
+                    Where("Everywhere Else", "releaseKeyElsewhere", false, "Never in arenas and battlegrounds."),
+                },
+                gap = 9,
+                disabled = releaseOff,
+                disabledTooltip = "Release Spirit Key",
+            })
+            EllesmereUI.BuildInlineSwatches(releaseRgn, { {
+                tooltip = "Button Color",
+                disabled = releaseOff,
+                disabledTooltip = "Release Spirit Key",
+                getValue = function() return EllesmereUI._releaseKeyColor() end,
+                setValue = function(r, g, b)
+                    EllesmereUIDB.releaseKeyColor = { r = r, g = g, b = b }
+                    ApplyReleaseKey()
+                end,
+            } })
+        end
+
         -- Row 6: Transparent World Map Sidebars (left) | Auto-Accept Resurrection. Not offered
         -- on WoW Forever: Forever Essentials has its own map background option there.
         if not EllesmereUI.IS_FOREVER then
@@ -2110,9 +2174,10 @@ initFrame:SetScript("OnEvent", function(self)
                       if EllesmereUI._applyMapSidebars then EllesmereUI._applyMapSidebars() end
                       EllesmereUI:RefreshPage()
                   end },
-                restedShown and resCfg or EllesmereUI.BlankRowCfg()
+                restedShown and resCfg or releaseCfg
             );  y = y - h
-            if restedShown then BuildResCog(sidebarsRow._rightRegion) end
+            if restedShown then BuildResCog(sidebarsRow._rightRegion)
+            else DecorateReleaseKey(sidebarsRow._rightRegion) end
             -- Cog on Transparent World Map Sidebars (left region)
             do
                 local function sidebarsOff()
@@ -2148,10 +2213,17 @@ initFrame:SetScript("OnEvent", function(self)
                     gap = 9, disabled = sidebarsOff, disabledTooltip = "Transparent World Map Sidebars",
                 })
             end
-        elseif restedShown then
-            local resRow
-            resRow, h = W:DualRow(parent, y, resCfg, EllesmereUI.BlankRowCfg());  y = y - h
-            BuildResCog(resRow._leftRegion)
+        end
+
+        if EllesmereUI.IS_FOREVER and restedShown then
+            local releaseRow
+            releaseRow, h = W:DualRow(parent, y, resCfg, releaseCfg);  y = y - h
+            BuildResCog(releaseRow._leftRegion)
+            DecorateReleaseKey(releaseRow._rightRegion)
+        elseif restedShown or EllesmereUI.IS_FOREVER then
+            local releaseRow
+            releaseRow, h = W:DualRow(parent, y, releaseCfg, EllesmereUI.BlankRowCfg());  y = y - h
+            DecorateReleaseKey(releaseRow._leftRegion)
         end
 
         _, h = W:Spacer(parent, y, 20);  y = y - h
@@ -3040,6 +3112,11 @@ initFrame:SetScript("OnEvent", function(self)
                 EllesmereUIDB.dialogKeysPopupTypes = nil
                 EllesmereUIDB.dialogKeysDeathPopups = nil
                 EllesmereUIDB.dialogKeysCraft = nil
+                EllesmereUIDB.releaseKey = nil
+                EllesmereUIDB.releaseKeyRaid = nil
+                EllesmereUIDB.releaseKeyDungeon = nil
+                EllesmereUIDB.releaseKeyElsewhere = nil
+                EllesmereUIDB.releaseKeyColor = nil
                 EllesmereUIDB.skipCinematics = false
                 EllesmereUIDB.skipCinematicsAuto = false
                 EllesmereUIDB.autoFillDelete = false
@@ -3209,6 +3286,7 @@ initFrame:SetScript("OnEvent", function(self)
                 EllesmereUIDB.mapSidebarsClickThrough = nil
                 EllesmereUIDB.autoAcceptRes = nil
                 EllesmereUIDB.autoAcceptResCombat = nil
+                EllesmereUIDB.autoReleaseBG = nil
                 if EllesmereUIDB.unlockAnchors then
                     EllesmereUIDB.unlockAnchors.EUI_TargetDistance = nil
                     EllesmereUIDB.unlockAnchors.EUI_CombatAlert = nil
@@ -3259,6 +3337,8 @@ initFrame:SetScript("OnEvent", function(self)
             if EllesmereUI._applyQuickLoot then EllesmereUI._applyQuickLoot() end
             if EllesmereUI._applyAutoGossip then EllesmereUI._applyAutoGossip() end
             if EllesmereUI._applyDialogKeys then EllesmereUI._applyDialogKeys() end
+            if EllesmereUI._applyReleaseKey then EllesmereUI._applyReleaseKey() end
+            if EllesmereUI._applyAutoRelease then EllesmereUI._applyAutoRelease() end
             if EllesmereUI._applyInstanceResetAnnounce then EllesmereUI._applyInstanceResetAnnounce() end
             if EllesmereUI._applyKeystoneGroupButtons then EllesmereUI._applyKeystoneGroupButtons() end
             if EllesmereUI._applyAutoOpenContainers then EllesmereUI._applyAutoOpenContainers() end

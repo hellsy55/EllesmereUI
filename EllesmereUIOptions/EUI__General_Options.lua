@@ -1896,10 +1896,17 @@ initFrame:SetScript("OnEvent", function(self)
         if EllesmereUI._Offers("movers") then
             table.insert(euiBtnItems, 2, { key = "unlock",  label = "Hide Unlock Mode Menu Button" })
         end
+        local confirmBtnCfg = { type="toggle", text="Confirm Button on Left",
+            tooltip="Place the confirm button to the left of Cancel in EllesmereUI confirmation and input popups.",
+            getValue=function() return EllesmereUIDB and EllesmereUIDB.confirmButtonOnLeft == true end,
+            setValue=function(v)
+                EllesmereUIDB = EllesmereUIDB or {}
+                EllesmereUIDB.confirmButtonOnLeft = v
+            end }
         local euiBtnRow
         if langCfg then
             euiBtnRow, h = W:DualRow(parent, y, euiBtnCfg,
-                IS_STANDALONE and EllesmereUI.BlankRowCfg() or { type="toggle", text="Disable Sync Icons",
+                IS_STANDALONE and confirmBtnCfg or { type="toggle", text="Disable Sync Icons",
                   getValue=function()
                       return EllesmereUIDB and EllesmereUIDB.hideSyncIcons or false
                   end,
@@ -1964,6 +1971,10 @@ initFrame:SetScript("OnEvent", function(self)
                       end },
                 },
             })
+        end
+
+        if not (langCfg and IS_STANDALONE) then
+            _, h = W:DualRow(parent, y, confirmBtnCfg, EllesmereUI.BlankRowCfg());  y = y - h
         end
 
         _, h = W:Spacer(parent, y, 20);  y = y - h
@@ -2661,6 +2672,7 @@ initFrame:SetScript("OnEvent", function(self)
                 EllesmereUIDB.hideUnlockMenuButton = nil
                 EllesmereUIDB.hideReloadMenuButton = nil
                 EllesmereUIDB.showMinimapButton = nil
+                EllesmereUIDB.confirmButtonOnLeft = nil
                 EllesmereUIDB.hideSyncIcons = nil
                 EllesmereUIDB.hideSyncIconsOnlyFull = nil
                 EllesmereUIDB.unlockOverlapMethod = nil

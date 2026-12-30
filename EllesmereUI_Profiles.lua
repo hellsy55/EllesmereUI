@@ -1758,6 +1758,11 @@ local REFRESH_ADDON_STEPS = {
     function() if _G._ENP_RefreshAllSettings then _G._ENP_RefreshAllSettings() end end,
     -- Quest Tracker
     function() if _G._EQT_RefreshAll then _G._EQT_RefreshAll() end end,
+    -- Death settings use events that follow the active profile.
+    function()
+        if EllesmereUI._applyReleaseKey then EllesmereUI._applyReleaseKey() end
+        if EllesmereUI._applyAutoRelease then EllesmereUI._applyAutoRelease() end
+    end,
     -- Chat (sidebar icons, borders, fonts, visibility)
     function() if _G._ECHAT_RefreshAll then _G._ECHAT_RefreshAll() end end,
     -- Chat Bubbles (Blizz UI Enhanced; settings on the profile root)
@@ -3414,6 +3419,7 @@ do
         "autoGossipDisableInstance", "autoGossipIgnoreTrivial",
         "dialogKeys", "dialogKeysKey", "dialogKeysNumbers", "dialogKeysPopups", "dialogKeysPopupTypes",
         "dialogKeysDeathPopups", "dialogKeysCraft",
+        "releaseKey", "releaseKeyRaid", "releaseKeyDungeon", "releaseKeyElsewhere", "releaseKeyColor",
         "skipCinematics", "skipCinematicsAuto", "autoFillDelete", "autoInsertKeystone",
         "keystoneGroupButtons", "instanceResetAnnounce", "instanceResetAnnounceMsg",
         "quickSignup", "persistSignupNote", "ahCurrentExpansion",
@@ -3425,7 +3431,7 @@ do
         "fpsToggleKey", "envPingKey", "disableRightClickTarget", "disableRightClickTargetAllyCombat",
         "guildChatPrivacy", "mapCoords", "mapCoordsTextSize",
         "mapSidebarsClear", "mapSidebarsOpacity", "mapSidebarsClickThrough",
-        "autoAcceptRes", "autoAcceptResCombat", "hideTransforms", "hideTransformItems",
+        "autoAcceptRes", "autoAcceptResCombat", "autoReleaseBG", "hideTransforms", "hideTransformItems",
         "keystonePopup", "teleportPrompt", "waypointCmd", "pasteCommands", "autoLogging",
         "hideErrorMessages", "hideTutorials", "hideLootHistory", "lootHistoryMode", "lootHistoryDelay",
         "hideBanners", "hideAlertToasts", "hideAlertToastsLoot", "hideAlertToastsAchievements",

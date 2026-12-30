@@ -232,6 +232,7 @@ qolFrame:SetScript("OnEvent", function(self)
     ns.ItemIcons_Apply()
     -- Dialog Keys (EllesmereUIQoL_DialogKeys.lua): nothing is built while off.
     if EllesmereUIDB.dialogKeys and EllesmereUI._applyDialogKeys then EllesmereUI._applyDialogKeys() end
+    if EllesmereUIDB.releaseKey and EllesmereUI._applyReleaseKey then EllesmereUI._applyReleaseKey() end
     -- Tint Known Items (EllesmereUIQoL_KnownItems.lua): nothing is built while off.
     if EllesmereUIDB.tintKnownItems and EllesmereUI._applyTintKnownItems then EllesmereUI._applyTintKnownItems() end
 
@@ -2612,7 +2613,39 @@ do
     f:SetScript("OnEvent", function(self)
         self:UnregisterAllEvents()
         if EllesmereUIDB and EllesmereUIDB.autoAcceptRes then ApplyAutoAcceptRes() end
+        if EllesmereUIDB and EllesmereUIDB.autoReleaseBG then EllesmereUI._applyAutoRelease() end
     end)
+end
+
+-------------------------------------------------------------------------------
+--  Auto Release in Battlegrounds
+--  Releases on death, except while the player can resurrect themselves
+--  (Soulstone, Reincarnation). In Auto-Accept Resurrection's cog, but on its own.
+-------------------------------------------------------------------------------
+do
+    local frame
+
+    local function OnEvent()
+        local _, where = IsInInstance()
+        if where == "pvp" and EllesmereUIDB and EllesmereUIDB.autoReleaseBG == true
+            and ns.HasUsableSelfRes and not ns.HasUsableSelfRes() then
+            RepopMe()
+        end
+    end
+
+    function EllesmereUI._applyAutoRelease()
+        local on = EllesmereUIDB and EllesmereUIDB.autoReleaseBG
+        if on and not frame then
+            frame = CreateFrame("Frame")
+            frame:SetScript("OnEvent", OnEvent)
+        end
+        if not frame then return end
+        if on then
+            frame:RegisterEvent("PLAYER_DEAD")
+        else
+            frame:UnregisterEvent("PLAYER_DEAD")
+        end
+    end
 end
 
 -------------------------------------------------------------------------------
