@@ -624,14 +624,16 @@ function ns.UFO_BuildUnitPreview(parent, unitKey, side)
             else return _pvName() .. " | " .. levelText end
         elseif content == "effectivepct" or content == "effectivepctnosign" or content == "effectivehp" or content == "effectiveboth" then
             local maxHP = UnitHealthMax("player") or 1
-            local pct = (optState._previewHealthPct or 0.70) + 0.30
+            local pct = (optState._previewHealthPct or 0.70) + 0.14
             if content == "effectivepct" or content == "effectivepctnosign" then
                 local fmt = _G._EUI_TextDecimals and "%.1f" or "%.0f"
-                if content == "effectivepct" then fmt = fmt .. "%%" end
-                return string.format(fmt, pct * 100)
+                local value = EllesmereUI.EffectiveHealth.FormatTextPercent(pct * 100, fmt, s[prefix .. "EffectiveHideDecimals"])
+                return content == "effectivepct" and (value .. "%") or value
             end
             local value = _pvAbbrev(math.floor(maxHP * pct), "health")
-            if content == "effectiveboth" then return value .. " | " .. _pvPct(optState._previewHealthPct or 0.70) .. "%" end
+            if content == "effectiveboth" then
+                return value .. " | " .. _pvPct(optState._previewHealthPct or 0.70) .. "%"
+            end
             return value
         elseif content == "both" or content == "bothdash" or content == "curhpshort" or content == "healthshort" or content == "curmaxhp" or content == "missinghp" or content == "perhp" or content == "perhpnosign" or content == "perhpnum" or content == "perhpnumdash" then
             local maxHP = UnitHealthMax("player") or 1
@@ -721,11 +723,24 @@ function ns.UFO_BuildUnitPreview(parent, unitKey, side)
                 elseif key == "hp:max" then v = EllesmereUI.FormatFullValue(maxHP)
                 elseif key == "hp:max:abr" then v = _pvAbbrev(maxHP, "maxHealth")
                 elseif key == "hp:pct" then v = _pvPct(optState._previewHealthPct or 0.70)
-                elseif key == "hp:effective" then v = EllesmereUI.FormatFullValue(curHP + math.floor(maxHP * 0.30))
-                elseif key == "hp:effective:abr" then v = _pvAbbrev(curHP + math.floor(maxHP * 0.30), "health")
-                elseif key == "hp:effective:pct" or key == "hp:effective:pct:int" then
-                    local fmt = key == "hp:effective:pct" and _G._EUI_TextDecimals and "%.1f" or "%.0f"
-                    v = string.format(fmt, ((optState._previewHealthPct or 0.70) + 0.30) * 100)
+                elseif key == "hp:pct:whole100" or key == "hp:pct:trim" then
+                    local eh = EllesmereUI.EffectiveHealth
+                    local pct = (optState._previewHealthPct or 0.70) * 100
+                    local fmt = _G._EUI_TextDecimals and "%.1f" or "%d"
+                    if key == "hp:pct:trim" then v = eh.FormatTrimmedPercent(pct, fmt)
+                    else v = eh.FormatTextPercent(pct, fmt, true) end
+                elseif key == "hp:effective" then v = EllesmereUI.FormatFullValue(curHP + math.floor(maxHP * 0.14))
+                elseif key == "hp:effective:abr" then v = _pvAbbrev(curHP + math.floor(maxHP * 0.14), "health")
+                elseif key == "hp:effective:pct:trim" then
+                    local eh = EllesmereUI.EffectiveHealth
+                    local pct = ((optState._previewHealthPct or 0.70) + 0.14) * 100
+                    v = eh.FormatTrimmedPercent(pct, _G._EUI_TextDecimals and "%.1f" or "%.0f")
+                elseif key == "hp:effective:pct" or key == "hp:effective:pct:int" or key == "hp:effective:pct:whole100" then
+                    local fmt = key ~= "hp:effective:pct:int" and _G._EUI_TextDecimals and "%.1f" or "%.0f"
+                    local hideDecimals = key == "hp:effective:pct:whole100"
+                        or (key == "hp:effective:pct" and s[prefix .. "EffectiveHideDecimals"])
+                    v = EllesmereUI.EffectiveHealth.FormatTextPercent(((optState._previewHealthPct or 0.70) + 0.14) * 100,
+                        fmt, hideDecimals)
                 elseif key == "hp:missing" then v = EllesmereUI.FormatFullAmount(maxHP - curHP)
                 elseif key == "hp:missing:abr" then v = (maxHP - curHP == 0) and "" or _pvAbbrev(maxHP - curHP, "health")
                 elseif key == "pp" then v = EllesmereUI.FormatFullValue(curPP)
@@ -739,9 +754,19 @@ function ns.UFO_BuildUnitPreview(parent, unitKey, side)
                 else v = PreviewTextForContent("healabsorbshort", s, prefix) end
                 vals[i] = v
             end
+            -- A mixed preview preserves the ordinary tint used when live values are secret.
             return string.format(parsed.fmt, unpack(vals, 1, #keys))
         else
             return ""
+        end
+    end
+
+    local function PreviewEffectiveTint(fs, s, prefix, content)
+        local eh = EllesmereUI.EffectiveHealth
+        local parsed = eh and content == "custom" and EllesmereUI.TextTags.Parse(ns.UF_TextTags, s[prefix .. "CustomFormat"])
+        local color = eh and eh.TextHighlight(s, prefix, content, parsed)
+        if color then
+            eh.PaintTextHighlight(fs, nil, color, ((optState._previewHealthPct or 0.70) + 0.14) * 100)
         end
     end
 
@@ -814,6 +839,7 @@ function ns.UFO_BuildUnitPreview(parent, unitKey, side)
             extraFS:SetText(PreviewTextForContent(ec, s, "extraText"))
             extraFS:Show()
             PreviewClassColor(extraFS, s.extraTextClassColor, s.extraTextColorR, s.extraTextColorG, s.extraTextColorB)
+            PreviewEffectiveTint(extraFS, s, "extraText", ec)
         else
             extraFS:Hide()
         end
@@ -827,6 +853,7 @@ function ns.UFO_BuildUnitPreview(parent, unitKey, side)
             centerFS:SetText(PreviewTextForContent(cc, s, "centerText"))
             centerFS:Show()
             PreviewClassColor(centerFS, s.centerTextClassColor, s.centerTextColorR, s.centerTextColorG, s.centerTextColorB)
+            PreviewEffectiveTint(centerFS, s, "centerText", cc)
         else
             centerFS:Hide()
         end
@@ -852,6 +879,7 @@ function ns.UFO_BuildUnitPreview(parent, unitKey, side)
             leftFS:SetText(PreviewTextForContent(lc, s, "leftText"))
             leftFS:Show()
             PreviewClassColor(leftFS, s.leftTextClassColor, s.leftTextColorR, s.leftTextColorG, s.leftTextColorB)
+            PreviewEffectiveTint(leftFS, s, "leftText", lc)
         else
             leftFS:Hide()
         end
@@ -864,6 +892,7 @@ function ns.UFO_BuildUnitPreview(parent, unitKey, side)
             rightFS:SetText(PreviewTextForContent(rc, s, "rightText"))
             rightFS:Show()
             PreviewClassColor(rightFS, s.rightTextClassColor, s.rightTextColorR, s.rightTextColorG, s.rightTextColorB)
+            PreviewEffectiveTint(rightFS, s, "rightText", rc)
         else
             rightFS:Hide()
         end
@@ -1240,6 +1269,7 @@ function ns.UFO_BuildUnitPreview(parent, unitKey, side)
                 btbLeftFS:Show()
                 PreviewClassColor(btbLeftFS, s.btbLeftClassColor, s.btbLeftColorR, s.btbLeftColorG, s.btbLeftColorB)
                 PreviewPowerColor(btbLeftFS, lc, s.btbLeftPowerColor, s.btbLeftCustomFormat)
+                PreviewEffectiveTint(btbLeftFS, s, "btbLeft", lc)
             else btbLeftFS:Hide() end
 
             SetPVFont(btbRightFS, PREVIEW_FONT, rsz)
@@ -1251,6 +1281,7 @@ function ns.UFO_BuildUnitPreview(parent, unitKey, side)
                 btbRightFS:Show()
                 PreviewClassColor(btbRightFS, s.btbRightClassColor, s.btbRightColorR, s.btbRightColorG, s.btbRightColorB)
                 PreviewPowerColor(btbRightFS, rc, s.btbRightPowerColor, s.btbRightCustomFormat)
+                PreviewEffectiveTint(btbRightFS, s, "btbRight", rc)
             else btbRightFS:Hide() end
 
             SetPVFont(btbCenterFS, PREVIEW_FONT, csz)
@@ -1262,6 +1293,7 @@ function ns.UFO_BuildUnitPreview(parent, unitKey, side)
                 btbCenterFS:Show()
                 PreviewClassColor(btbCenterFS, s.btbCenterClassColor, s.btbCenterColorR, s.btbCenterColorG, s.btbCenterColorB)
                 PreviewPowerColor(btbCenterFS, cc, s.btbCenterPowerColor, s.btbCenterCustomFormat)
+                PreviewEffectiveTint(btbCenterFS, s, "btbCenter", cc)
             else btbCenterFS:Hide() end
 
             -- Class icon in BTB preview

@@ -939,14 +939,17 @@ do
         if eh then v = eh.Amount(u) else v = UnitHealth(u) end
         return EllesmereUI.FormatFullValue(v)
     end
-    P.effectivepct = function(u)
+    P.effectivepct = function(u, _, hideDecimals)
         if not u or not UnitExists(u) then return "" end
         if UnitIsDead(u) then return "0" end
         local eh = EllesmereUI.EffectiveHealth
         local pct
         if eh then pct = eh.Percent(u) else pct = UnitHealthPercent(u, true, CurveConstants.ScaleTo100) end
-        if _G._EUI_BossExtraDecimal and IS_BOSS_UNIT[u] then return string_format("%.2f", pct) end
-        return string_format(_G._EUI_TextDecimals and "%.1f" or "%.0f", pct)
+        local format = (_G._EUI_BossExtraDecimal and IS_BOSS_UNIT[u]) and "%.2f"
+            or (_G._EUI_TextDecimals and "%.1f" or "%.0f")
+        if eh and hideDecimals == "trim" then return eh.FormatTrimmedPercent(pct, format) end
+        if eh and hideDecimals then return eh.FormatTextPercent(pct, format, true) end
+        return string_format(format, pct)
     end
     P.effectivepctint = function(u)
         if not u or not UnitExists(u) then return "" end
@@ -1276,6 +1279,20 @@ do
         tagMap["hp:effective:abr"] = P.effectivehp
         tagMap["hp:effective:pct"] = P.effectivepct
         tagMap["hp:effective:pct:int"] = P.effectivepctint
+        tagMap["hp:effective:pct:whole100"] = function(unit) return P.effectivepct(unit, nil, true) end
+        tagMap["hp:effective:pct:trim"] = function(unit) return P.effectivepct(unit, nil, "trim") end
+        local function NormalPercent(unit, trim)
+            if not unit or not UnitExists(unit) then return "" end
+            if UnitIsDead(unit) then return "0" end
+            local eh = EllesmereUI.EffectiveHealth
+            local pct = UnitHealthPercent(unit, true, CurveConstants.ScaleTo100) or 0
+            local format = (_G._EUI_BossExtraDecimal and IS_BOSS_UNIT[unit]) and "%.2f"
+                or (_G._EUI_TextDecimals and "%.1f" or "%d")
+            if trim then return eh.FormatTrimmedPercent(pct, format) end
+            return eh.FormatTextPercent(pct, format, true)
+        end
+        tagMap["hp:pct:whole100"] = function(unit) return NormalPercent(unit, false) end
+        tagMap["hp:pct:trim"] = function(unit) return NormalPercent(unit, true) end
     end
     local TAG_CATALOG = EllesmereUI.TextTags.Bind(EllesmereUI.TextTags.UNIT, tagMap)
     ns.UF_TextTags = TAG_CATALOG
@@ -1384,8 +1401,11 @@ do
         end
         local pieces = zone.pieces
         local n = #pieces
-        for k = 1, n do scratch[k] = pieces[k](unit, classification) end
-        zone.fs:SetFormattedText(zone.fmt, unpack(scratch, 1, n))
+        for k = 1, n do scratch[k] = pieces[k](unit, classification, zone.hideDecimals) end
+        local fmt = zone.fmt
+        if zone.mixedFormat and EllesmereUI.EffectiveHealth.UseMixedTextHighlight(unit) then fmt = zone.mixedFormat end
+        zone.fs:SetFormattedText(fmt, unpack(scratch, 1, n))
+        if zone.highlight then EllesmereUI.EffectiveHealth.PaintTextHighlight(zone.fs, unit, zone.highlight) end
     end
 
     local function PaintText(frame, unit, event)
@@ -1473,7 +1493,8 @@ do
         return z
     end
 
-    local function ApplyTextZone(frame, fs, fmt, pieces, static)
+    local function ApplyTextZone(frame, fs, fmt, pieces, static, highlight, mixedFormat, hideDecimals)
+        if fs._euiEffectiveTextTint then EllesmereUI.EffectiveHealth.PaintTextHighlight(fs) end
         local zones = frame._euiTextZones
         if not zones then zones = {}; frame._euiTextZones = zones end
         local previous
@@ -1482,7 +1503,8 @@ do
         end
         local zone
         if fmt then
-            zone = MarkReads({ fs = fs, fmt = fmt, pieces = pieces, static = static })
+            zone = MarkReads({ fs = fs, fmt = fmt, pieces = pieces, static = static,
+                highlight = highlight, mixedFormat = mixedFormat, hideDecimals = hideDecimals })
             zones[#zones + 1] = zone
         else
             fs:SetText("")
@@ -1509,7 +1531,18 @@ do
     function ns.SetTextZone(frame, fs, content, prefix, settings)
         local fmt, pieces, static
         if content then fmt, pieces, static = ns.ContentToZone(content, prefix, settings) end
-        ApplyTextZone(frame, fs, fmt, pieces, static)
+        local eh = EllesmereUI.EffectiveHealth
+        local parsed = eh and fmt and content == "custom"
+            and EllesmereUI.TextTags.Parse(TAG_CATALOG, settings[prefix .. "CustomFormat"])
+        local highlight = eh and fmt and eh.TextHighlight(settings, prefix, content, parsed)
+        local mixedFormat
+        if eh and fmt and not eh.TextHighlightMode(content, parsed) then
+            local keys = (parsed and parsed.reads.effective and parsed.keys)
+                or (content == "effectiveboth" and { "hp:effective:abr" })
+            if keys then mixedFormat = eh.MixedTextFormat(settings, prefix, fmt, keys) end
+        end
+        ApplyTextZone(frame, fs, fmt, pieces, static, highlight, mixedFormat,
+            eh and fmt and settings[prefix .. "EffectiveHideDecimals"] == true)
     end
 
     --- Raw-zone variant for callers that assemble their own format (the power

@@ -61,6 +61,239 @@ if EllesmereUI.IS_122 and CreateUnitHealPredictionCalculator and UnitGetDetailed
         if c then return c:EvaluateEffectiveHealthPercent(curve) end
         return UnitHealthPercent(unit, true, curve)
     end
+
+    EH.TextHighlightDefault = { r = 0.45, g = 0.80, b = 1 }
+    EH.TextHighlightSamplePercent = 118
+    EH.TextHighlightKeys = { "EffectiveAmountEnabled", "EffectiveAmountColor",
+        "EffectivePercentEnabled", "EffectivePercentColor", "EffectiveHideDecimals" }
+    function EH.AddTextHighlightDefaults(settings, prefix)
+        for _, suffix in ipairs(EH.TextHighlightKeys) do
+            if suffix:sub(-7) == "Enabled" or suffix == "EffectiveHideDecimals" then
+                settings[prefix .. suffix] = false
+            else
+                settings[prefix .. suffix] = CopyTable(EH.TextHighlightDefault)
+            end
+        end
+    end
+    local textKinds = {
+        effectivehp = "Amount", effectiveHealth = "Amount",
+        effectivepct = "Percent", effectivepctnosign = "Percent",
+        effectiveHealthPercent = "Percent", effectiveHealthPercentNoSign = "Percent",
+    }
+    local combinedText = {
+        effectiveboth = true,
+        effectiveHealthHealthPercent = true,
+        effectiveHealthEffectivePercent = true,
+    }
+    local effectiveTagModes = {
+        ["hp:effective"] = "effectivehp", ["hp:effective:abr"] = "effectivehp",
+        ["hp:effective:pct"] = "effectivepct", ["hp:effective:pct:int"] = "effectivepct",
+        ["hp:effective:pct:whole100"] = "effectivepct", ["hp:effective:pct:trim"] = "effectivepct",
+    }
+    function EH.TextHighlightMode(mode, parsed)
+        if mode ~= "custom" then return textKinds[mode] and mode or nil end
+        if not parsed or #parsed.keys ~= 1 then return end
+        local tagMode = effectiveTagModes[parsed.keys[1]]
+        if not tagMode then return end
+        if parsed.fmt == "%s" or (tagMode == "effectivepct" and parsed.fmt == "%s%%") then return tagMode end
+    end
+
+    function EH.IsTextHighlightMode(mode) return textKinds[mode] ~= nil end
+
+    function EH.HasEffectiveText(mode, parsed)
+        return textKinds[mode] ~= nil or combinedText[mode] == true
+            or (mode == "custom" and parsed and parsed.reads.effective == true)
+    end
+
+    local function HighlightForKind(settings, prefix, kind)
+        local key = prefix .. "Effective" .. kind
+        if settings[key .. "Enabled"] == true then
+            return settings[key .. "Color"] or EH.TextHighlightDefault
+        end
+    end
+
+    function EH.TextHighlight(settings, prefix, mode, parsed)
+        local kind = textKinds[EH.TextHighlightMode(mode, parsed)]
+        if kind then return HighlightForKind(settings, prefix, kind) end
+    end
+
+    -- The format itself contains only layout literals and placeholders. The
+    -- values stay in SetFormattedText's argument lane, even in the colored form.
+    function EH.MixedTextFormat(settings, prefix, fmt, keys)
+        local amount = HighlightForKind(settings, prefix, "Amount")
+        local percent = HighlightForKind(settings, prefix, "Percent")
+        if not amount and not percent then return end
+        local index, colored, percentAt = 0, false, nil
+        local function ColorTag(token, after)
+            if token == "%%" then
+                if percentAt == after then return "" end
+                return token
+            end
+            index = index + 1
+            local kind = textKinds[effectiveTagModes[keys[index]]]
+            local color
+            if kind == "Amount" then color = amount elseif kind == "Percent" then color = percent end
+            if not color then return token end
+            colored = true
+            if kind == "Percent" and fmt:sub(after, after + 1) == "%%" then
+                token, percentAt = "%s%%", after + 2
+            end
+            return EllesmereUI.ColorText(token, color.r, color.g, color.b)
+        end
+        local result = fmt:gsub("(%%[%%s])()", ColorTag)
+        if colored then return result end
+    end
+
+    function EH.UseMixedTextHighlight(unit, samplePercent)
+        if samplePercent then return samplePercent > 100 end
+        if not unit then return false end
+        local _, instance = IsInInstance()
+        if instance == "arena" or instance == "pvp" then return false end
+        local ok, percent = pcall(EH.Percent, unit)
+        return ok and not issecretvalue(percent) and percent ~= nil and percent > 100
+    end
+
+    local percentFormatters = {}
+    function EH.FormatTextPercent(percent, format, hideDecimals)
+        if not hideDecimals or format == "%.0f" or format == "%d" then return string.format(format, percent) end
+        if not issecretvalue(percent) then
+            return string.format(percent >= 100 and "%.0f" or format, percent)
+        end
+        if C_StringUtil and C_StringUtil.CreateNumericRuleFormatter then
+            local formatter = percentFormatters[format]
+            if not formatter then
+                formatter = C_StringUtil.CreateNumericRuleFormatter()
+                formatter:SetBreakpoints({ { threshold = 0, format = format }, { threshold = 100, format = "%.0f" } })
+                percentFormatters[format] = formatter
+            end
+            local ok, text = pcall(formatter.FormatNumber, formatter, percent)
+            if ok then return text end
+        end
+        return string.format(format, percent)
+    end
+
+    local trimPercentFormatters = {}
+    function EH.FormatTrimmedPercent(percent, format)
+        local step = format == "%.2f" and 0.01 or (format == "%.1f" and 0.1)
+        if not step then return string.format(format, percent) end
+        if not issecretvalue(percent) then
+            return (string.format(format, percent):gsub("(%.[0-9]-)0+$", "%1"):gsub("%.$", ""))
+        end
+        if C_StringUtil and C_StringUtil.CreateNumericRuleFormatter then
+            local formatter = trimPercentFormatters[format]
+            if formatter == nil then
+                local candidate = C_StringUtil.CreateNumericRuleFormatter()
+                local supported = pcall(candidate.SetBreakpoints, candidate, {
+                    { threshold = 0, step = step, format = "%.7g" },
+                    { threshold = 100000, format = "%.0f" },
+                })
+                if supported then
+                    local ok, sample = pcall(candidate.FormatNumber, candidate, 90 + step)
+                    supported = ok and (sample == (step == 0.01 and "90.01" or "90.1"))
+                end
+                formatter = supported and candidate or false
+                trimPercentFormatters[format] = formatter
+            end
+            if formatter then
+                local ok, text = pcall(formatter.FormatNumber, formatter, percent)
+                if ok then return text end
+            end
+        end
+        return string.format(format, percent)
+    end
+
+    local function RestoreTextColor(fs, state)
+        if not state.active then return end
+        state.writing = true
+        fs:SetTextColor(state.r, state.g, state.b, state.a)
+        state.writing, state.active = nil, nil
+    end
+
+    local function NewTextCurve(normal, highlight)
+        local curve = C_CurveUtil.CreateColorCurve()
+        curve:SetType(Enum.LuaCurveType.Step)
+        curve:AddPoint(0, normal)
+        -- Check the native boundary before using the curve on restricted data.
+        -- Try the next representable double, then the next single.
+        local function AddBoundary(nextValue)
+            curve:AddPoint(nextValue, highlight)
+            curve:AddPoint(1000000, highlight)
+            local r, g, b = curve:Evaluate(100):GetRGB()
+            local x, y, z = curve:Evaluate(nextValue):GetRGB()
+            return r ~= x or g ~= y or b ~= z
+        end
+        if AddBoundary(100 + 2^-46) then return curve end
+        curve:ClearPoints()
+        curve:AddPoint(0, normal)
+        if AddBoundary(100 + 2^-17) then return curve end
+    end
+
+    local function ApplyTextCurve(fs, curve, percent)
+        fs:SetTextColor(curve:Evaluate(percent):GetRGBA())
+    end
+
+    function EH.PaintTextHighlight(fs, unit, highlight, samplePercent)
+        local state = fs._euiEffectiveTextTint
+        if not highlight then
+            if state then RestoreTextColor(fs, state) end
+            return
+        end
+        if not state then
+            local r, g, b, a = fs:GetTextColor()
+            if issecretvalue(r) or not r then return end
+            state = { r = r, g = g, b = b, a = a }
+            fs._euiEffectiveTextTint = state
+            hooksecurefunc(fs, "SetTextColor", function(_, nr, ng, nb, na)
+                if state.writing then return end
+                state.r, state.g, state.b, state.a = nr, ng, nb, na
+                state.active, state.curve, state.pick = nil, nil, nil
+            end)
+        end
+        -- Arena and battleground tokens can be restricted for the calculator.
+        local _, instance = IsInInstance()
+        if not samplePercent and (not unit or instance == "arena" or instance == "pvp") then
+            RestoreTextColor(fs, state)
+            return
+        end
+        local percent = samplePercent
+        if unit then
+            local ok, measured = pcall(EH.Percent, unit)
+            if not ok then
+                RestoreTextColor(fs, state)
+                return
+            end
+            percent = measured
+        end
+        if not issecretvalue(percent) then
+            if not percent or percent <= 100 then
+                RestoreTextColor(fs, state)
+                return
+            end
+            state.writing = true
+            fs:SetTextColor(highlight.r, highlight.g, highlight.b, state.a)
+            state.writing, state.active = nil, true
+            return
+        end
+        if issecretvalue(state.r) or issecretvalue(state.g) or issecretvalue(state.b) or issecretvalue(state.a) then
+            RestoreTextColor(fs, state)
+            return
+        end
+        if state.pick ~= highlight then
+            local normal = CreateColor(state.r, state.g, state.b, state.a or 1)
+            local color = CreateColor(highlight.r, highlight.g, highlight.b, state.a or 1)
+            state.curve, state.pick = NewTextCurve(normal, color), highlight
+        end
+        if state.curve then
+            state.writing = true
+            local ok = pcall(ApplyTextCurve, fs, state.curve, percent)
+            state.writing = nil
+            if ok then
+                state.active = true
+                return
+            end
+        end
+        RestoreTextColor(fs, state)
+    end
 end
 
 -- group: where EllesmereUI draws the bar. anim: Health Animations covers it.

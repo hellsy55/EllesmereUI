@@ -629,6 +629,15 @@ local defaults = {
     healthTextureBg = false,  -- Textured Background (Bar Texture cog)
     castTextureBg = false,    -- Textured Background (Cast Bar Texture cog)
 }
+do
+    local eh = EllesmereUI.EffectiveHealth
+    if eh then
+        for _, prefix in ipairs({ "textSlotLeft", "textSlotRight", "textSlotCenter", "textSlotTop",
+            "textSlotTopLeft", "textSlotTopRight", "textSlotBottomLeft", "textSlotBottomRight", "friendlyHealth" }) do
+            eh.AddTextHighlightDefaults(defaults, prefix)
+        end
+    end
+end
 local BAR_W = 150
 ns.defaults = defaults
 ns.BAR_W = BAR_W

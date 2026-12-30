@@ -40,7 +40,10 @@ ns.CombatQueue = EllesmereUI.NewCombatQueue(ns.TakeShell())
 -- 12.2 CHANGE [SetTexture asks for the Asset capability]: only the file id
 -- carries it, a texture's name carries nothing.
 if EllesmereUI.IS_122 == true then
-    local CanAccessObject = EllesmereUI.CanAccessObject
+    local function CanAccessObject(obj)
+        local check = C_RestrictedActions and C_RestrictedActions.CheckAllowProtectedFunctions
+        return check and check(obj, true) == true
+    end
     local VIEWERS = { "EssentialCooldownViewer", "UtilityCooldownViewer",
         "BuffIconCooldownViewer", "BuffBarCooldownViewer" }
     -- Main chunk: the frame bills CooldownManager.

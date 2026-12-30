@@ -244,6 +244,12 @@ function ns.RFO_BuildTextDisplay(W, parent, y, opts)
                 end,
                 set = function(v) env.SSet(t.above, v) end }
         end
+        local eh = EllesmereUI.EffectiveHealth
+        local mode = t.kind == "custom" and "custom" or (t.kind == "hp" and SVal(t.mode))
+        local parsed = eh and mode == "custom" and EllesmereUI.TextTags.Parse(ns.RF_TextTags, SVal(t.fmt))
+        if eh and eh.HasEffectiveText(mode, parsed) then
+            rows.effectiveHealth = EllesmereUI.EffectiveHealthTextRows(t.mode or t.fmt, SVal, env.SSet)
+        end
         EllesmereUI.BuildInlineCog(rgn, {
             title = EllesmereUI.Lf("%1$s Settings", EllesmereUI.L(t.label)),
             rows = rows,

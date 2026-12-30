@@ -683,6 +683,13 @@ end
 
 -- opts.quiet: a cog whose rows are not for most users; its region's writes never light its dot or bring the cog tip up.
 local function BuildInlineCog(rgn, opts)
+    if opts.rows and opts.rows.effectiveHealth then
+        opts.sections = {
+            { title = opts.title, rows = opts.rows },
+            { title = "Above 100% Effective Health", rows = opts.rows.effectiveHealth },
+        }
+        opts.rows = nil
+    end
     -- No-op until the optional EllesmereUI_GlobalSearch.lua defines it.
     local searchKey = EllesmereUI._RegisterCogSearch and EllesmereUI._RegisterCogSearch(rgn, opts)
     EllesmereUI.CompareCogChecklists(rgn, opts)

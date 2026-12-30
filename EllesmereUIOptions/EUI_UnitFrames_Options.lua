@@ -227,6 +227,15 @@ do
         end
         row.disabledTooltip = "This option only applies when the text shows a name."
         table.insert(rows, 1, row)
+        local eh = EllesmereUI.EffectiveHealth
+        local content = get(contentKey, contentDefault)
+        local parsed = eh and content == "custom" and EllesmereUI.TextTags.Parse(ns.UF_TextTags, get(prefix .. "CustomFormat"))
+        if eh and eh.HasEffectiveText(content, parsed) then
+            rows.effectiveHealth = EllesmereUI.EffectiveHealthTextRows(prefix, get, function(key, value)
+                set(key, value)
+                ns._UFO_OptEnv.UpdatePreview()
+            end)
+        end
         return rows
     end
 end

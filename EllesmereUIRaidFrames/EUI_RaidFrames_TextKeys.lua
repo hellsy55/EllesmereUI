@@ -68,6 +68,14 @@ for _, t in ipairs(TEXTS) do
         p[t.x], p[t.y], p[t.size], p[t.cm] = 0, 0, (t.kind == "custom") and 10 or 9, "custom"
         p[t.col] = { r = 1, g = 1, b = 1 }
     end
+    local eh = ns.EllesmereUI.EffectiveHealth
+    if eh and (t.kind == "hp" or t.kind == "custom") then
+        local prefix = t.mode or t.fmt
+        eh.AddTextHighlightDefaults(p, prefix)
+        for _, key in ipairs(eh.TextHighlightKeys) do
+            NEW_KEYS[#NEW_KEYS + 1] = prefix .. key
+        end
+    end
     -- Show Above Icons per text: new for every text but the name (no default).
     if t.id ~= "name" then NEW_KEYS[#NEW_KEYS + 1] = t.above end
 end

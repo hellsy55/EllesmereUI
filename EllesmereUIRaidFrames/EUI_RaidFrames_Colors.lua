@@ -1307,6 +1307,28 @@ do
         tagMap["hp:effective:abr"] = EffectiveAmount("hp:effective:abr", true)
         tagMap["hp:effective:pct"] = EffectivePct
         tagMap["hp:effective:pct:int"] = EffectivePct
+        local function TaggedPercent(effective, trim)
+            return function(unit, s, pv)
+                local eh = EllesmereUI.EffectiveHealth
+                local format = _G._EUI_TextDecimals and "%.1f" or "%.0f"
+                local pct
+                if unit then
+                    if not UnitExists(unit) then return "" end
+                    if UnitIsDeadOrGhost(unit) then return "0" end
+                    if effective then pct = eh.Percent(unit) else pct = GetSafeHealthPercent(unit) or 0 end
+                elseif pv and pv.hpPct then
+                    pct = pv.dead and 0 or (pv.hpPct + (effective and 30 or 0))
+                else
+                    return effective and "118" or "88.3"
+                end
+                if trim then return eh.FormatTrimmedPercent(pct, format) end
+                return eh.FormatTextPercent(pct, format, true)
+            end
+        end
+        tagMap["hp:effective:pct:whole100"] = TaggedPercent(true, false)
+        tagMap["hp:effective:pct:trim"] = TaggedPercent(true, true)
+        tagMap["hp:pct:whole100"] = TaggedPercent(false, false)
+        tagMap["hp:pct:trim"] = TaggedPercent(false, true)
     end
     local CATALOG = TextTags.Bind(TextTags.UNIT, tagMap)
     ns.RF_TextTags = CATALOG
@@ -1322,7 +1344,7 @@ do
         if cc then return cc end
         local keys, map, pieces, cls = parsed.keys, CATALOG.map, {}, {}
         for i = 1, #keys do pieces[i], cls[i] = map[keys[i]], SCHEMA[keys[i]].reads end
-        cc = { fmt = parsed.fmt, pieces = pieces, cls = cls, n = #keys, reads = parsed.reads }
+        cc = { fmt = parsed.fmt, pieces = pieces, cls = cls, n = #keys, reads = parsed.reads, parsed = parsed }
         compiled[parsed] = cc
         return cc
     end
@@ -1334,7 +1356,7 @@ do
     -- read again, the rest keep their values (a nil, a new template or no args:
     -- every piece, as on the previews).
     local scratch = {}
-    local function CustomTextInto(fs, template, unit, s, pv, args, a, b)
+    local function CustomTextInto(fs, template, unit, s, pv, args, a, b, mixedFormat)
         local cc = Compile(template)
         if not cc then
             fs:SetText("")
@@ -1349,7 +1371,7 @@ do
         for k = 1, n do
             if not a or cls[k] == a or cls[k] == b then args[k] = pieces[k](unit, s, pv) end
         end
-        fs:SetFormattedText(cc.fmt, unpack(args, 1, n))
+        fs:SetFormattedText(mixedFormat or cc.fmt, unpack(args, 1, n))
         return cc.reads
     end
     ns.RF_CustomTextInto = CustomTextInto
@@ -1360,7 +1382,7 @@ end
 -- ones, perPct per percent. Returns false for None or an unknown mode, which blank the text;
 -- otherwise true. The whole percent is cut, never rounded, as on every other EllesmereUI frame:
 -- "%d" takes a secret percent too.
-function ns.RF_HealthTextInto(fs, mode, pct, unit, perPct)
+function ns.RF_HealthTextInto(fs, mode, pct, unit, perPct, mixedFormat)
     local v
     if mode == "effectivepct" or mode == "effectivepctnosign" then
         local eh = ns.EllesmereUI.EffectiveHealth
@@ -1375,7 +1397,7 @@ function ns.RF_HealthTextInto(fs, mode, pct, unit, perPct)
             if eh then v = eh.Amount(unit) else v = UnitHealth(unit, true) end
         else v = (pct + 30) * perPct end
         local text = AbbreviateValue(v, "health")
-        if mode == "effectiveboth" then fs:SetFormattedText("%s | %.0f%%", text, pct)
+        if mode == "effectiveboth" then fs:SetFormattedText(mixedFormat or "%s | %.0f%%", text, pct)
         else fs:SetText(text) end
     elseif mode == "percent" then
         fs:SetFormattedText("%d%%", pct)

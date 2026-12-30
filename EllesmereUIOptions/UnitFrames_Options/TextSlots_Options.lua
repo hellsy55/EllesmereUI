@@ -4,6 +4,11 @@ if not ns then return end
 
 local MOVE_KEYS = { "X", "Y", "WidthPct", "Strata", "ClassColor", "ColorR", "ColorG", "ColorB",
     "NameFormat", "TargetSep", "TargetPrefix", "TargetSepColor", "TargetSepClassColor", "CustomFormat" }
+if EllesmereUI.EffectiveHealth then
+    for _, key in ipairs(EllesmereUI.EffectiveHealth.TextHighlightKeys) do
+        MOVE_KEYS[#MOVE_KEYS + 1] = key
+    end
+end
 
 -- False for content a slot keeps to itself: "none", and "custom", whose format
 -- is stored per slot, so several slots may use it and none is picked for them.
@@ -85,8 +90,18 @@ local function ReadRows(src, prefix, content)
     local sep, pre = content == "nametotarget", content == "targetname"
     return ns.UF_ContentShowsName(content, src[prefix .. "CustomFormat"]), sep, pre, sep or pre
 end
+function ns.UFO_CopyEffectiveTextRows(src, dst, prefix, content)
+    local eh = EllesmereUI.EffectiveHealth
+    if eh and eh.IsTextHighlightMode(content) then
+        for _, key in ipairs(eh.TextHighlightKeys) do
+            local v = src[prefix .. key]
+            dst[prefix .. key] = type(v) == "table" and CopyTable(v) or v
+        end
+    end
+end
 function ns.UFO_CopyTextRows(src, dst, prefix, content)
     local name, sep, pre, color = ReadRows(src, prefix, content)
+    ns.UFO_CopyEffectiveTextRows(src, dst, prefix, content)
     if name then dst[prefix .. "NameFormat"] = src[prefix .. "NameFormat"] end
     if sep then dst[prefix .. "TargetSep"] = src[prefix .. "TargetSep"] end
     if pre then dst[prefix .. "TargetPrefix"] = src[prefix .. "TargetPrefix"] end
@@ -96,11 +111,27 @@ function ns.UFO_CopyTextRows(src, dst, prefix, content)
         dst[prefix .. "TargetSepClassColor"] = src[prefix .. "TargetSepClassColor"]
     end
 end
+function ns.UFO_EffectiveTextRowsMatch(src, dst, prefix, content)
+    local eh = EllesmereUI.EffectiveHealth
+    if eh and eh.IsTextHighlightMode(content) then
+        for _, key in ipairs(eh.TextHighlightKeys) do
+            if key:sub(-7) == "Enabled" or key == "EffectiveHideDecimals" then
+                if (dst[prefix .. key] == true) ~= (src[prefix .. key] == true) then return false end
+            else
+                local a = src[prefix .. key] or eh.TextHighlightDefault
+                local b = dst[prefix .. key] or eh.TextHighlightDefault
+                if a.r ~= b.r or a.g ~= b.g or a.b ~= b.b then return false end
+            end
+        end
+    end
+    return true
+end
 function ns.UFO_TextRowsMatch(src, dst, prefix, content)
     local name, sep, pre, color = ReadRows(src, prefix, content)
     local function Same(suffix, default)
         return (dst[prefix .. suffix] or default) == (src[prefix .. suffix] or default)
     end
+    if not ns.UFO_EffectiveTextRowsMatch(src, dst, prefix, content) then return false end
     if name and not Same("NameFormat", "full") then return false end
     if sep and not Same("TargetSep", ">") then return false end
     if pre and not Same("TargetPrefix", "T:") then return false end

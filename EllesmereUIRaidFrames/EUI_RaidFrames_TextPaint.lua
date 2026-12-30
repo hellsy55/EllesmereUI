@@ -101,10 +101,11 @@ local function Build(s)
             local k = KEYS[i]
             local kind = t.kind
             local e = { i = i, k = k, pos = pos, kind = kind, mode = mode, prop = KIND[kind],
-                attach = (kind == "name") and p.nameAttach or nil }
+                attach = (kind == "name") and p.nameAttach or nil, modeKey = t.mode or t.fmt }
             if kind == "custom" then
                 local cc = ns.RF_CustomCompile(s[k.CustomFormat])
                 e.reads = cc and cc.reads or nil
+                e.effectiveTemplate = cc and cc.parsed or nil
                 if e.reads then
                     local r = p.reads or {}
                     p.reads = r
@@ -214,6 +215,9 @@ local function Tint(fs, e, unit, s, pr, pg, pb)
         fs._r, fs._g, fs._b = r, g, b
         fs:SetTextColor(r, g, b, e.prop.a)
     end
+    local eh = ns.EllesmereUI.EffectiveHealth
+    local highlight = eh and eh.TextHighlight(s, e.modeKey, e.kind == "custom" and "custom" or e.mode, e.effectiveTemplate)
+    if highlight or fs._euiEffectiveTextTint then eh.PaintTextHighlight(fs, unit, highlight) end
 end
 
 -- A name's tint: the frame's own name color when it has one (d._txName(unit) -> r, g, b,
@@ -365,12 +369,28 @@ end
 -- d._txArgs[i]: the values text i was last painted with on this button. A repaint for
 -- value classes a / b reads only the tags reading them (a health tick never resolves
 -- the name again); a full paint (a nil) reads every tag.
+local function MixedTextFormat(e, s, unit, sample)
+    local eh = ns.EllesmereUI.EffectiveHealth
+    local parsed = e.effectiveTemplate
+    local fmt, keys
+    if parsed and parsed.reads.effective and not eh.TextHighlightMode("custom", parsed) then
+        fmt, keys = parsed.fmt, parsed.keys
+    elseif eh and e.mode == "effectiveboth" then
+        fmt, keys = "%s | %.0f%%", { "hp:effective:abr" }
+    end
+    if fmt then
+        local colored = eh.MixedTextFormat(s, e.modeKey, fmt, keys)
+        if colored and eh.UseMixedTextHighlight(unit, sample) then return colored end
+    end
+end
+
 local function PaintCustom(fs, e, unit, s, d, a, b)
     local all = d._txArgs
     if not all then all = {}; d._txArgs = all end
     local args = all[e.i]
     if not args then args = {}; all[e.i] = args end
-    ns.RF_CustomTextInto(fs, s[e.k.CustomFormat], unit, s, nil, args, a, b)
+    ns.RF_CustomTextInto(fs, s[e.k.CustomFormat], unit, s, nil, args, a, b, MixedTextFormat(e, s, unit))
+    if e.effectiveTemplate and e.effectiveTemplate.reads.effective then Tint(fs, e, unit, s) end
 end
 
 -- The full paint's share: every text but Power Text (the power paint owns it).
@@ -392,12 +412,12 @@ function ns.RF_TextFull(d, s, unit)
             end
         elseif kind == "custom" then
             PaintCustom(fs, e, unit, s, d)
-            Tint(fs, e, unit, s)
+            if not (e.effectiveTemplate and e.effectiveTemplate.reads.effective) then Tint(fs, e, unit, s) end
         elseif kind == "hp" then
             if gone then
                 fs:SetText("")
             else
-                ns.RF_HealthTextInto(fs, e.mode, pct, unit)
+                ns.RF_HealthTextInto(fs, e.mode, pct, unit, nil, MixedTextFormat(e, s, unit))
                 Tint(fs, e, unit, s)
             end
         elseif kind == "ha" then
@@ -537,7 +557,7 @@ function ns.RF_TextHealth(d, unit, pct, gone, allCustom)
             if gone then
                 fs:SetText("")
             else
-                ns.RF_HealthTextInto(fs, e.mode, pct, unit)
+                ns.RF_HealthTextInto(fs, e.mode, pct, unit, nil, MixedTextFormat(e, s, unit))
                 Tint(fs, e, unit, s)
             end
         end
@@ -573,12 +593,14 @@ local function PvPaint(fs, e, s, pv, fb)
     elseif kind == "level" then
         fs:SetFormattedText("%d", ns._RFPreviewLevel())
     elseif kind == "custom" then
-        ns.RF_CustomTextInto(fs, s[e.k.CustomFormat], nil, s, pv)
+        ns.RF_CustomTextInto(fs, s[e.k.CustomFormat], nil, s, pv, nil, nil, nil,
+            MixedTextFormat(e, s, nil, (pv.hpPct or 100) + 30))
     elseif pv.dead or pv.offline then
         fs:SetText("")
         return
     elseif kind == "hp" then
-        ns.RF_HealthTextInto(fs, e.mode, pv.hpPct or 100, nil, pv.hpPer or 1)
+        ns.RF_HealthTextInto(fs, e.mode, pv.hpPct or 100, nil, pv.hpPer or 1,
+            MixedTextFormat(e, s, nil, (pv.hpPct or 100) + 30))
     elseif kind == "pp" then
         ns.RF_PowerTextInto(fs, e.mode, pv.ppPct or 100, nil, nil, pv.ppPer or 1)
     else -- "ha"
@@ -594,6 +616,9 @@ local function PvPaint(fs, e, s, pv, fb)
     local r, g, b = ns.RF_PreviewTextColor(s[e.k.ColorMode], s[e.k.Color], pv.class,
         P.r or 1, P.g or 1, P.b or 1, pv.pToken)
     fs:SetTextColor(r, g, b, P.a)
+    local eh = ns.EllesmereUI.EffectiveHealth
+    local highlight = eh and eh.TextHighlight(s, e.modeKey, kind == "custom" and "custom" or e.mode, e.effectiveTemplate)
+    if highlight then eh.PaintTextHighlight(fs, nil, highlight, (pv.hpPct or 100) + 30) end
 end
 
 -- Lays out and paints every shown text of a preview frame (d: the frame or a state with

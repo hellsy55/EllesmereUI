@@ -111,6 +111,45 @@ function EllesmereUI._EachCogCapture(rows, fn)
     end
 end
 
+function EllesmereUI.EffectiveHealthTextRows(prefix, get, set, mixed)
+    local eh = EllesmereUI.EffectiveHealth
+    local rows = {}
+    if not eh then return rows end
+    local function Add(kind, label)
+        local enabledKey = prefix .. "Effective" .. kind .. "Enabled"
+        local colorKey = prefix .. "Effective" .. kind .. "Color"
+        local function Enabled() return get(enabledKey) == true end
+        local function SetEnabled(v) set(enabledKey, v) end
+        local function Color()
+            local c = get(colorKey) or eh.TextHighlightDefault
+            return c.r, c.g, c.b
+        end
+        local function SetColor(r, g, b) set(colorKey, { r = r, g = g, b = b }) end
+        rows[#rows + 1] = {
+            type = "togglecolor", label = label, tooltip = "Above 100% Effective Health",
+            disabled = type(mixed) == "function" and mixed or (mixed and function() return true end or nil),
+            disabledTooltip = mixed and "Choose a text format that includes effective health." or nil,
+            rawTooltip = true,
+            noCapture = mixed == true or nil,
+            getToggle = Enabled, setToggle = SetEnabled,
+            getColor = Color, setColor = SetColor,
+            captureRows = {
+                { type = "toggle", label = label, get = Enabled, set = SetEnabled },
+                { type = "colorpicker", label = label, get = Color, set = SetColor },
+            },
+        }
+    end
+    Add("Amount", "Health Text Color")
+    Add("Percent", "Health Percentage Color")
+    local decimalsKey = prefix .. "EffectiveHideDecimals"
+    rows[#rows + 1] = {
+        type = "toggle", label = "Hide Decimals at 100% or Above",
+        get = function() return get(decimalsKey) == true end,
+        set = function(value) set(decimalsKey, value) end,
+    }
+    return rows
+end
+
 local function BuildCogPopup(opts)
     -- Every row the popup can show: opts.rows, or the rows of every section in order.
     local allRows = opts.rows
@@ -989,7 +1028,8 @@ local function BuildCogPopup(opts)
                         end
                     end)
                     tcDis:SetScript("OnLeave", function() EllesmereUI.HideWidgetTooltip() end)
-                    local initDis = type(row.disabled) == "function" and row.disabled() or row.disabled
+                    local initDis = row.disabled
+                    if type(initDis) == "function" then initDis = initDis() end
                     if initDis then tcDis:Show() else tcDis:Hide() end
                 end
 

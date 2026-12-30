@@ -641,8 +641,16 @@ local function BuildNameplatePreview(parent, parentW, mode, standalone, profileS
     -- ends where the name's would, as live).
     pf._pvCustom = function(fs, slotKey)
         local c = ns.NP_CustomCompiled(slotKey, DB())
-        if c then ns.NP_PaintCustom(fs, c, nil, slotKey) else fs:SetText("") end
+        if c then
+            local mixed = ns.NP_EffectiveMixedFormat(c, DB(), slotKey, DBVal(slotKey))
+            ns.NP_PaintCustom(fs, c, nil, slotKey, mixed)
+        else fs:SetText("") end
         return c and c.has.name
+    end
+    pf._pvEffectiveTint = function(fs, slotKey)
+        local eh = EllesmereUI.EffectiveHealth
+        local highlight = eh and eh.TextHighlight(DB(), slotKey, DBVal(slotKey), ns.NP_CustomParse(slotKey, DB()))
+        if highlight then eh.PaintTextHighlight(fs, nil, highlight, eh.TextHighlightSamplePercent) end
     end
     pf._totSample = function(slotKey)
         return ns.NP_FormatName(EllesmereUI.WithSurname(UnitName("player")) or "", slotKey)
@@ -2286,6 +2294,7 @@ local function BuildNameplatePreview(parent, parentW, mode, standalone, profileS
                 namesUnit = pf._pvCustom(fs, slotKey)
                 fs:SetPoint(point, health, anchor, xOff, yOff)
                 fs:SetTextColor(cr, cg, cb, 1)
+                pf._pvEffectiveTint(fs, slotKey)
                 fs:Show()
             end
             -- Per-slot Width % + Wrap mirrors runtime. At 100% (default) the FontString stays UNCONSTRAINED (SetWidth 0): a width box on a single-point-anchored FontString ignores SetJustifyH and drifts to centre, so only impose one below 100%.
@@ -2354,6 +2363,7 @@ local function BuildNameplatePreview(parent, parentW, mode, standalone, profileS
                 fs:SetParent(topTextFrame)
                 fs:SetPoint("BOTTOM", health, "TOP", txOff, 4 + nameYOff + cpPush + tyOff)
                 fs:SetTextColor(cr, cg, cb, 1)
+                pf._pvEffectiveTint(fs, slotKey)
                 fs:Show()
             end
             -- Per-slot Width % + Wrap mirrors runtime. Top slot is centered and stays unconstrained at 100% (see PlaceHealthInBar for why a width box mis-positions the text).

@@ -1655,6 +1655,17 @@ local defaults = {
         dispelColorBleed   = { r = 0.75,  g = 0.15,  b = 0.15 },
     }
 }
+do
+    local eh = EllesmereUI.EffectiveHealth
+    if eh then
+        for _, key in ipairs({ "player", "target", "focus", "boss", "pet", "targettarget", "focustarget" }) do
+            local settings = defaults.profile[key]
+            for _, prefix in ipairs({ "leftText", "rightText", "centerText", "extraText", "btbLeft", "btbRight", "btbCenter" }) do
+                eh.AddTextHighlightDefaults(settings, prefix)
+            end
+        end
+    end
+end
 local frames = {}
 local SpecHasClassPower  -- forward declaration; defined after CLASS_POWER_TYPES
 

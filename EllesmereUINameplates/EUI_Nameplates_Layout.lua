@@ -1079,6 +1079,22 @@ do
             if UnitIsDeadOrGhost(u) then return "0" end
             return sf("%d", EllesmereUI.EffectiveHealth.Percent(u))
         end
+        local function TaggedPercent(effective, trim)
+            return function(u)
+                if UnitIsDeadOrGhost(u) then return "0" end
+                local eh = EllesmereUI.EffectiveHealth
+                local pct
+                if effective then pct = eh.Percent(u)
+                else pct = UnitHealthPercent(u, true, CurveConstants.ScaleTo100) or 0 end
+                local format = _G._EUI_TextDecimals and "%.1f" or "%.0f"
+                if trim then return eh.FormatTrimmedPercent(pct, format) end
+                return eh.FormatTextPercent(pct, format, true)
+            end
+        end
+        P["hp:effective:pct:whole100"] = TaggedPercent(true, false)
+        P["hp:effective:pct:trim"] = TaggedPercent(true, true)
+        P["hp:pct:whole100"] = TaggedPercent(false, false)
+        P["hp:pct:trim"] = TaggedPercent(false, true)
         P["hp:effective:pct:int"] = function(u)
             if UnitIsDeadOrGhost(u) then return "0" end
             return sf("%.0f", EllesmereUI.EffectiveHealth.Percent(u))
@@ -1141,15 +1157,29 @@ do
         if mode == "custom" then template = db.friendlyHealthCustomFormat end
         return Compile(TT.Parse(ns.NP_FriendlyHealthTags, template))
     end
+    function ns.NP_EffectiveMixedFormat(c, settings, prefix, mode)
+        local eh = EllesmereUI.EffectiveHealth
+        local parsed = c and c.parsed
+        if eh and parsed and parsed.reads.effective and not eh.TextHighlightMode(mode, parsed) then
+            return eh.MixedTextFormat(settings, prefix, c.fmt, parsed.keys)
+        end
+    end
     -- One SetFormattedText per paint; unit nil paints the schema samples.
-    function ns.NP_PaintCustom(fs, c, unit, slotKey)
+    function ns.NP_PaintCustom(fs, c, unit, slotKey, mixedFormat)
         if not unit then
+            if mixedFormat then
+                for i = 1, c.n do args[i] = TT.Sample(CAT.schema.keys[c.parsed.keys[i]]) end
+                fs:SetFormattedText(mixedFormat, unpack(args, 1, c.n))
+                return
+            end
             fs:SetText(TT.Preview(CAT, c.parsed))
             return
         end
         local n = c.n
         for i = 1, n do args[i] = c[i](unit, slotKey) end
-        fs:SetFormattedText(c.fmt, unpack(args, 1, n))
+        local fmt = c.fmt
+        if mixedFormat and EllesmereUI.EffectiveHealth.UseMixedTextHighlight(unit) then fmt = mixedFormat end
+        fs:SetFormattedText(fmt, unpack(args, 1, n))
         -- An empty Top text (no target, no shield) keeps its line: the top aura row
         -- and the range text anchor to it. GetText reads nil while empty.
         if slotKey == "textSlotTop" then

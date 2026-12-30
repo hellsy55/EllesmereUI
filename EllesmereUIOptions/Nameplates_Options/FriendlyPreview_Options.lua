@@ -164,9 +164,15 @@ local function PaintBar(s, DBVal, lineSize, classColor)
     end
     ns.SetFSFont(s.hpText, 10, "OUTLINE, SLUG")
     local c = EllesmereUI.EffectiveHealth and not DBVal("friendlyHideHealthText") and ns.NP_FriendlyHealthCompiled(ns._NPO_OptEnv.DB())
-    if c then ns.NP_PaintCustom(s.hpText, c) else s.hpText:SetText(DBVal("friendlyHideHealthText") and "" or "100%") end
+    if c then
+        local mixed = ns.NP_EffectiveMixedFormat(c, ns._NPO_OptEnv.DB(), "friendlyHealth", DBVal("friendlyHealthTextMode"))
+        ns.NP_PaintCustom(s.hpText, c, nil, nil, mixed)
+    else s.hpText:SetText(DBVal("friendlyHideHealthText") and "" or "100%") end
     local mode = EllesmereUI.EffectiveHealth and DBVal("friendlyEffectiveColorMode")
     if mode == "text" or mode == "both" then s.hpText:SetTextColor(0, 1, 0, 1) else s.hpText:SetTextColor(1, 1, 1, 1) end
+    local eh = EllesmereUI.EffectiveHealth
+    local highlight = c and eh.TextHighlight(ns._NPO_OptEnv.DB(), "friendlyHealth", DBVal("friendlyHealthTextMode"), c.parsed)
+    if highlight then eh.PaintTextHighlight(s.hpText, nil, highlight, eh.TextHighlightSamplePercent) end
     -- On the side of the bar the live plates put it (Show Health Percent).
     ns.NP_PlaceFriendlyHealthText(s.hpText, health, DBVal("friendlyHealthTextPos"))
     ns.SetFSFont(s.name, nameSize, "OUTLINE, SLUG")

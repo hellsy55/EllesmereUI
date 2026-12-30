@@ -774,6 +774,9 @@ function NameplateFrame:AddCustomText(ca, slotKey, slot)
     local e = cu[n]
     if not e then e = {}; cu[n] = e end
     e.fs, e.slot, e.c = fs, slotKey, c
+    local eh = EllesmereUI.EffectiveHealth
+    e.highlight = eh and p and eh.TextHighlight(p, slotKey, p[slotKey], c.parsed)
+    e.mixedFormat = eh and p and ns.NP_EffectiveMixedFormat(c, p, slotKey, p[slotKey])
     e.tick = (c.reads.hp or c.reads.abs or c.reads.effective) and true or false
     e.classification = c.has.classification or c.has["classification:abbr"] or false
     e.tgt = c.reads.tgt and true or false
@@ -791,7 +794,12 @@ function NameplateFrame:PaintCustomTexts(what)
     local cu = ca._cu
     for i = 1, ca._cuN or 0 do
         local e = cu[i]
-        if not what or e[what] then ns.NP_PaintCustom(e.fs, e.c, unit, e.slot) end
+        if not what or e[what] then
+            ns.NP_PaintCustom(e.fs, e.c, unit, e.slot, e.mixedFormat)
+            if e.highlight or e.fs._euiEffectiveTextTint then
+                EllesmereUI.EffectiveHealth.PaintTextHighlight(e.fs, unit, e.highlight)
+            end
+        end
     end
 end
 

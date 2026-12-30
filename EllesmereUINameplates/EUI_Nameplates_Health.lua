@@ -363,8 +363,8 @@ function NameplateFrame:UpdateHealthValues(ease)
     end
     -- Custom texts reading health or absorbs: outside the value memo, since an
     -- absorb moves without the health. Off until a slot shows one.
-    if ca and ca._cuTick then self:PaintCustomTexts("tick") end
     ns.NP_PaintEffectiveColors(self, unit)
+    if ca and ca._cuTick then self:PaintCustomTexts("tick") end
     -- Target texts ride the health tick too, throttled in RefreshTargetTexts.
     if ns._npTgtTexts then self:RefreshTargetTexts(false, "tgtOnly") end
 

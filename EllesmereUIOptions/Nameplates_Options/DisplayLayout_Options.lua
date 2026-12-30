@@ -34,6 +34,11 @@ local ADD_ORDER = { "enemyName", "healthPercent", "level", "healthNumber", "targ
 -- along through MoveText too.
 local MOVE_RAW = { "Strata", "Color", "NameColorOn", "NameColor", "LevelColorOn", "LevelColor", "LevelDiffOn",
                    "WidthPct", "Wrap", "PctDecimal", "NameFormat", "CustomFormat" }
+if EllesmereUI.EffectiveHealth then
+    for _, key in ipairs(EllesmereUI.EffectiveHealth.TextHighlightKeys) do
+        MOVE_RAW[#MOVE_RAW + 1] = key
+    end
+end
 local MOVE_OFFSETS = { "XOffset", "YOffset" }
 
 -- The eight text positions, in the order of the Core Text Positions list, its
@@ -2757,6 +2762,27 @@ local function BuildDisplayLayout(parent, y, ctx)
                 ns.RefreshAllSettings(); UpdatePreview()
             end
             return cogOpts
+        end
+        local eh = EllesmereUI.EffectiveHealth
+        local mode = DBVal(slotKey)
+        local parsed = eh and mode == "custom" and ns.NP_CustomParse(slotKey, DB())
+        if eh and eh.HasEffectiveText(mode, parsed) then
+            local opts = CogOpts()
+            local rows = ns.NPO_CogPopupRows(opts)
+            for _, entry in ipairs(rows) do
+                if entry.type == "slider" then
+                    entry.min, entry.max, entry.step = -300, 300, 1
+                    if entry.label == "Size" then entry.min, entry.max = opts.sizeMin, opts.sizeMax end
+                    if entry.label == "Width %" then entry.min, entry.max = 10, 150 end
+                end
+            end
+            rows.effectiveHealth = EllesmereUI.EffectiveHealthTextRows(slotKey, DBVal, function(key, value)
+                DB()[key] = value
+                ns.RefreshAllSettings()
+                UpdatePreview()
+            end)
+            EllesmereUI.BuildInlineCog(rgn, { title = opts.title, rows = rows })
+            return
         end
         -- The shared boxed cog; its click opens this page's popup.
         EllesmereUI.BuildInlineCog(rgn, {

@@ -2483,6 +2483,7 @@ function FriendlyFrame:SyncEffectiveHealth()
     local fp = FP()
     local c = EllesmereUI.EffectiveHealth and fp and not fp.friendlyHideHealthText and ns.NP_FriendlyHealthCompiled(fp)
     self._effectiveText = c or nil
+    self._effectiveMixedFormat = c and ns.NP_EffectiveMixedFormat(c, fp, "friendlyHealth", fp.friendlyHealthTextMode)
     local mode = EllesmereUI.EffectiveHealth and fp and fp.friendlyEffectiveColorMode
     local want = ((c and (c.reads.effective or c.reads.abs or c.reads.hp)) or mode == "bar" or mode == "both"
         or (mode == "text" and not fp.friendlyHideHealthText)) and true or false
@@ -2526,7 +2527,7 @@ function FriendlyFrame:UpdateHealth()
         self.health:SetValue(UnitHealth(unit))
     end
     if self._effectiveText then
-        ns.NP_PaintCustom(self.hpText, self._effectiveText, unit)
+        ns.NP_PaintCustom(self.hpText, self._effectiveText, unit, nil, self._effectiveMixedFormat)
     elseif UnitIsDeadOrGhost(unit) then
         self.hpText:SetText("0%")
     elseif UnitHealthPercent then
@@ -2539,7 +2540,11 @@ function FriendlyFrame:UpdateHealth()
     else
         self.hpText:SetText("")
     end
-    self:PaintEffectiveColor(FP())
+    local fp = FP()
+    self:PaintEffectiveColor(fp)
+    local eh = EllesmereUI.EffectiveHealth
+    local highlight = eh and self._effectiveText and eh.TextHighlight(fp, "friendlyHealth", fp.friendlyHealthTextMode, self._effectiveText.parsed)
+    if highlight or self.hpText._euiEffectiveTextTint then eh.PaintTextHighlight(self.hpText, unit, highlight) end
 end
 
 function FriendlyFrame:UpdateName()

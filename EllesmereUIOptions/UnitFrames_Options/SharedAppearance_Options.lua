@@ -2949,6 +2949,7 @@ function ns.UFO_BuildTextBarSection(parent, y, ctx)
                     local d = UNIT_DB_MAP[key]()
                     d.btbLeftContent = v
                     if v == "custom" then d.btbLeftCustomFormat = fmt end
+                    ns.UFO_CopyEffectiveTextRows(src, d, "btbLeft", v)
                 end
                 ReloadAndUpdate(); EllesmereUI:RefreshPage()
             end,
@@ -2959,6 +2960,7 @@ function ns.UFO_BuildTextBarSection(parent, y, ctx)
                     local d = UNIT_DB_MAP[key]()
                     if (d.btbLeftContent or "none") ~= v then return false end
                     if v == "custom" and (d.btbLeftCustomFormat or "") ~= fmt then return false end
+                    if not ns.UFO_EffectiveTextRowsMatch(src, d, "btbLeft", v) then return false end
                 end
                 return true
             end,
@@ -2976,6 +2978,7 @@ function ns.UFO_BuildTextBarSection(parent, y, ctx)
                         local d = UNIT_DB_MAP[key]()
                         d.btbLeftContent = v
                         if v == "custom" then d.btbLeftCustomFormat = fmt end
+ns.UFO_CopyEffectiveTextRows(src, d, "btbLeft", v)
                     end
                     ReloadAndUpdate(); EllesmereUI:RefreshPage()
                 end,
@@ -2995,6 +2998,7 @@ function ns.UFO_BuildTextBarSection(parent, y, ctx)
                     local d = UNIT_DB_MAP[key]()
                     d.btbRightContent = v
                     if v == "custom" then d.btbRightCustomFormat = fmt end
+                    ns.UFO_CopyEffectiveTextRows(src, d, "btbRight", v)
                 end
                 ReloadAndUpdate(); EllesmereUI:RefreshPage()
             end,
@@ -3005,6 +3009,7 @@ function ns.UFO_BuildTextBarSection(parent, y, ctx)
                     local d = UNIT_DB_MAP[key]()
                     if (d.btbRightContent or "none") ~= v then return false end
                     if v == "custom" and (d.btbRightCustomFormat or "") ~= fmt then return false end
+                    if not ns.UFO_EffectiveTextRowsMatch(src, d, "btbRight", v) then return false end
                 end
                 return true
             end,
@@ -3022,6 +3027,7 @@ function ns.UFO_BuildTextBarSection(parent, y, ctx)
                         local d = UNIT_DB_MAP[key]()
                         d.btbRightContent = v
                         if v == "custom" then d.btbRightCustomFormat = fmt end
+ns.UFO_CopyEffectiveTextRows(src, d, "btbRight", v)
                     end
                     ReloadAndUpdate(); EllesmereUI:RefreshPage()
                 end,
@@ -3139,6 +3145,7 @@ function ns.UFO_BuildTextBarSection(parent, y, ctx)
                     local d = UNIT_DB_MAP[key]()
                     d.btbCenterContent = v
                     if v == "custom" then d.btbCenterCustomFormat = fmt end
+                    ns.UFO_CopyEffectiveTextRows(src, d, "btbCenter", v)
                 end
                 ReloadAndUpdate(); EllesmereUI:RefreshPage()
             end,
@@ -3149,6 +3156,7 @@ function ns.UFO_BuildTextBarSection(parent, y, ctx)
                     local d = UNIT_DB_MAP[key]()
                     if (d.btbCenterContent or "none") ~= v then return false end
                     if v == "custom" and (d.btbCenterCustomFormat or "") ~= fmt then return false end
+                    if not ns.UFO_EffectiveTextRowsMatch(src, d, "btbCenter", v) then return false end
                 end
                 return true
             end,
@@ -3166,6 +3174,7 @@ function ns.UFO_BuildTextBarSection(parent, y, ctx)
                         local d = UNIT_DB_MAP[key]()
                         d.btbCenterContent = v
                         if v == "custom" then d.btbCenterCustomFormat = fmt end
+ns.UFO_CopyEffectiveTextRows(src, d, "btbCenter", v)
                     end
                     ReloadAndUpdate(); EllesmereUI:RefreshPage()
                 end,

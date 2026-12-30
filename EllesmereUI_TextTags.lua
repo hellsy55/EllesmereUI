@@ -48,10 +48,10 @@ end
 --  Number Format type, else the full number with Thousands Separators).
 -------------------------------------------------------------------------------
 TextTags.UNIT = {
-    mods = { "max", "missing", "effective", "abr", "pct", "int", "first", "last", "abbr", "diff" },  -- order of the modifiers inside a key
+    mods = { "max", "missing", "effective", "abr", "pct", "int", "whole100", "trim", "first", "last", "abbr", "diff" },  -- order of the modifiers inside a key
     modAliases = { percent = "pct" },
     tags = {  -- order of the help text
-        { tag = "hp", aliases = { "health" }, keys = { "hp", "hp:abr", "hp:max", "hp:max:abr", "hp:missing", "hp:missing:abr", "hp:pct", "hp:effective", "hp:effective:abr", "hp:effective:pct", "hp:effective:pct:int" } },
+        { tag = "hp", aliases = { "health" }, keys = { "hp", "hp:abr", "hp:max", "hp:max:abr", "hp:missing", "hp:missing:abr", "hp:pct", "hp:pct:whole100", "hp:pct:trim", "hp:effective", "hp:effective:abr", "hp:effective:pct", "hp:effective:pct:int", "hp:effective:pct:whole100", "hp:effective:pct:trim" } },
         { tag = "pp", aliases = { "power" }, keys = { "pp", "pp:abr", "pp:max", "pp:max:abr", "pp:pct" } },
         { tag = "absorb", keys = { "absorb", "absorb:abr" } },
         { tag = "healabsorb", keys = { "healabsorb", "healabsorb:abr" } },
@@ -69,10 +69,14 @@ TextTags.UNIT = {
         ["hp:missing"]     = { reads = "hp", width = 45, sample = "17544", num = 17544 },
         ["hp:missing:abr"] = { reads = "hp", width = 38, sample = "18 K", num = 17544, abr = "health" },
         ["hp:pct"]         = { reads = "hp", width = 30, sample = "88" },
+        ["hp:pct:whole100"] = { reads = "hp", width = 38, sample = "88.3" },
+        ["hp:pct:trim"] = { reads = "hp", width = 38, sample = "88.3" },
         ["hp:effective"]   = { reads = "effective", width = 45, sample = "177456", num = 177456 },
         ["hp:effective:abr"] = { reads = "effective", width = 38, sample = "177 K", num = 177456, abr = "health" },
         ["hp:effective:pct"] = { reads = "effective", width = 38, sample = "118" },
         ["hp:effective:pct:int"] = { reads = "effective", width = 30, sample = "118" },
+        ["hp:effective:pct:whole100"] = { reads = "effective", width = 38, sample = "118" },
+        ["hp:effective:pct:trim"] = { reads = "effective", width = 38, sample = "118" },
         ["pp"]             = { reads = "pp", width = 45, sample = "31250", num = 31250 },
         ["pp:abr"]         = { reads = "pp", width = 38, sample = "31 K", num = 31250, abr = "power" },
         ["pp:max"]         = { reads = "pp", width = 45, sample = "50000", num = 50000 },
@@ -128,6 +132,10 @@ TextTags.UNIT = {
                 ["hp:effective:abr"] = EllesmereUI.L("Health") .. " + " .. EllesmereUI.L("Absorb, abbreviated"),
                 ["hp:effective:pct"] = EllesmereUI.L("Health") .. " + " .. EllesmereUI.L("Absorb shield") .. " (" .. EllesmereUI.L("Percent, number only") .. ")",
                 ["hp:effective:pct:int"] = EllesmereUI.L("Health") .. " + " .. EllesmereUI.L("Absorb shield") .. " (123.4 -> 123)",
+                ["hp:pct:whole100"] = "Health percent, whole at 100% or above (number only)",
+                ["hp:pct:trim"] = "Health percent without trailing decimal zeros (number only)",
+                ["hp:effective:pct:whole100"] = "Effective health percent, whole at 100% or above (number only)",
+                ["hp:effective:pct:trim"] = "Effective health percent without trailing decimal zeros (number only)",
                 ["pp"] = EllesmereUI.L("Current power"), ["pp:abr"] = EllesmereUI.L("Current, abbreviated"),
                 ["pp:max"] = EllesmereUI.L("Maximum power"), ["pp:max:abr"] = EllesmereUI.L("Maximum, abbreviated"),
                 ["pp:pct"] = EllesmereUI.L("Power percent"),

@@ -663,7 +663,8 @@ local function BuildFriendlyPage(pageName, parent, yOffset)
                     onSave = function() DB().friendlyHealthTextMode = "custom"; RefreshHealth(); EllesmereUI:RefreshPage(true) end,
                 })
             end, { selected = function() return GetMode() == "custom" end })
-            _, h = W:DualRow(parent, y,
+            local healthFormatRow
+            healthFormatRow, h = W:DualRow(parent, y,
                 { type="dropdown", text="Health Text Format", values=values,
                   order={ "normal", "effectiveHealth", "effectiveHealthPercent", "effectiveHealthPercentNoSign", "effectiveHealthHealthPercent", "effectiveHealthEffectivePercent", "custom" },
                   disabled=friendlyPlateOff, disabledTooltip=PLATE_TIP, rawTooltip=true,
@@ -673,6 +674,18 @@ local function BuildFriendlyPage(pageName, parent, yOffset)
                   disabled=friendlyPlateOff, disabledTooltip=PLATE_TIP, rawTooltip=true,
                   getValue=function() return DBVal("friendlyEffectiveColorMode") or "none" end,
                   setValue=function(v) DB().friendlyEffectiveColorMode = v; RefreshHealth() end });  y = y - h
+            local eh = EllesmereUI.EffectiveHealth
+            local function ModeSupportsTint()
+                local compiled = ns.NP_FriendlyHealthCompiled(DB())
+                return eh.HasEffectiveText(GetMode(), compiled and compiled.parsed)
+            end
+            EllesmereUI.BuildInlineCog(healthFormatRow._leftRegion, {
+                title = "Above 100% Effective Health",
+                rows = EllesmereUI.EffectiveHealthTextRows("friendlyHealth", DBVal, function(key, value)
+                    DB()[key] = value
+                    RefreshHealth()
+                end, function() return not ModeSupportsTint() end),
+            })
         end
     end
 
