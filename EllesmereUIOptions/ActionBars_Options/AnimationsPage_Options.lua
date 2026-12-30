@@ -845,6 +845,28 @@ local function InitAnimationsPage(PP, EAB, PAGE_ANIMATIONS)
               end },
             EllesmereUI.BlankRowCfg());  y = y - h
 
+        _, h = W:SectionHeader(parent, "Spell Placement", y);  y = y - h
+        _, h = W:DualRow(parent, y,
+            { type="toggle", text="Disable Auto-Add Spells",
+              tooltip="Stops Blizzard from automatically placing newly learned or talented spells on your action bar, and suppresses the fly-on icon animation that goes with it. Dragonriding and Dracthyr Soar abilities are always exempt. Requires a UI reload.",
+              getValue=function()
+                  return EllesmereUIDB and EllesmereUIDB.disableAutoAddSpells or false
+              end,
+              setValue=function(v)
+                  if not EllesmereUIDB then EllesmereUIDB = {} end
+                  EllesmereUIDB.disableAutoAddSpells = v
+                  if EllesmereUI.ShowConfirmPopup then
+                      EllesmereUI:ShowConfirmPopup({
+                          title       = "Reload Required",
+                          message     = "Changing this setting requires a UI reload.",
+                          confirmText = "Reload Now",
+                          cancelText  = "Later",
+                          onConfirm   = function() ReloadUI() end,
+                      })
+                  end
+              end }, EllesmereUI.BlankRowCfg()
+        );  y = y - h
+
         return math.abs(y)
     end
 

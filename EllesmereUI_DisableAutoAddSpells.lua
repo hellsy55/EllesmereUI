@@ -6,8 +6,8 @@ if EUI_CLIENT_BLOCKED then return end -- pre-12.1 client failsafe (EllesmereUI_C
 --  learned/talented spells onto the main action bar, and suppresses the
 --  "icon flies onto the bar" intro animation that goes with it.
 --
---  Toggle: "Disable Auto-Add Spells" on the BLIZZARD POPUPS & GAME MENU page
---  (see EUI_BlizzardSkin_Options.lua). Saved as EllesmereUIDB.disableAutoAddSpells.
+--  Toggle: "Disable Auto-Add Spells" under Action Bars > Animations > Spell Placement
+--  (see AnimationsPage_Options.lua). Saved as EllesmereUIDB.disableAutoAddSpells.
 --  Changing it requires a UI reload, since IconIntroTracker's original
 --  RegisterEvent method isn't preserved once overwritten.
 --------------------------------------------------------------------------------
