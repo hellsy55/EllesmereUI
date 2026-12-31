@@ -141,7 +141,7 @@ def verify(path, expected, locator):
                     raise ValueError(f"ZIP bytes differ: {name}")
 
 
-def build(repo, base_revision, final_revision, output, reference):
+def build(repo, base_revision, final_revision, output, reference, report=None):
     head = prove(repo, base_revision, final_revision)
     locator = dict(eui_snapshot_export=2, repository="hellsy55/EllesmereUI", branch=BRANCH,
                    base_revision=base_revision, revision=final_revision)
@@ -187,9 +187,24 @@ def build(repo, base_revision, final_revision, output, reference):
                 for name in final:
                     result.write(stages[1] / name, name)
             verify(archive, final, locator)
-            os.link(archive, output)
-    return dict(status="PASS", head=head, locator=locator, files=final, removed=removed,
-                readme_sha256=final.get(README), archive_sha256=digest(output))
+            result = dict(status="PASS", head=head, locator=locator, files=final,
+                          removed=removed, readme_sha256=final.get(README),
+                          archive_sha256=digest(archive))
+            if report is None:
+                os.link(archive, output)
+                return result
+
+            evidence = Path(pending) / "evidence.json"
+            result["archive_name"] = output.name
+            evidence.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+            os.link(evidence, report)
+            try:
+                os.link(archive, output)
+            except OSError:
+                if report.exists() and report.samefile(evidence):
+                    report.unlink()
+                raise
+            return result
 
 
 if __name__ == "__main__":
@@ -199,6 +214,8 @@ if __name__ == "__main__":
     parser.add_argument("--final", required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--reference", type=Path, help="Independently verified fixture inventory")
+    parser.add_argument("--report", type=Path,
+                        help="Write full evidence to an unused sibling JSON file and print a compact result")
     args = parser.parse_args()
     output = args.output.resolve()
     if (output.exists() or not output.parent.is_dir()
@@ -206,12 +223,22 @@ if __name__ == "__main__":
         parser.error("Use an unused EllesmereUI XPTR installer path in an existing directory")
     if any(not re.fullmatch("[0-9a-f]{40}", revision) for revision in (args.base, args.final)):
         parser.error("Use full lowercase Git SHAs")
+    report = args.report.resolve() if args.report else None
+    if report is not None and (report.parent != output.parent or report == output
+                               or report.suffix.lower() != ".json" or report.exists()):
+        parser.error("Use an unused sibling .json evidence path distinct from the output")
     try:
         repo = args.repo.resolve()
         if output.is_relative_to(repo):
             raise ValueError("Output must stay outside the repository")
         reference = json.loads(args.reference.read_bytes()) if args.reference else None
-        result = build(repo, args.base, args.final, output, reference)
+        result = build(repo, args.base, args.final, output, reference, report)
     except (OSError, ValueError, KeyError, subprocess.CalledProcessError) as error:
         parser.exit(1, f"FAIL: {error}\n")
-    print(json.dumps(result, indent=2))
+    if report is None:
+        print(json.dumps(result, indent=2))
+    else:
+        print(json.dumps(dict(status=result["status"], locator=result["locator"],
+                              files=len(result["files"]), removed=len(result["removed"]),
+                              archive_sha256=result["archive_sha256"], report=str(report)),
+                         separators=(",", ":")))

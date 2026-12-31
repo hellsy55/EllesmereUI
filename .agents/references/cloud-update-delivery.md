@@ -94,7 +94,11 @@ attributes and the canonical package transforms. Use PowerShell 7 with
 Prove the exact distributed delta and final inventory, then reopen and
 verify the ZIP. Use the homologated generic producer with exact published XPTR revisions.
 Run `python3 -B .tools/install/build-protected-xptr.py --repo <checkout> --base <base-sha> --final <final-sha> --output <isolated-output>/EllesmereUI_<name>_XPTR_installer.zip` as one command with a single output path.
-Save its inventory, removal hashes and archive digest with delivery evidence.
+For compact terminal output, add `--report <unused-sibling.json>`. Preserve the
+full report as producer evidence, including its final archive name, SHA-256,
+inventory and removal hashes. Without this option the producer prints the full
+evidence. The report does not replace archive readback or the consumer's
+independent verification.
 
 Withhold an artifact when the adopted producer, compatible Windows consumer,
 branch identity, hashes or policy cannot be verified. Retain Retail delivery
