@@ -2074,8 +2074,10 @@ initFrame:SetScript("OnEvent", function(self)
             none  = "None",
             slide = "Slide In",
             fly   = "Fly In",
+            row   = EllesmereUI.L("Shift Row"),
+            rowfly = EllesmereUI.L("Shift Row (Fly)"),
         }
-        local shAnimOrder = { "none", "slide", "fly" }
+        local shAnimOrder = { "none", "slide", "fly", "row", "rowfly" }
         _, h = W:DualRow(parent, y,
             { type = "slider", text = "Opacity",
               min = 0.1, max = 1, step = 0.01,
@@ -2086,7 +2088,7 @@ initFrame:SetScript("OnEvent", function(self)
               disabled = iconOff, disabledTooltip = "Icon History",
               values = shAnimValues, order = shAnimOrder,
               getValue = function() return SHDB().iconAnimation or "slide" end,
-              setValue = function(v) SHDB().iconAnimation = v end }
+              setValue = function(v) SHDB().iconAnimation = v; RefreshSH() end }
         );  y = y - h
 
         -- Row 6: Fade-Out Time | GCD Swipe (+ inline edge cog)
@@ -2122,7 +2124,7 @@ initFrame:SetScript("OnEvent", function(self)
             })
         end
 
-        -- Row 7: Frame Strata | (spacer)
+        -- Row 7: Frame Strata | Center Row
         _, h = W:DualRow(parent, y,
             { type = "dropdown", text = "Frame Strata",
               tooltip = "Layering of the icon strip relative to other UI elements. Raise it if other frames are covering it, or lower it to sit behind them.",
@@ -2130,7 +2132,11 @@ initFrame:SetScript("OnEvent", function(self)
               values = shStrataValues, order = shStrataOrder,
               getValue = function() return SHDB().iconStrata or "MEDIUM" end,
               setValue = function(v) SHDB().iconStrata = v; RefreshSH() end },
-            { type = "spacer" }
+            { type = "toggle", text = EllesmereUI.L("Center Row"),
+              tooltip = EllesmereUI.L("Centers shorter rows within the configured icon history width or height."),
+              disabled = iconOff, disabledTooltip = "Icon History",
+              getValue = function() return SHDB().iconCenterRow == true end,
+              setValue = function(v) SHDB().iconCenterRow = v; RefreshSH() end }
         );  y = y - h
 
         -- =====================================================================

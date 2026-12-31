@@ -84,6 +84,8 @@ if EllesmereUI.IS_FOREVER then
     WINDOW_ENABLE_KEYS.stable       = "reskinStable"
     WINDOW_ENABLE_KEYS.keyring      = "reskinKeyring"
     WINDOW_ENABLE_KEYS.shardtransfer = "reskinShardTransfer"
+else
+    WINDOW_ENABLE_KEYS.deathrecap = "reskinDeathRecap"
 end
 
 -- Windows whose skin starts at Blizz Default (owner 2026-10-29: the Flag
@@ -92,7 +94,7 @@ end
 -- import from a build before the card and the first visit of every look all
 -- leave them off; their card writes true or false. Enable keys are read and
 -- written through EnabledValue / OnValue, never `~= false` / `= nil` directly.
-local STOCK_WINDOWS = { flagcarrier = true }
+local STOCK_WINDOWS = { flagcarrier = true, deathrecap = true }
 local function EnabledValue(winKey, v)
     if STOCK_WINDOWS[winKey] then return v == true end
     return v ~= false
