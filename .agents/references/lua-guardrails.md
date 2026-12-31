@@ -18,6 +18,12 @@ For manual ZIP application and read-only locale/TOC validation, follow
 uncommitted ZIP contents. Locale CI checks PRs and relevant pushes to all three
 branches; `bash .tools/extract-locale-keys.sh --check` verifies without generation.
 
+For post-Apply validation, `--apply-bases <pre-Apply-HEAD> <ZIP-base>` checks the
+working tree against both revisions and the normal default base. It resolves
+all three scopes and checks each distinct effective merge base once. The
+caller must verify the candidate before and after validation. Older checkouts
+use the existing individual invocations.
+
 If you change `.tools/guardrails.py`, run its tests as well: `python3 -B .tools/tests/test_guardrails.py`.
 
 ### Rules and what enforces them

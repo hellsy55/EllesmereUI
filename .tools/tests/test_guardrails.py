@@ -101,6 +101,79 @@ class RepoCase(unittest.TestCase):
         return self.repo.check(before, self.repo.commit(), checks)
 
 
+class ApplyScopes(RepoCase):
+    def setUp(self):
+        super().setUp()
+        tools = Path(self.repo.dir, ".tools")
+        tools.mkdir()
+        for name in ("guardrails.py", "lua_runtime.py"):
+            shutil.copyfile(ROOT / ".tools" / name, tools / name)
+        with Path(self.repo.dir, ".git", "info", "exclude").open("a", encoding="utf-8") as exclude:
+            exclude.write("\n/.tools/\n")
+
+    def run_checker(self, *args):
+        return subprocess.run(
+            [sys.executable, "-B", ".tools/guardrails.py", *args],
+            cwd=self.repo.dir, capture_output=True, text=True, encoding="utf-8",
+        )
+
+    def test_combines_only_equal_effective_bases(self):
+        _, problem = g.find_luac()
+        if problem:
+            self.skipTest(problem)
+        self.repo.git("update-ref", "refs/remotes/origin/main", self.base)
+        self.repo.write("Base.lua", GATE + "local value = 2\n")
+        head = self.repo.commit()
+        self.repo.git("checkout", "-q", "--detach", self.base)
+        other = self.repo.commit("same tree, different history")
+        self.repo.git("checkout", "-q", "--detach", head)
+        self.repo.git("mv", "Base.lua", "Renamed.lua")
+        before = self.repo.git("status", "--porcelain=v1")
+
+        for body, code in ((GATE + "local value = 3\n", 0),
+                           (GATE + "local value = 3 -- guardrails-allow: ascii until 2000-01-01 by Test: expired\n", 1)):
+            self.repo.write("Untracked.lua", body)
+            separate = [self.run_checker("--base", head), self.run_checker("--base", other),
+                        self.run_checker()]
+            combined = self.run_checker("--apply-bases", head, other)
+            self.assertEqual(combined.returncode, code, combined.stdout + combined.stderr)
+            self.assertEqual([run.returncode for run in separate], [code] * 3)
+            self.assertEqual(combined.stdout.count("guardrails checking merge-base="), 2)
+            self.assertEqual(combined.stdout.count("guardrails scope:"), 3)
+            findings = lambda output: {line for line in output.splitlines()
+                                       if line.startswith(("Untracked.lua:", "Renamed.lua:"))}
+            self.assertEqual(findings(combined.stdout),
+                             set.union(*(findings(run.stdout) for run in separate)))
+            self.assertEqual(self.repo.git("status", "--porcelain=v1"), before + "?? Untracked.lua\n")
+
+    def test_keeps_findings_from_the_older_scope(self):
+        _, problem = g.find_luac()
+        if problem:
+            self.skipTest(problem)
+        self.repo.git("update-ref", "refs/remotes/origin/main", self.base)
+        self.repo.write("Older.lua", GATE + "local = 1\n")
+        head = self.repo.commit()
+        self.assertEqual(self.run_checker("--base", head).returncode, 0)
+        older = self.run_checker("--base", self.base)
+        self.assertEqual(older.returncode, 1)
+        combined = self.run_checker("--apply-bases", head, self.base)
+        self.assertEqual(combined.returncode, 1)
+        self.assertIn("Older.lua", combined.stdout)
+        self.assertEqual(combined.stdout.count("guardrails checking merge-base="), 2)
+
+    def test_missing_scope_fails_before_checks(self):
+        self.repo.git("update-ref", "refs/remotes/origin/main", self.base)
+        missing = self.run_checker("--apply-bases", self.base, "missing-scope")
+        legacy = self.run_checker("--base", "missing-scope")
+        self.assertEqual(missing.returncode, legacy.returncode)
+        self.assertEqual(missing.returncode, 2)
+        self.assertNotIn("guardrails checking", missing.stdout)
+        self.repo.git("update-ref", "-d", "refs/remotes/origin/main")
+        missing_default = self.run_checker("--apply-bases", self.base, self.base)
+        self.assertEqual(missing_default.returncode, self.run_checker().returncode)
+        self.assertNotIn("guardrails checking", missing_default.stdout)
+
+
 class Tokens(unittest.TestCase):
     def test_strings_and_comments_are_not_code(self):
         toks = g.lua_tokens('local s = "a -- b" -- c\n--[==[ x\n]==] y = [[\nz]] w')
