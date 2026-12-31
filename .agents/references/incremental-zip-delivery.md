@@ -21,6 +21,13 @@ Installable aliases are accepted by compatible consumers; authors emit
 rename a protected artifact to obtain acceptance. Do not use v3 or downgrade
 protected input. Keep MiniLoot and AlterEgo conventions unchanged.
 
+The protected producer and its preparation entry point are present in the
+published XPTR checkout. A Retail workflow checkout may lack them. Verify the
+producer and compatible consumer for the selected XPTR revision before delivery,
+using the verified XPTR checkout for production. Retail keeps its own v1 installer
+route. The protected incremental and commit ZIP contracts below still apply to
+their respective purposes.
+
 ## Select purpose and freeze the batch
 
 For EUI changes intended for in-game testing and manual commit, deliver separate
