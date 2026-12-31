@@ -3960,6 +3960,16 @@ initFrame:SetScript("OnEvent", function(self)
             end,
         },
         {
+            key   = "deathrecap",
+            title = EllesmereUI.L("Death Recap"),
+            desc  = EllesmereUI.L("The death recap window, including damage rows, icons and scroll bar."),
+            reloadMsg = EllesmereUI.L("Changing the Death Recap reskin requires a UI reload to fully swap between Blizzard and Ellesmere styles."),
+            setEnabled = function(v)
+                if not EllesmereUIDB then EllesmereUIDB = {} end
+                EllesmereUIDB.reskinDeathRecap = v
+            end,
+        },
+        {
             key   = "readycheck",
             title = "Ready Check",
             desc  = "The ready check prompt with its Yes / No buttons.",
@@ -4258,7 +4268,7 @@ initFrame:SetScript("OnEvent", function(self)
     if EllesmereUI.IS_FOREVER then
         local foreverDropped = {
             greatvault = true,
-            delvepicker = true, housing = true,
+            delvepicker = true, housing = true, deathrecap = true,
         }
         -- The Keyring skin applies only while EllesmereUI Bags keeps Blizzard's
         -- other bag frames parked, so without that module there is no card.
@@ -6207,6 +6217,7 @@ initFrame:SetScript("OnEvent", function(self)
                 EllesmereUIDB.reskinLootHistory = nil
                 EllesmereUIDB.reskinGroupInvite = nil
                 EllesmereUIDB.reskinReadyCheck = nil
+                EllesmereUIDB.reskinDeathRecap = nil
                 EllesmereUIDB.reskinMicroMenu = nil
                 EllesmereUIDB.reskinBagBar = nil
                 EllesmereUIDB.reskinLegacySystem = nil
