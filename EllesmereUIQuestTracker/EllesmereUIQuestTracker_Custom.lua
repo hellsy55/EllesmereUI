@@ -65,6 +65,8 @@ do
     -- Quest item buttons beside titles: on by default on retail, where
     -- Blizzard's tracker shows them (owner 2026-12-09); off on WoW Forever.
     qt.customItemButtons       = EllesmereUI.IS_FOREVER ~= true
+    qt.customTargetButtons     = false
+    qt.customTargetPick        = "first"
     qt.customFlashUpdates      = false     -- flash objectives that just changed
     qt.customQuestIcons        = "blizzard" -- none / blizzard / map / dynamic (the progress ring)
     -- Quest Click Behavior (owner 2026-12-01; a key of its own: the removed
@@ -1050,6 +1052,24 @@ function EQT.CompletesOnClick(questID)
     return info ~= nil and info.isAutoComplete == true and C_QuestLog.IsComplete(questID) == true
 end
 
+-- The mob a kill objective names, read back through the game's own format
+-- ("%2$d/%3$d %1$s slain"), so it works in every language. Nil for a finished
+-- objective, another kind, or a text the quest words its own way.
+do
+    local pattern
+    function EQT.ObjectiveMob(obj)
+        if not obj or obj.type ~= "monster" or obj.finished or type(obj.text) ~= "string" then return end
+        if not pattern then
+            if type(QUEST_MONSTERS_KILLED) ~= "string" then return end
+            pattern = QUEST_MONSTERS_KILLED:gsub("%%%d?%$?d", "\1"):gsub("%%%d?%$?s", "\2")
+            pattern = pattern:gsub("%p", "%%%0"):gsub("\1", "%%d+"):gsub("\2", "(.+)")
+            pattern = "^" .. pattern .. "$"
+        end
+        local name = obj.text:match(pattern)
+        if name and not name:find("[%c%[%];|]") and #name <= 120 then return name end
+    end
+end
+
 local function AddObjectives(questID, y, width, x)
     local gap = Cfg("customObjSpacing") or 1
     local w = width - x
@@ -1082,6 +1102,8 @@ local function AddObjectives(questID, y, width, x)
     -- First sight of a quest records its texts without flashing.
     local prev = Cfg("customFlashUpdates") and prevObj[questID]
     if Cfg("customFlashUpdates") and not prev then prev = {}; prevObj[questID] = prev end
+    local targets = EllesmereUI.IS_FOREVER == true and Cfg("customTargetButtons")
+    local mobSize = (Cfg("objectiveFontSize") or 10) + 2
     for i, obj in ipairs(objectives) do
         local text = obj.text
         if text and text ~= "" then
@@ -1090,7 +1112,9 @@ local function AddObjectives(questID, y, width, x)
             if obj.type == "progressbar" and not text:find("%", 1, true) then
                 text = text .. " (" .. math.floor(GetQuestProgressBarPercent(questID) or 0) .. "%)"
             end
-            l, h = AcquireLine("obj", questID, "- " .. text, x, y, LineW(y, w), questID * 100 + i)
+            local mob = targets and EQT.ObjectiveMob(obj)
+            l, h = AcquireLine("obj", questID, "- " .. text, x, y, LineW(y, w) - (mob and mobSize + 4 or 0), questID * 100 + i)
+            if mob then EQT.WantMob(questID, i, mob, mobSize, l) end
             l.text:SetTextColor(ObjectiveRGBA(obj))
             if prev then
                 if prev[i] and prev[i] ~= text then Flash(l) end
@@ -1484,7 +1508,7 @@ end
 -- Right-edge buttons: a quest's item button, then its find-group button, which
 -- stands rightmost as on Blizzard's tracker. One table: the main chunk is at
 -- Lua's 200-local cap. gen counts Blizzard's layouts (an eye re-arms after one).
-local EDGE = { pool = {}, can = {}, gen = 0, modules = { "QuestObjectiveTracker",
+local EDGE = { pool = {}, mobs = {}, mobWants = {}, mobCount = 0, can = {}, gen = 0, modules = { "QuestObjectiveTracker",
     "CampaignQuestObjectiveTracker", "WorldQuestObjectiveTracker", "BonusObjectiveTracker" } }
 
 -- Cached as Blizzard caches it: fixed until the quest is done. WoW Forever has
@@ -1558,6 +1582,116 @@ function EDGE.Push(questID, size, offset, group)
     if not w then w = {}; itemWant[itemN] = w end
     w.questID, w.size, w.offset, w.group = questID, size, offset, group
     return w
+end
+
+function EQT.WantMob(questID, objective, mob, size, line)
+    local i = EDGE.mobCount + 1
+    EDGE.mobCount = i
+    local w = EDGE.mobWants[i] or {}
+    EDGE.mobWants[i] = w
+    w.questID, w.objective, w.mob, w.size, w.line = questID, objective, mob, size, line
+end
+
+function EDGE.MobMacro(mob, plate)
+    local macro = "/targetexact [nocombat] " .. mob
+    if plate then
+        macro = macro .. "\n/stopmacro [nocombat,exists,nodead]\n/target [@" .. plate .. ",nocombat,exists,nodead] " .. plate
+    end
+    if Cfg("customTargetPick") == "living" then macro = macro .. "\n/cleartarget [nocombat,dead]" end
+    return macro
+end
+
+function EDGE.LivingPlate(mob)
+    if not (C_NamePlate and C_NamePlate.GetNamePlates) then return end
+    for _, plate in ipairs(C_NamePlate.GetNamePlates()) do
+        local unit = plate.namePlateUnitToken
+        if type(unit) == "string" and unit:match("^nameplate%d+$") then
+            local name, dead = UnitName(unit), UnitIsDead(unit)
+            if not (IsSecret(name) or IsSecret(dead)) and name == mob and not dead then return unit end
+        end
+    end
+end
+
+function EDGE.MobButton(i)
+    local b = EDGE.mobs[i]
+    if b then return b end
+    b = CreateFrame("Button", nil, itemLayer, "SecureActionButtonTemplate,SecureHandlerStateTemplate")
+    b:Hide()
+    b:SetAttribute("_onstate-euitarget", [[
+        if newstate == "combat" then self:Hide() end
+    ]])
+    RegisterStateDriver(b, "euitarget", "[combat] combat; peace")
+    b:SetFrameLevel(itemLayer:GetFrameLevel() + 2)  -- above the quest overlay
+    b:RegisterForClicks("LeftButtonUp")
+    b:SetAttribute("type1", "macro")
+    b:SetAttribute("useOnKeyDown", false)
+    b.icon = b:CreateTexture(nil, "ARTWORK")
+    b.icon:SetAllPoints()
+    b.icon:SetTexture("Interface\\AddOns\\EllesmereUIQuestTracker\\media\\quest-target.png")
+    b.questItem = true  -- OnLineEnter shows no quest card over it
+    -- Recheck the live objective before arming a hardware click. Its row
+    -- can become stale between a quest event and the next tracker render.
+    b:SetScript("PreClick", function(self)
+        if InCombatLockdown() then return end
+        self:SetAttribute("macrotext1", nil)
+        if not Cfg("customTargetButtons") or frame:GetEffectiveAlpha() == 0 then return end
+        local objectives = C_QuestLog.GetQuestObjectives(self.questID)
+        if not objectives or EQT.ObjectiveMob(objectives[self.objective]) ~= self.mob then return end
+        local plate
+        if Cfg("customTargetPick") ~= "any" then plate = EDGE.LivingPlate(self.mob) end
+        self:SetAttribute("macrotext1", EDGE.MobMacro(self.mob, plate))
+    end)
+    b:SetScript("PostClick", function(self)
+        if not InCombatLockdown() then self:SetAttribute("macrotext1", nil) end
+    end)
+    b:SetScript("OnEnter", function(self)
+        UpdateHover()
+        EQT.HideQuestCard(true)
+        self.icon:SetVertexColor(1, 1, 1)
+        EllesmereUI.ShowWidgetTooltip(self, EllesmereUI.Lf("Click to target %s", self.mob))
+    end)
+    b:SetScript("OnLeave", function(self)
+        UpdateHover()
+        EDGE.TintMob(self)
+        EllesmereUI.HideWidgetTooltip()
+    end)
+    EDGE.mobs[i] = b
+    return b
+end
+
+function EDGE.TintMob(b)
+    local c = EllesmereUI.ELLESMERE_GREEN
+    b.icon:SetVertexColor(c.r, c.g, c.b)
+end
+
+-- Secure state hides each button at combat start. Only a fresh layout
+-- can show it again; leaving combat never resurrects an old click target.
+function EDGE.SyncMobs()
+    if not itemLayer or InCombatLockdown() then return end
+    local n = 0
+    if Cfg("customTargetButtons") and frame:IsVisible() and frame:GetEffectiveAlpha() > 0
+        and not (M and M.Folding(frame)) then
+        local top, bottom = scroll:GetTop(), scroll:GetBottom()
+        if top and bottom then
+            for i = 1, EDGE.mobCount do
+                local w = EDGE.mobWants[i]
+                local l = w.line
+                local lt, lb, lr = l:GetTop(), l:GetBottom(), l:GetRight()
+                if l:IsVisible() and lt and lb and lr and lt <= top and math.min(lb, lt - w.size) >= bottom then
+                    n = n + 1
+                    local b = EDGE.MobButton(n)
+                    local scale = l:GetEffectiveScale() / b:GetEffectiveScale()
+                    b:SetSize(w.size * scale, w.size * scale)
+                    b:ClearAllPoints()
+                    b:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", (lr + 4) * scale, lt * scale)
+                    b.questID, b.objective, b.mob = w.questID, w.objective, w.mob
+                    if not b:IsMouseOver() then EDGE.TintMob(b) end
+                    b:Show()
+                end
+            end
+        end
+    end
+    for i = n + 1, #EDGE.mobs do EDGE.mobs[i]:Hide() end
 end
 
 -- Wants a quest's right-edge buttons: the first want's index (nil for none)
@@ -1760,6 +1894,7 @@ end
 
 -- Shows each wanted button whose title row is fully in view.
 function SyncItems()
+    EDGE.SyncMobs()
     if not itemLayer or (#items == 0 and #EDGE.pool == 0 and itemN == 0) then return end
     if InCombatLockdown() then
         EDGE.Strand()
@@ -2146,7 +2281,7 @@ local function Render()
     HideOverlay()
     frame:SetMouseMotionEnabled(HoverWanted() and true or false)
     if not Cfg("customFlashUpdates") then wipe(prevObj) end
-    itemN = 0
+    itemN, EDGE.mobCount = 0, 0
     EDGE.Begin()
     Ring.Prey.Begin()
     wipe(timerEnd)
@@ -3147,7 +3282,10 @@ local function BuildFrame()
     EQT.ApplyCustomFrameStrata()
     itemLayer:SetFrameLevel(frame:GetFrameLevel() + 20)
     EQT.CustomItemLayer = itemLayer   -- read only by Click to Edit Anything (the tracker's own layer)
-    hooksecurefunc(frame, "SetAlpha", function(_, a) itemLayer:SetAlpha(a) end)
+    hooksecurefunc(frame, "SetAlpha", function(_, a)
+        itemLayer:SetAlpha(a)
+        if #EDGE.mobs > 0 then EDGE.SyncMobs() end
+    end)
     -- Hover modes only: motion (no clicks) so hover sees the cursor over gaps.
     frame:SetMouseClickEnabled(false)
     frame:SetScript("OnEnter", UpdateHover)
@@ -3316,6 +3454,7 @@ local EVENTS = {
 
 evt:SetScript("OnEvent", function(_, event, questID, added)
     if event == "PLAYER_REGEN_DISABLED" then
+        if #EDGE.mobs > 0 then ns.CombatQueue.Defer("EQT_CustomTargets", Queue) end
         -- InCombatLockdown() is already true here, but protected writes stay
         -- legal until this handler returns: last chance to hide secure buttons,
         -- which would otherwise stay clickable on a hidden tracker.

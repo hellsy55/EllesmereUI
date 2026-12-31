@@ -1010,6 +1010,26 @@ initFrame:SetScript("OnEvent", function(self)
                   setValue=function(v) Set("customQuestClick", v); RefreshAll() end })
             y = y - h
 
+            -- Target Buttons | Target Priority (WoW Forever, whose kill
+            -- objectives name their mob)
+            if FOREVER then
+                _, h = W:DualRow(parent, y,
+                    { type="toggle", text="Target Buttons",
+                      tooltip="Adds a crosshair beside eligible kill objectives out of combat.",
+                      disabled=Off, disabledTooltip=OFF_TIP,
+                      getValue=function() return Cfg("customTargetButtons") or false end,
+                      setValue=function(v) Set("customTargetButtons", v); RefreshAll(); EllesmereUI:RefreshPage() end },
+                    { type="dropdown", text="Target Priority",
+                      tooltip="Alive, Then Dead: a corpse only if no living mob is found.\nAlive Only: never a corpse.\nClosest: dead or alive.\n\nNeeds enemy nameplates. Target buttons are hidden in combat.",
+                      disabled=function() return Off() or not Cfg("customTargetButtons") end,
+                      disabledTooltip=function() return Off() and OFF_TIP or "Target Buttons" end,
+                      values={ first = "Alive, Then Dead", living = "Alive Only", any = "Closest" },
+                      order={ "first", "living", "any" },
+                      getValue=function() return Cfg("customTargetPick") or "first" end,
+                      setValue=function(v) Set("customTargetPick", v); RefreshAll() end })
+                y = y - h
+            end
+
             y = y - 10
         end
 
