@@ -695,6 +695,9 @@ local function BuildFxEffects(frame, sy, fxOwner, ownerFn)
         if rowFrom and ownerFn and EllesmereUI.CompareGateRows then
             EllesmereUI.CompareGateRows(frame, rowFrom, function() return FxAt(bi) ~= nil end)
         end
+        if rowFrom and ownerFn and EllesmereUI.CompareGateRows then
+            EllesmereUI.CompareGateRows(frame, rowFrom, function() return FxAt(bi) ~= nil end)
+        end
     end
 
     -- "Add Icon Effects Per-Filter" accent text link (centered); an entry

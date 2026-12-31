@@ -256,3 +256,18 @@ distributable again. Reopen the decision if material premises change.
 - Existing Compare exclusions still apply, including Appearance, account
   settings and character-specific data. Keep the feature-specific readers
   and setters for dynamic lists and managers.
+
+### 2026-12-31 - Combine Compare & Import with the fork's sync protection
+
+- Decision: Approved by the fork maintainer for Retail and XPTR. Incorporate
+  upstream Compare & Import corrections while blocking individual, bulk and
+  spell imports that would write through to other synchronized profiles.
+  Keep the current sync memberships and saved settings.
+- Related controls: Use one Max Buffs slider with the existing `maxBuffs`
+  override key. Move Go Back to Last Unassigned Profile to General > Profiles
+  & Backups, using the existing `EllesmereUIDB.unassignedSpecRule` values.
+- Patch notes: Retire the v10.1.7 block, including its fork-supplied date,
+  following the removal in upstream v10.2.9. Preserve the addon's behavior
+  independently of this history change.
+- Evidence: Upstream release `c31cf318635c744126bbd2de12b2eee1103543ab`
+  and Retail publication `57dd3ddda9901abedba3d55b629f8287e7e090fa`.

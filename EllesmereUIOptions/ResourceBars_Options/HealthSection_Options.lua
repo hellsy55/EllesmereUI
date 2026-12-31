@@ -1168,7 +1168,7 @@ function ns.ERB_BuildHealthSection(parent, y, ctx)
     -- Threshold & Hash Lines editor: edits the health bar config (multi-spec, with the spec dropdown).
 
     local healthSettingsBtn
-    ns.ERB_ThresholdCompare(healthColorRow._rightRegion, cfg, "thresholdPct")
+    ns.ERB_ThresholdCompare(healthColorRow._leftRegion, cfg, "thresholdPct")
     if not EllesmereUI._prebuilding then
     healthSettingsBtn = BuildThresholdSettingsButton({
         parentRgn = healthColorRow._leftRegion,
@@ -1197,7 +1197,8 @@ function ns.ERB_BuildHealthSection(parent, y, ctx)
     -- Thresholds have their own per-spec system, so lock the slot during a Spec Overrides editing session.
     if EllesmereUI.SpecOverrides_AttachEditLock and not EllesmereUI._prebuilding then
         EllesmereUI.SpecOverrides_AttachEditLock(healthColorRow._leftRegion,
-            "Thresholds have their own per-spec system and can't be edited while editing a spec group")
+            EllesmereUI.IS_FOREVER and "Thresholds have their own per-class system and can't be edited while editing a class group"
+            or "Thresholds have their own per-spec system and can't be edited while editing a spec group")
     end
     end   -- close Health Bar hidden-while-disabled gate
 

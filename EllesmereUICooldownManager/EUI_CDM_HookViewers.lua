@@ -115,6 +115,7 @@ function ns.SyncExtraBuffBarsWithViewer()
     QueueReanchor()
 end
 
+-- Blizzard applies the Edit Mode icon scale when the pool hands out an icon.
 local function CheckReacquiredIconScale(itemFrame, isBuff)
     if issecretvalue(itemFrame) or not itemFrame then return end
     local fd = hookFrameData[itemFrame]
@@ -140,7 +141,8 @@ end
 --
 --  Hook strategy:
 --    1. OnCooldownIDSet on all 4 Blizzard CDM mixins -> QueueReanchor
---    2. Pool Acquire on all viewers -> QueueReanchor
+--    2. Pool Acquire: buff viewers -> QueueReanchor; every viewer, an icon back at
+--       another scale -> QueueReanchor
 --    3. Viewer Layout -> QueueReanchor (catches frame removals)
 --    4. Buff ticker (0.1s) for staleness + glow
 -------------------------------------------------------------------------------
@@ -298,7 +300,8 @@ function ns.SetupViewerHooks()
                     ns.QueueTBBAutoAdd()
                 end
                 -- Only buff viewers need real-time reanchors on Acquire.
-                -- CD/utility spell sets are static (rebuilt by FullCDMRebuild).
+                -- CD/utility spell sets are static (rebuilt by FullCDMRebuild); only an
+                -- icon back at another scale queues one there (CheckReacquiredIconScale).
                 if isBuff then QueueReanchor() end
             end)
             -- Hook existing frames too
@@ -322,7 +325,7 @@ function ns.SetupViewerHooks()
                     -- CD/utility viewers: spell set is static (rebuilt only by
                     -- FullCDMRebuild on spec/talent/equip). Pool churn from spell
                     -- transforms (e.g. Monk Empty Barrel -> Keg Smash) re-acquires
-                    -- frames but does NOT queue a reanchor, so blanking here leaves
+                    -- frames at the same scale and queues NO reanchor, so blanking here leaves
                     -- icons invisible with nothing to restore them. The SetPoint hook
                     -- already handles repositioning for these viewers.
                     if not isBuff then return end

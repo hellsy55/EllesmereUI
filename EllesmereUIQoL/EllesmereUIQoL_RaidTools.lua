@@ -3636,14 +3636,8 @@ local function RegisterUnlock()
             noResize = true,
             getFrame = function()
                 -- Nothing to move while the assist gate has the whole feature
-                -- off the screen -- same opt-out as the modes below.
-                if AssistSuppressed() then return nil end
-                -- Offer exactly the shells the Show as choice puts on screen:
-                -- One Window / Only Group & Pull = the Group element alone,
-                -- Two Windows = both, Only Markers = the Markers element alone.
-                local showAs = ShowAs()
-                if key == "Group" and (showAs == "markers" or showAs == "compact") then return nil end
-                if key == "Markers" and showAs ~= "two" and showAs ~= "markers" then return nil end
+                -- off the screen -- same opt-out as the modes.
+                if not InUse(key) or AssistSuppressed() then return nil end
                 BuildAll()
                 return sections[key]
             end,

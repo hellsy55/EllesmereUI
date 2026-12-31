@@ -455,9 +455,7 @@ function ns.UFO_BuildTextSlots(W, parent, y, opts)
                 arrow:SetPoint("LEFT", label, "RIGHT", 6, -1)
             end
         end
-        if cell.cfg.values and cell.cfg.values.custom then
-            ns.UFO_AddCustomFormatAccessor(rgn, cell.position, cell.key, cell.cfg.getValue(), opts.db, opts.apply)
-        end
+        FormatAccessor()
         local pending = ns._ufTextNotify
         if pending and pending.unit == opts.unit and pending.key == cell.key then
             ns._ufTextNotify = nil

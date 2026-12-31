@@ -395,12 +395,7 @@ function ns.PABMP_CompareFilters(rgn, label, head, Get, Set, black)
         if Get(id, true) then return "hide" end
         if Get(id) then return "show" end
     end
-    local function Copy(v)
-        if type(v) ~= "table" then return v end
-        local t = {}
-        for k, x in pairs(v) do t[k] = Copy(x) end
-        return t
-    end
+    local Copy = EllesmereUI.Lite.DeepCopy
     -- Made when Compare reads the boxes, which it does before the elements.
     local boxed, names = {}, {}
     local function Items()
@@ -2427,6 +2422,9 @@ local function BuildFxEffects(frame, sy, cfg, apply)
             swatch:SetPoint("RIGHT", rgn._lastInline or rgn._control, "LEFT", -8, 0)
             rgn._lastInline = swatch
             EllesmereUI.OrderInlineAddon(rgn, swatch, "swatch")
+        end
+        if rowFrom and EllesmereUI.CompareGateRows then
+            EllesmereUI.CompareGateRows(frame, rowFrom, function() return FxAt(bi) ~= nil end)
         end
         if rowFrom and EllesmereUI.CompareGateRows then
             EllesmereUI.CompareGateRows(frame, rowFrom, function() return FxAt(bi) ~= nil end)
