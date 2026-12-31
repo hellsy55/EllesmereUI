@@ -271,3 +271,20 @@ distributable again. Reopen the decision if material premises change.
   independently of this history change.
 - Evidence: Upstream release `c31cf318635c744126bbd2de12b2eee1103543ab`
   and Retail publication `57dd3ddda9901abedba3d55b629f8287e7e090fa`.
+
+### 2026-12-31 - Use official translations for shared locale keys
+
+- Decision: For Retail and its Sync B integration into XPTR, reconcile locale
+  updates and Combine resolutions against the frozen official upstream release.
+  Preserve that release's wording and translations for every shared key,
+  including GameNames and Simple Loot Council. Reconcile official additions
+  and removals without reviving superseded translations or filling upstream
+  omissions with stale fork copies.
+- Fork compatibility: Retain fork-exclusive translations only when the final
+  fork code still uses those keys, including verified dynamic consumers.
+  Preserve client-specific manifest and load rules, Unicode, placeholders and
+  formatting. Regenerate the tracked locale key catalog from the final
+  integrated code and validate it on each destination.
+- Evidence: Approved localization policy for Retail and XPTR, initially
+  reconciled against upstream Release v10.2.9
+  (`c31cf318635c744126bbd2de12b2eee1103543ab`).
