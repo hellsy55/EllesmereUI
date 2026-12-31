@@ -1,9 +1,23 @@
 # Commit summary checkpoint
 
-Use a single concise English imperative subject in the format required by
-AGENTS.md. Keep release versions in the subject where relevant. Put upstream
-PR numbers, links and commit identifiers in the review report. Bodies and
-trailers are prohibited.
+Use a single concise English imperative subject covering all meaningful changes.
+Use `Module (type): brief description` with a recognizable module and type,
+such as `fix`, `feature`, `chore` or `docs`. Group descriptions of the same
+module and type with `; `, keep different types for one module adjacent,
+separate sections with `. ` and omit a final period. This applies to every new
+fork commit, including syncs and library commits. Use the applicable module for
+ordinary changes.
+
+Begin Retail sync merge subjects with `EUI (chore): merge upstream release vX.Y.Z`.
+Begin XPTR sync merge subjects with `EUI (chore): merge Retail release vX.Y.Z into PTR`
+when introducing a release the destination does not already contain. Otherwise
+use `EUI (chore): merge Retail changes into PTR`. Append
+`; preserve fork customizations` only after verifying preservation. Add sections
+for meaningful functional changes introduced during integration.
+
+Release versions are allowed. Keep upstream PR and commit identifiers in the
+review report. Use the configured user identity and the approved subject as
+the entire message, without a body, attribution lines or trailers.
 
 Before requesting approval, save the exact subject as UTF-8 in a temporary
 message file and validate it with the frozen Python runtime:

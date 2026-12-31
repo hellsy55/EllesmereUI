@@ -33,6 +33,12 @@ If you change `.tools/guardrails.py`, run its tests as well: `python3 -B .tools/
 | Do not compare, index, or do arithmetic on secret values (12.x combat aura and unit data). Pass them straight to the widget API that accepts them. | Judgment only. No reliable mechanical check. |
 | Do not write to protected Blizzard frames or call protected functions from insecure code, and do not do it in combat. Hook with `hooksecurefunc` and keep the work cosmetic. | Judgment only. No reliable mechanical check. |
 
+### Runtime and options review
+
+- Keep inline cog builders reachable during options prebuilding for search indexing. Guard frame work separately.
+- Store per-character data through the character roster helpers in `EllesmereUI.lua`. Use a separate character store only when no roster field can meet the requirement.
+- Show a StatusBar and set its value before anchoring frames to its fill. Reanchor after each value change and keep the clipping frame visible during active refreshes.
+
 ### Exceptions
 
 Put an exception in a comment on the offending statement, naming the human who approved it and why. Any line of the statement counts (for a table, anywhere from its first line to its closing brace) except the inside of a function written in it: a tag there counts only for that function's own statements, so tag a call or table that holds a function on its first line, a key's line or its closing `end)` or `}` line. It does not expire:

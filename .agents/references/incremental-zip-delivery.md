@@ -21,6 +21,13 @@ Installable aliases are accepted by compatible consumers; authors emit
 rename a protected artifact to obtain acceptance. Do not use v3 or downgrade
 protected input. Keep MiniLoot and AlterEgo conventions unchanged.
 
+The protected producer and its preparation entry point are present in the
+published XPTR checkout. A Retail workflow checkout may lack them. Verify the
+producer and compatible consumer for the selected XPTR revision before delivery,
+using the verified XPTR checkout for production. Retail keeps its own v1 installer
+route. The protected incremental and commit ZIP contracts below still apply to
+their respective purposes.
+
 ## Select purpose and freeze the batch
 
 For EUI changes intended for in-game testing and manual commit, deliver separate
@@ -102,6 +109,29 @@ v1 commit input to the final v2 output with `--zip`, `--output`, `--repo`,
 independently. If the 65,535-byte comment limit is exceeded, report it and
 reconcile the delivery scope without stripping protection. An unproven base
 blocks protected commit delivery; never invent a base or silently downgrade.
+
+## Protected full XPTR snapshot
+
+Use this route for a verified complete
+XPTR distribution with supported removals or ordinary-file case changes.
+Retain snapshot locator 1 for the established no-removal route.
+Keep commit ZIPs and protected incremental installer manifests on their
+existing contracts. Retail and the reserved PTR route retain their policies.
+
+The complete ZIP has AddOns-relative files and compact UTF-8 EOCD JSON with
+exactly five fields: integer `eui_snapshot_export: 2`,
+`repository: "hellsy55/EllesmereUI"`, `branch: "12.2-PTR-features"`,
+`base_revision` and `revision`. Both revisions are full lowercase SHAs in
+published XPTR ancestry, with the base a strict ancestor of the final
+revision. Derive runtime removals and base hashes from the two independently
+prepared payloads. Reject a TOC removal or case-only parent-directory rename.
+
+Use the approved Windows consumer on a local fixed NTFS XPTR destination.
+The preview retains the terminal summary and full diagnostic change list.
+Approval, verified quarantine and the durable journal are required. The
+operator may resume an interrupted rollback with the transaction ID and
+the configured XPTR client. Preserve the journal and quarantine if the
+state is ambiguous. Do not overwrite a new occupant during recovery.
 
 ## Protected incremental XPTR installers
 

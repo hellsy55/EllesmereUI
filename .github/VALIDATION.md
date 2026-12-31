@@ -2,7 +2,7 @@
 
 This procedure checks the final Git working tree after an incremental ZIP is
 applied. It does not apply ZIPs, fix files, stage changes, install addons, update
-libraries, synchronize branches, commit, or publish. It does not change the Codex
+libraries, synchronize branches, commit, or publish. It does not change the repository
 maintenance workflows or the external ZIP applicator.
 
 ## Establish the input
@@ -102,7 +102,7 @@ Git status alone cannot prove absence of an ignored artifact or timestamp change
 Review the complete diff in GitHub Desktop, including new files and deletions.
 Select only intended files for the manual commit. If content changes after checks,
 rerun the affected checks. Preserve the existing complete staged-review/approval
-checkpoint whenever Codex will perform a commit; this procedure grants no approval.
+checkpoint whenever an automated workflow performs a commit. This procedure grants no approval.
 
 Run the official regression suites when their validators or infrastructure change:
 
