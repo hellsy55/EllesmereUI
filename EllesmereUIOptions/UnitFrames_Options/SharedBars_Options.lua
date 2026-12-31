@@ -4184,7 +4184,7 @@ function ns.UFO_BuildAbsorbsHealsSection(parent, y, ctx)
         -- Swatch tints the texture; blocked for None and the pre-colored styles.
         local swatch = EllesmereUI.BuildColorSwatch(
             rgn, maxHealthRow:GetFrameLevel() + 3,
-            MaxHealthGet, MaxHealthSet, false, 20)
+            MaxHealthGet, MaxHealthSet, false, EllesmereUI.INLINE_SWATCH_SIZE)
         swatch:SetPoint("RIGHT", rgn._lastInline or rgn._control, "LEFT", -8, 0)
         rgn._lastInline = swatch
         EllesmereUI.OrderInlineAddon(rgn, swatch, "swatch")
