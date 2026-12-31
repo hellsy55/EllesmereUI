@@ -235,12 +235,12 @@ def _remove_quietly(path):
 class Change:
     """What changed between the merge-base of base and head (or the working tree)."""
 
-    def __init__(self, base, head):
+    def __init__(self, base, head, *, effective_base=None):
         for flag, ref in (("--base", base), ("--head", head)):
             if ref and not is_commit(ref):
                 raise GitError(f"'{ref}' is not a commit in this repository; fetch it or "
                                f"pass another {flag}")
-        self.base, self.head = merge_base(base, head), head
+        self.base, self.head = effective_base or merge_base(base, head), head
         self._read = {}
         # The working tree is diffed against a throwaway copy of the index, its untracked
         # Lua files added as intent-to-add: git diffs them like the rest and pairs a moved
@@ -2385,28 +2385,10 @@ CHECKS = [check_paths, check_compile, check_client_gate, check_combat_deferral,
           check_deprecated_globals, check_ascii, check_cog_index, check_exception_tags]
 
 
-def main():
-    if hasattr(sys.stdout, "reconfigure"):
-        sys.stdout.reconfigure(errors="backslashreplace")
-    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--base", default=None)
-    ap.add_argument("--head", default=None)
-    args = ap.parse_args()
+def run_checks(change):
     errors = []
-    try:
-        base = args.base or default_base()
-        note = None if args.base else base_note(base)
-        if note:
-            print(f"guardrails: {note}", file=sys.stderr)
-        change = Change(base, args.head)
-        print(f"guardrails revisions: base={base}; "
-              f"head={args.head or 'working tree at ' + git('rev-parse', 'HEAD').strip()}; "
-              f"merge-base={change.base}")
-        for check in CHECKS:
-            check(change, errors)
-    except GitError as e:
-        print(f"guardrails: {e}", file=sys.stderr)
-        return 2
+    for check in CHECKS:
+        check(change, errors)
     seen, unique = set(), []
     for e in errors:
         if str(e) not in seen:
@@ -2421,6 +2403,62 @@ def main():
     print(f"guardrails OK ({len(change.lua_files)} Lua files, "
           f"{len(change.added_lines)} added lines).")
     return 0
+
+
+def check_apply_scopes(head, package_base):
+    # The post-Apply caller verifies the same candidate before and after this run.
+    # Only resolutions from this invocation can share a result.
+    if git("rev-parse", "HEAD").strip() != head:
+        raise GitError("the post-Apply HEAD does not match the working tree")
+    default = default_base()
+    note = base_note(default)
+    if note:
+        print(f"guardrails: {note}", file=sys.stderr)
+
+    print(f"guardrails head: {head}")
+    scopes = {}
+    for label, ref in (("HEAD", head), ("ZIP", package_base), ("default", default)):
+        if not is_commit(ref):
+            raise GitError(f"{label} scope '{ref}' is not a commit")
+        effective = merge_base(ref, head)
+        print(f"guardrails scope: {label}={ref}; merge-base={effective}")
+        scopes.setdefault(effective, None)
+
+    result = 0
+    for effective in scopes:
+        print(f"guardrails checking merge-base={effective}")
+        result = max(result, run_checks(Change(effective, None, effective_base=effective)))
+    if git("rev-parse", "HEAD").strip() != head:
+        raise GitError("HEAD changed during post-Apply validation")
+    return result
+
+
+def main():
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(errors="backslashreplace")
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--base", default=None)
+    ap.add_argument("--head", default=None)
+    ap.add_argument("--apply-bases", nargs=2, metavar=("HEAD", "ZIP_BASE"),
+                    help="check the post-Apply working tree against HEAD, ZIP base and default")
+    args = ap.parse_args()
+    if args.apply_bases and (args.base is not None or args.head is not None):
+        ap.error("--apply-bases cannot be combined with --base or --head")
+    try:
+        if args.apply_bases:
+            return check_apply_scopes(*args.apply_bases)
+        base = args.base or default_base()
+        note = None if args.base else base_note(base)
+        if note:
+            print(f"guardrails: {note}", file=sys.stderr)
+        change = Change(base, args.head)
+        print(f"guardrails revisions: base={base}; "
+              f"head={args.head or 'working tree at ' + git('rev-parse', 'HEAD').strip()}; "
+              f"merge-base={change.base}")
+        return run_checks(change)
+    except GitError as e:
+        print(f"guardrails: {e}", file=sys.stderr)
+        return 2
 
 
 if __name__ == "__main__":
