@@ -8,10 +8,11 @@ run the read-only gate with the frozen native Git executable and Python runtime:
 ```
 
 The audit selects Windows PowerShell 5.1 from the Windows system directory or
-PowerShell 7 from `pwsh` on PATH on Linux (including Codex Cloud). It resolves
-and probes the executable before starting the audit. Use
-`--powershell <executable>` to override discovery with a compatible executable.
-A missing or incompatible executable blocks the audit. Provision PowerShell 7
+PowerShell 7 from `pwsh` on PATH on Linux (including Codex Cloud). Default
+discovery and probing run only when an incoming .pkgmeta delta needs parsing.
+An explicit `--powershell <executable>` is validated even on the fast path.
+Missing or incompatible PowerShell blocks any audit that needs the parser.
+The independent distribution gate retains its own PowerShell requirement. Provision PowerShell 7
 and expose `pwsh` on PATH in the persistent Codex Cloud environment setup so
 future sessions can run the audit without an override. Updates never install
 PowerShell.

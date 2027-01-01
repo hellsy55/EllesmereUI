@@ -170,7 +170,10 @@ merge commit; a fast-forward or no-op needing repair requires one approved
 correction commit. Do not publish, install, or begin the dependent Sync B while
 the correction is uncommitted or validation fails. After any accepted library
 stage, recheck manifests before its final review and publication. Finish with a
-second `fix` that reports zero changes and a successful `check`.
+read-only `check` on the exact final candidate and explicit destination. If it
+reports drift, use the controlled correction path, then check the corrected
+candidate again. Reuse a successful check only when it already covered that
+exact final candidate, target, policy and validator.
 
 ## Mandatory semantic audit
 
