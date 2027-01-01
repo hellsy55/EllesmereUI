@@ -39,9 +39,27 @@ missing/incompatible compiler prevents a complete validation; tests skipped for
 that reason do not count as a pass. Do not install tools or change machine PATH
 as part of validation.
 
-Git and Bash must be available. On Windows use Git for Windows Bash explicitly
-when needed. The locale extractor uses GNU grep, sed, sort, mktemp, wc, tr, cat,
-cmp and rm. An unavailable tool means inconclusive validation.
+Resolve [Git and Bash for the gate](../.agents/references/python-runtime.md#bash-and-native-exit-codes).
+The locale extractor uses GNU grep, sed, sort, mktemp, wc, tr, cat, cmp and rm.
+An unavailable tool means inconclusive validation.
+
+## Locale gate by route
+
+For normal updates and direct PR applications, verify the locale catalog when
+Lua, the catalog or extraction inputs are affected and retain any stricter
+gate required by the selected route. At the Launcher checkpoint verify the
+versioned extractor, catalog, locale workflow and test availability. Run the
+locale fixture when available and run the extractor in check mode. On a no-op
+inspect drift without writing. Regeneration requires an authorized candidate
+and a reviewed diff.
+
+In EUI Upstream Testing and PR Sandbox Testing, keep the selected route's
+mandatory checks for each applicable U, P or F candidate, including checks
+on a reconstructed commit ZIP. Use the verified revision's fixture when
+available and run the official extractor in check mode. Report pass, failure,
+inconclusive or not applicable per candidate, with commands and any relevant
+catalog counts. An upstream no-op or a pass on another candidate does not
+satisfy these gates.
 
 ## Check the final working tree
 

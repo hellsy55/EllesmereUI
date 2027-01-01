@@ -33,7 +33,19 @@ Origin: `refs/heads/main:refs/remotes/origin/main`, `refs/heads/new-features:ref
 
 With verified refs, compare the checkout's required guidance against the published Retail blobs when needed for the task. Include AGENTS.md, eui-update, python-runtime, this reference and each applicable skill/reference. For an incoming integration or correction, include the [impact review](upstream-feature-impact-review.md) and [decision record](semantic-decisions.md); load both and inspect branch-specific decisions from the frozen histories. Use native blob identities and inspect differing content. Read applicable target instructions again at transitions. Missing published guidance or a missing/materially obsolete checkout file blocks the affected workflow. Report paths, differences and the concrete recovery that needs authorization. Never copy individual guidance files or reset work to repair it. An audit may compare refs it can already verify and report freshness unproven when necessary.
 
-Keep the skill's ordering. Freeze the release before branch mutation, use verified origin refs for provisional ancestry and scope checks, record immutable selected delivery bases and complete branch-specific runtime and pre-integration gates. Respect the PTR-only Retail approval when Retail would change, including fast-forward, correction or publication. Main mirror synchronization alone requires no separate Retail approval. When an operational local branch is absent and needed, confirm its published source is eligible and all applicable authorization and preflight gates have passed. Then run `git branch --no-track <branch> refs/remotes/origin/<branch>` for that exact verified branch. Creation grants only preparation. Do not create PTR for Retail. Always determine that a workflow switch is compatible with managed work before switching. Continue with eui-update, and read [Cloud delivery](cloud-update-delivery.md) early to freeze bases and generate artifacts only at the existing completion stage.
+Keep the skill's ordering. Freeze the release before branch mutation, use verified origin refs for provisional ancestry and scope checks, record immutable selected delivery bases and complete branch-specific runtime and pre-integration gates. Respect the PTR-only Retail approval when Retail would change, including fast-forward, correction or publication. Main mirror synchronization alone requires no separate Retail approval. When an operational local branch is absent and needed, confirm its published source is eligible and all applicable authorization and preflight gates have passed. Then run `git branch --no-track <branch> refs/remotes/origin/<branch>` for that exact verified branch. Creation grants only preparation. Do not create PTR for Retail. Always determine that a workflow switch is compatible with managed work before switching. Continue with eui-update and the delivery base checkpoint below.
+
+## Freeze delivery bases
+
+Before the first branch mutation, freeze the full SHA of the verified
+committed starting state for each selected installable destination, including
+a verified origin ref used as a provisional starting point. Keep Retail and
+XPTR independent. Record the full and short SHA, subject and addon version
+when safely determinable. A mirror or auxiliary state cannot replace a delivery base.
+Preserve the base through fast-forwards, merges, corrections and library
+work. Defer [Cloud delivery](cloud-update-delivery.md) and the applicable ZIP
+sections to the completion gate. Testing and direct PR entry points keep
+their own bases and delivery rules.
 
 ## Cloud RTK details
 

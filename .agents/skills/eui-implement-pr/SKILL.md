@@ -29,7 +29,9 @@ On the final integrated tree, run
 `<python_runtime> -B .tools/options_layout.py --validate` and guardrails with
 the pinned runtimes before staged review, commit or publication. Missing runtime
 support or a failed check blocks the application workflow. Rerun the layout
-checkpoint after any conflict resolution, adaptation or library change.
+checkpoint after any conflict resolution, adaptation or library change. Follow
+the [locale gate](../../../.github/VALIDATION.md#locale-gate-by-route) for
+affected inputs and any stricter requirement of the selected entry point.
 
 After an approved application, stage only intended changes and show the root staged review. Use a single English imperative subject. Keep PR and upstream references in the review report.
 

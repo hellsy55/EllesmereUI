@@ -27,9 +27,9 @@ Before any checkout or merge, compare ancestry. If the planned sync needs a new 
 
 After the single successful fetch, retain a compact per-operation record: source/destination refs and SHAs, ancestry, and incoming count. If incoming exists, add the merge bases, changed paths/name-status, and prior source state as required by the semantic audit. `merge-base --is-ancestor` exit 0 proves ancestry, exit 1 means non-ancestry, and any other exit is an error; missing refs, failed fetches, and failed comparisons must never become no-op results. A true no-op skips integration diffs, merge and sync commits, but still validates manifests before publication and proceeds to the mode's remaining stages and checkpoints. A manifest repair follows the controlled correction path below and requires a scoped final semantic check. Refresh only facts affected by an actual mutation; do not fetch again without a specific reason that invalidates the snapshot.
 
-In confirmed Cloud, read [Cloud delivery](../../references/cloud-update-delivery.md)
-and capture the immutable bases of all selected delivery branches before any
-branch mutation.
+In confirmed Cloud, capture the selected immutable bases before branch
+mutation through [Cloud preflight](../../references/cloud-task-preflight.md#freeze-delivery-bases).
+Read the delivery procedure at its completion gate.
 
 ## Sync A: Retail from upstream
 
@@ -188,7 +188,7 @@ declines the optional online library check.
 
 Run the final semantic checkpoint on each actual integrated candidate after
 approved resolutions and corrections, with the applicable technical checks
-(including the locale check for affected keys or extraction inputs). Finish it
+(including the [locale gate](../../../.github/VALIDATION.md#locale-gate-by-route) for affected inputs and Launcher requirements). Finish it
 before staged review, commit approval, or publication, even when a clean merge
 or fast-forward needs no new commit. Recheck candidate changes, including an
 accepted library stage, at its own review gate. A later ancestry no-op does not
