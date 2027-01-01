@@ -110,3 +110,44 @@ and network access. Check these only at their relevant stage and reuse results.
 Only confirmed Cloud setup needs [Cloud preparation](cloud-svn.md).
 Normal updates never install tools. Only confirmed local Windows reaches the
 install checkpoint and loads `eui-install` for its menu.
+
+## Reuse evidence by input identity
+
+Keep a compact record in task context across approvals, branch transitions and
+compaction. Record the route, target, frozen refs and approvals, instruction
+blob IDs, and each completed gate with its command, input identity and result.
+At transitions verify the required instruction blobs and read changed or
+previously unread content directly from the verified revision.
+
+For candidate checks, bind results to the exact tree or snapshot bytes,
+including applicable index, untracked inputs, base, target, tool and policy
+identities. Reuse only the same check on proven identical relevant inputs.
+A working-tree result may support a staged review only when the checked inputs
+match the staged candidate and the check has the same scope. If identity
+cannot be established, rerun the affected check. Use native read-only Git
+with `--no-optional-locks` for staged inspection after recording identity.
+Avoid repeating fetches, staging or writing the same tree merely to resume.
+
+Keep distinct destination, source, candidate, archive reconstruction and
+consumer checks separate. In Testing, establish U, P and F independently as
+required by the selected route. This record never waives staged review,
+commit/subject reconfirmation, outgoing checks, approval or publication
+readback. An approval binds the exact proposed inputs and action.
+
+## Bash and native exit codes
+
+Resolve Bash only when the selected gate first needs it. On Windows, prefer
+the Git for Windows installation associated with the verified Git executable.
+Check its real `bin/bash.exe` and bundled `usr/bin` tools. Use an absolute
+path and the matching tool directories in the child process only, following
+the local applicator's discovery contract. WSL and a bare unresolved
+`bash.exe` are not substitutes. On other hosts resolve the available native
+Bash. Verify the utilities listed in [local validation](../../.github/VALIDATION.md)
+for locale extraction and reuse the pinned executable and tool paths.
+
+Pass literal arguments to native commands and retain the exit code and both
+streams. Use each command's documented status and diagnostics. For example,
+ancestry exit 1 means non-ancestry and other nonzero exits are errors.
+A Git line-ending warning on an otherwise successful command does not itself
+fail the gate. Whitespace errors, incomplete output and tool failures still
+require diagnosis. See [validation results](../../.github/VALIDATION.md#interpret-results-and-preserve-evidence).

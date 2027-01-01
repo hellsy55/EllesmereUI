@@ -2,13 +2,13 @@
 
 While a PTR target is listed in `pending_interface_targets` in `.tools/toc_policy.json`, withhold its installer and commit ZIPs. Use disposable staging only for validation.
 
-Load this reference for a normal EUI update in confirmed Codex Cloud. Read it
-and [incremental ZIP delivery](incremental-zip-delivery.md) before the first
-modification of any installable target to capture its initial state. For normal
-Cloud updates, the incremental delivery reference supplies only the shared
-installer naming, Retail v1 manifest, and shared safety and validation contracts. Its incremental ZIP
-and v2 commit ZIP rules apply to Local delivery and other workflows that
-explicitly require them. This delivery layer preserves
+Read this reference at the normal Cloud update delivery gate. Use the bases
+already frozen by [Cloud preflight](cloud-task-preflight.md#freeze-delivery-bases).
+Load the relevant parts of [ZIP delivery](incremental-zip-delivery.md) when
+selecting and verifying an eligible artifact. The shared naming, Retail v1
+manifest and safety rules apply here. Incremental delivery and commit ZIPs
+belong to routes that explicitly require them.
+
 [AGENTS.md](../../AGENTS.md) and the [update skill](../skills/eui-update/SKILL.md).
 Checkpoints, conflicts, approvals, merge semantics, libraries, and publication
 remain governed by the normal project workflow. Use the frozen `cloud`
@@ -23,16 +23,8 @@ update do not automatically receive ZIPs or an update summary.
 
 ## Immutable delivery base
 
-Before the first modification of installable state, identify the installable
-branch/state according to AGENTS.md and record its full SHA, short SHA, subject,
-and addon version when safely determinable. Preserve this state as the immutable
-delivery base. Auxiliary or mirror states may be recorded as needed by the
-workflow, but never replace the installable base.
-
-For EUI, Retail is `new-features`; PTR is `12.2-PTR-features`. Compare each
-selected branch's initial state with its final state. In Both mode, capture both
-bases before any modification and validate each branch independently. Never mix
-Retail and PTR in one ZIP.
+Use the recorded branch-specific base. Withhold delivery if its identity is
+unproven. Never substitute a later ref, mirror state or another destination.
 
 ## Complete installer ZIPs
 
