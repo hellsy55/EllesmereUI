@@ -404,7 +404,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn('fetch-depth: 0', workflow)
         skill = (ROOT / '.agents/skills/eui-update/SKILL.md').read_text(encoding='utf-8')
         for required in ('fix --target <destination-branch>', 'check --target <destination-branch>',
-                         'unmerged', 'immediately before every commit', 'no-op', 'second `fix`'):
+                         'unmerged', 'immediately before every commit', 'no-op', 'read-only `check` on the exact final candidate'):
             self.assertIn(required, skill)
 
     def test_packager_hash_and_boundary_fail_closed(self):

@@ -209,6 +209,8 @@ def audit(root, git, powershell, destination, source, retained=(), historical_po
         return {'status': 'no-op', 'fork': fork, 'incoming': incoming}
     if not output('diff', '--name-only', base, incoming, '--', '.pkgmeta'):
         return {'status': 'unchanged', 'base': base, 'fork': fork, 'incoming': incoming}
+    if powershell is None:
+        powershell = resolve_powershell()
     with tempfile.TemporaryDirectory(prefix='eui-pkgmeta-audit-') as temporary:
         temp = Path(temporary)
         env = os.environ.copy()
@@ -319,7 +321,7 @@ def main():
             raise ValueError('--git, --destination and --source are required for an audit')
         if not Path(args.git).is_absolute() or not Path(args.git).is_file():
             raise ValueError('Native Git must be an existing absolute path')
-        powershell = resolve_powershell(args.powershell)
+        powershell = resolve_powershell(args.powershell) if args.powershell is not None else None
         report = audit(args.root.resolve(), args.git, powershell, args.destination, args.source,
                        args.retain_ignore, args.historical_policy)
         text = json.dumps(report, indent=2)
