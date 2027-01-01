@@ -5975,6 +5975,8 @@ local function ShowSpellPicker(anchorFrame, barKey, slotIndex, excludeSet, onSel
         -- Size and show
         local editorRows, points = {}, {}
         local function SaveLayoutObject(object)
+            -- Parked pool objects keep their old anchors and fields until reacquired.
+            if EllesmereUI._Pool.IsIdle(object) then return end
             local count = object.GetNumPoints and object:GetNumPoints() or 0
             if count == 0 then return end
             local saved, topY = {}, nil
@@ -5985,12 +5987,14 @@ local function ShowSpellPicker(anchorFrame, barKey, slotIndex, excludeSet, onSel
                     topY = y
                 end
             end
-            if topY then points[#points + 1] = { object = object, anchors = saved, y = topY } end
+            if topY then
+                points[#points + 1] = { object = object, anchors = saved, y = topY }
+                if object._cdmTtsEditor then editorRows[#editorRows + 1] = object end
+            end
         end
         local children = { inner:GetChildren() }
         for _, child in ipairs(children) do
             SaveLayoutObject(child)
-            if child._cdmTtsEditor then editorRows[#editorRows + 1] = child end
         end
         local regions = { inner:GetRegions() }
         for _, region in ipairs(regions) do SaveLayoutObject(region) end
