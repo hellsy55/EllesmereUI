@@ -3226,6 +3226,7 @@ local FULL_EXPORT_EXCLUDED = {
     communityHidden       = true, -- Friends Online tooltip: communities unticked, by this account's club ids
     kickMarkers           = true, -- Kick Tracker: the group's announced markers of one instance
     loadoutManager        = true, -- Loadout Manager's General settings (its loadouts are in the character roster, never exported)
+    talentBuilds          = true, -- Talent Builds: those loadouts name builds by ID, so another account's would stand in; Export Build shares one
     dataBarsGold          = true, -- legacy gold keys: on disk until Bags or
     characterGold         = true, -- DataBars loads and absorbs them
     warbandGold           = true,
@@ -6883,15 +6884,18 @@ function EllesmereUI:ShowImportPopup(onImport, title, subtitle, opts)
     local dimmer, editBox, refreshHeight
     if kept then
         dimmer, editBox, refreshHeight = kept.dimmer, kept.editBox, kept.refreshHeight
+        kept.onImport = onImport -- a kept popup answers its latest caller
         editBox:SetText("")
     else
+        local entry = { onImport = onImport }
         dimmer, editBox, refreshHeight = BuildStringPopup(
             title or "Import Profile",
             subtitle or "Paste an EllesmereUI profile string below",
             false,
-            function(str) if onImport then onImport(str) end end,
+            function(str) if entry.onImport then entry.onImport(str) end end,
             opts.confirmLabel or "Import", opts.rawPaste)
-        if key then keptImportPopups[key] = { dimmer = dimmer, editBox = editBox, refreshHeight = refreshHeight } end
+        entry.dimmer, entry.editBox, entry.refreshHeight = dimmer, editBox, refreshHeight
+        if key then keptImportPopups[key] = entry end
     end
 
     EllesmereUI._MarkPanelPrompt(dimmer, opts)

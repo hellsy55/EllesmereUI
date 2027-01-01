@@ -139,6 +139,7 @@ local defaults = {
             btnRowPosition       = "blUp",   -- blUp = original corner + direction
             btnRowSpacing        = 0,
             btnRowDistance       = 0,
+            btnRowWrap           = false,    -- Wrap Buttons: a row longer than the map's edge starts a new row
             flyoutGrowDir        = "auto",   -- Grow Tooltip/Popup: auto/up/down/left/right
             flyoutAutoClose      = false,    -- Flyout Auto Close (Addon Compartment, M+ Portals)
             flyoutAutoCloseTime  = 3,        -- its delay in seconds once the mouse leaves

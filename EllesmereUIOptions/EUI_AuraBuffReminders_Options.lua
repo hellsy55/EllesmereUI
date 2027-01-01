@@ -308,6 +308,7 @@ initFrame:SetScript("OnEvent", function(self)
     end
 
     local _eabrHeaderBaseH = 0
+    local _nameRow = {}  -- UpdatePreviewHeader's scratch list, reused
 
     local function UpdatePreviewHeader()
         if not _previewIcons or #_previewIcons == 0 then return end
@@ -371,6 +372,13 @@ initFrame:SetScript("OnEvent", function(self)
             end
 
             btn:Show()
+        end
+
+        -- Long names wrap as on the live row.
+        if _G._EABR_FitRowNames then
+            wipe(_nameRow)
+            for i, pIcon in ipairs(_previewIcons) do _nameRow[i] = pIcon.frame end
+            _G._EABR_FitRowNames(_nameRow, sz + spacing, d)
         end
 
         -- Recalculate total preview height: hardcoded 80px
@@ -2405,12 +2413,20 @@ initFrame:SetScript("OnEvent", function(self)
                       local d = DDB(); if not d then return end; d.opacity = v
                       RefreshAll(); UpdatePreviewHeader()
                   end }
+            local resourceCfg = { type="toggle", text="Low Resource Coloring",
+              tooltip="Colors a reminder blue while you can't afford to cast it.",
+              getValue=function() local d = DDB(); return d and d.resourceTint == true end,
+              setValue=function(v)
+                  local d = DDB(); if not d then return end; d.resourceTint = v
+                  RefreshAll()
+              end }
             if abrDesc then
                 local rowGlow
                 rowGlow, h = W:DualRow(parent, y, GO.DropdownSpec(abrDesc, "Glow Type"), opacityCfg);  y = y - h
                 GO.AttachInline(rowGlow._leftRegion, abrDesc)
+                _, h = W:DualRow(parent, y, resourceCfg, EllesmereUI.BlankRowCfg());  y = y - h
             else
-                _, h = W:DualRow(parent, y, opacityCfg, EllesmereUI.BlankRowCfg());  y = y - h
+                _, h = W:DualRow(parent, y, opacityCfg, resourceCfg);  y = y - h
             end
         end
 

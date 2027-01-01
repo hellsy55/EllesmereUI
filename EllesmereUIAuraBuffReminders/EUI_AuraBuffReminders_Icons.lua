@@ -367,6 +367,36 @@ function EABR.GetIconTextOverlay(f)
     return overlay
 end
 
+-- A hidden name takes no room, nor does one whose width cannot be read.
+-- The game's width includes padding, so names that just fit still show a gap.
+local function NameWidth(f)
+    local w = f._text:IsShown() and f._text:GetUnboundedStringWidth() or 0
+    return I.isSecret(w) and 0 or w
+end
+
+-- A name that would touch its neighbour's is held to its own slot: it wraps
+-- (two lines unless lines says more), or is cut when it sits on the icon.
+function EABR.FitRowNames(row, pitch, p, lines)
+    if not p.showText then return end
+    local anchor = p.textAnchor
+    local beside = anchor == "LEFT" or anchor == "RIGHT"
+    for i, f in ipairs(row) do
+        local w, fit = NameWidth(f), false
+        if beside then
+            fit = w > pitch and #row > 1
+        elseif w > pitch then
+            local prev, nxt = row[i - 1], row[i + 1]
+            fit = (prev and w + NameWidth(prev) > 2 * pitch)
+                or (nxt and w + NameWidth(nxt) > 2 * pitch)
+        end
+        f._text:SetWidth(fit and pitch or 0)
+        if fit then
+            f._text:SetWordWrap(anchor ~= "CENTER")
+            f._text:SetMaxLines(lines or 2)
+        end
+    end
+end
+
 local function BuildCombatIcon(name)
     local f = CreateFrame("Frame", name, combatAnchor)
     f:SetSize(ICON_SIZE, ICON_SIZE)
@@ -499,6 +529,7 @@ local function ShowCombatIcon(m)
     EABR.ApplyEatingVisual(f, m)
     EABR.ApplyIconExpiry(f, m)
     EABR.ApplyIconTooltipData(f, m)
+    EABR.ApplyResourceTint(f, m)
     EABR.ApplyIconQuality(f, (not m.isEating) and m.qualityAtlas or nil)
     if m.groupTotal then
         EABR.ApplyIconGroupCoverage(f, m.groupHave, m.groupTotal)
@@ -570,6 +601,8 @@ local function PaintHunterTargetIcon(f, entry)
     s.scale = scale
 end
 
+local _nameRow = {}  -- LayoutCombatIcons' scratch list, reused
+
 -- Left-aligned from the anchor's left edge; Grow Left right-aligns from its
 -- right edge instead. Slot 0 is reserved while the provider secure button is
 -- shown, and stays reserved after a mid-combat hide until the OOC park -- its
@@ -600,6 +633,10 @@ local function LayoutCombatIcons()
         f:SetPoint(pt, combatAnchor, pt, xOff + (i-1)*(sz+spacing), 0)
         if f._hunterTracking then PaintHunterTargetIcon(f, f._hunterTracking) end
     end
+    wipe(_nameRow)
+    if EABR._providerCastVisible then _nameRow[1] = EABR._providerCastBtn end
+    for _, f in ipairs(combatActiveIcons) do _nameRow[#_nameRow + 1] = f end
+    EABR.FitRowNames(_nameRow, sz + spacing, p)
 end
 
 -------------------------------------------------------------------------------
@@ -680,6 +717,7 @@ local function ShowCursorIcon(iconIdx, m)
     EABR.ApplyEatingVisual(f, m)
     EABR.ApplyIconExpiry(f, m)
     EABR.ApplyIconTooltipData(f, m)
+    EABR.ApplyResourceTint(f, m)
     EABR.ApplyIconQuality(f, (not m.isEating) and m.qualityAtlas or nil)
     if m.groupTotal then
         EABR.ApplyIconGroupCoverage(f, m.groupHave, m.groupTotal)
@@ -711,6 +749,7 @@ local function LayoutCursorIcons()
         f:ClearAllPoints()
         f:SetPoint("CENTER", cursorAnchor, "CENTER", startX + (i-1)*(sz+spacing), 0)
     end
+    EABR.FitRowNames(cursorActiveIcons, sz + spacing, p)
 end
 
 -------------------------------------------------------------------------------
@@ -861,6 +900,7 @@ function EABR.SetProviderCastCombatVisible(visible, m)
     local spellID = m.spellID or EABR._providerCastSpell
     btn._icon:SetTexture(m.texture or Tex(spellID) or 134400)
     EABR.ApplyIconTooltipData(btn, m)
+    EABR.ApplyResourceTint(btn, m, EABR._providerCastSpell)
     local p = db and db.profile and db.profile.display
     if p and p.showText then
         local tc = p.textColor or DEFAULT_TEXT_COLOR
@@ -1417,6 +1457,68 @@ function EABR.FvUpdateStatItemCooldowns()
     if InCombat() then return end
     for _, btn in ipairs(activeIcons) do
         if btn._cooldownItemID then EABR.UpdateIconItemCooldown(btn, btn._cooldownItemID) end
+    end
+end
+
+-- Low Resource Coloring: the icon of a spell the player lacks the power to cast
+-- turns the action bars' blue. Registered only while such an icon is shown.
+do
+    local tracked = {}
+    local watch = CreateFrame("Frame")
+
+    local function Paint(f, short)
+        if (f._resourceTinted or false) == short then return end
+        if short then
+            local r, g, b, a = f._icon:GetVertexColor()
+            if I.isSecret(r) or I.isSecret(g) or I.isSecret(b) or I.isSecret(a) then return end
+            f._resourceColor = { r, g, b, a }
+            f._icon:SetVertexColor(0.5, 0.5, 1.0, a)
+        elseif f._resourceColor then
+            f._icon:SetVertexColor(unpack(f._resourceColor))
+            f._resourceColor = nil
+        end
+        f._resourceTinted = short
+    end
+
+    local function Update(f, spellID)
+        local _, noPower = C_Spell.IsSpellUsable(spellID)
+        Paint(f, not I.isSecret(noPower) and noPower == true)
+    end
+
+    watch:SetScript("OnEvent", function(self)
+        for f, spellID in pairs(tracked) do
+            -- Faded secure buttons stay shown at alpha 0 in combat.
+            if f:IsShown() and f:GetAlpha() > 0 then
+                Update(f, spellID)
+            else
+                Paint(f, false)
+                tracked[f] = nil
+            end
+        end
+        if not next(tracked) then self:UnregisterAllEvents() end
+    end)
+
+    function EABR.ApplyResourceTint(f, m, castSpell)
+        local p = db and db.profile.display
+        local spellID
+        if p and p.resourceTint and C_Spell.IsSpellUsable and not m.isEating then
+            if m.mode == "spell" then
+                spellID = castSpell or m.spellID
+            elseif m.mode == "macro" then
+                spellID = castSpell
+            end
+        end
+        if I.isSecret(spellID) or type(spellID) ~= "number" or spellID <= 0 then spellID = nil end
+        tracked[f] = spellID
+        if not spellID then
+            Paint(f, false)
+            if not next(tracked) then watch:UnregisterAllEvents() end
+            return
+        end
+        Update(f, spellID)
+        watch:RegisterEvent("SPELL_UPDATE_USABLE")
+        -- SPELL_UPDATE_USABLE alone misses changes of some resources.
+        watch:RegisterUnitEvent("UNIT_POWER_UPDATE", "player")
     end
 end
 
