@@ -1,6 +1,6 @@
 ## Interface: 120107, 16001
 ## Title: |cff0cd29fEllesmereUI|r Options
-## Category: |cff0cd29fEllesmere|rUI
+## Category: |cff0cd29fEllesmereUI|r
 ## Group: EllesmereUI
 ## Notes: EllesmereUI settings panel. Loads on demand when you open EllesmereUI options.
 ## Author: Ellesmere

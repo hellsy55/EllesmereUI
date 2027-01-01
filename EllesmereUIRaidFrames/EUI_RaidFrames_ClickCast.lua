@@ -300,11 +300,24 @@ local function GetClickCastDB()
     return cc
 end
 
--- Exposed for EllesmereUI._RunConflictCheck: true when click-casting is enabled.
--- Read on demand at login only; not kept live-updated.
-_G._ERF_IsHoverCastEnabled = function()
+local function ClickCastActive(cc)
+    if not (cc and cc.enabled) or C_AddOns.IsAddOnLoaded("Clique") then return false end
+    local character = EllesmereUI.CharEntry()
+    return not character or character.clickCastChoice ~= "clique"
+end
+
+_G._ERF_ClickCastChoicePending = function()
     local cc = GetClickCastDB()
-    return (cc and cc.enabled) or false
+    local character = EllesmereUI.CharEntry()
+    return cc and cc.enabled and (not character or character.clickCastChoice ~= "clique")
+end
+
+_G._ERF_ChooseClickCast = function(useHoverCast)
+    local character = EllesmereUI.CharEntry(true)
+    if not character then return false end
+    character.clickCastChoice = useHoverCast and "hovercast" or "clique"
+    if EllesmereUI.RefreshPage then EllesmereUI:RefreshPage() end
+    return true
 end
 
 -- The namespaced lookups (the legacy globals are not registered on WoW
@@ -572,7 +585,7 @@ end
 -- master enable toggle.
 local function GetActiveBindings()
     local cc = GetClickCastDB()
-    if not cc or not cc.enabled then return {} end
+    if not ClickCastActive(cc) then return {} end
     local result, usedKeys, specBindings = {}, {}, {}
     for _, b in ipairs(GetSpecBindings()) do
         if IsBindingActive(b) and b.key and MatchesGroupCtx(b) then
@@ -613,7 +626,7 @@ local watchCommandDemon = false
 local function ComputeKnownSignature()
     watchCommandDemon = false
     local cc = GetClickCastDB()
-    if not cc or not cc.enabled then return "" end
+    if not ClickCastActive(cc) then return "" end
     wipe(sigParts)
     local hasDispel = false
     for _, b in ipairs(GetSpecBindings()) do
@@ -1908,7 +1921,7 @@ local function GetClickDirection()
     -- Down-click only applies while enabled; disabled must stay "AnyUp" so
     -- right-click fires on the up-stroke like Blizzard's default (a down-stroke
     -- togglemenu would open then instantly dismiss on the trailing up event).
-    return (cc and cc.enabled and cc.downClick) and "AnyDown" or "AnyUp"
+    return (ClickCastActive(cc) and cc.downClick) and "AnyDown" or "AnyUp"
 end
 
 -- The unbound-click defaults under click casting. A unit button is created with
@@ -2053,7 +2066,7 @@ local function DoRegisterFrame(frame)
     -- Hard guarantee: while disabled, ZERO frames touched (no RegisterForClicks/
     -- WrapScript/attribute writes) -- clicks never change unless the user enables.
     local cc = GetClickCastDB()
-    if not (cc and cc.enabled) then return end
+    if not ClickCastActive(cc) then return end
     -- No early-out on registeredFrames[frame]: re-registration MUST re-apply click
     -- attributes. EUI frames first register mid-spawn (via oUF's ClickCastFrames add);
     -- SetupUnitMenu then re-attaches the secure menu (AttachSecureUnitMenu wipes type2
@@ -2289,7 +2302,7 @@ function ns.CC_RegisterFrame(frame)
     -- Records ownership (for a later enable) without touching click behavior.
     ownedFrames[frame] = true
     local cc = GetClickCastDB()
-    if not (cc and cc.enabled) then
+    if not ClickCastActive(cc) then
         -- OFF: defer to any other consumer via the global ClickCastFrames table
         -- without touching click attributes, so right-click stays Blizzard-default.
         AddFrameToClickCast(frame)
@@ -2310,7 +2323,7 @@ local function RegisterExternalFrame(frame)
     local cc = GetClickCastDB()
     -- Only touches external/Blizzard frames when BOTH enabled and allFrames
     -- (externalFrames already recorded the frame, so enabling later picks it up).
-    if not cc or not cc.enabled or not cc.allFrames then return end
+    if not ClickCastActive(cc) or not cc.allFrames then return end
     if InCombatLockdown() then tinsert(regQueue, frame); return end
     DoRegisterFrame(frame)
 end
@@ -2868,7 +2881,7 @@ local blizzHookInstalled = false
 -- Assigns to the forward-declared upvalue above (so CC_SetAllFrames can call it).
 function RegisterBlizzardFrames()
     local cc = GetClickCastDB()
-    if not (cc and cc.enabled and cc.allFrames) then return end
+    if not (ClickCastActive(cc) and cc.allFrames) then return end
     local blizzNames = {
         "PlayerFrame", "TargetFrame", "TargetFrameToT",
         "FocusFrame", "FocusFrameToT", "PetFrame",
@@ -2929,7 +2942,12 @@ end
 function ns.CC_SetEnabled(enabled)
     local cc = GetClickCastDB()
     if not cc then return end
+    if enabled and C_AddOns.IsAddOnLoaded("Clique") then return end
     cc.enabled = enabled
+    local character = EllesmereUI.CharEntry()
+    if enabled and character and character.clickCastChoice == "clique" then
+        character.clickCastChoice = nil
+    end
     if not ccInitialized then return end
     if InCombatLockdown() then pendingSetEnabled = enabled; pendingApply = true; return end
     if enabled then
@@ -2980,7 +2998,7 @@ local function ReapplyWhenSpecReady()
     -- Spec not ready: only start the readiness poll when enabled -- a disabled
     -- install has nothing to re-apply, so polling would be idle cost otherwise.
     local cc = GetClickCastDB()
-    if not (cc and cc.enabled) then return end
+    if not ClickCastActive(cc) then return end
     if specReadyTicker then return end
     local tries = 0
     specReadyTicker = C_Timer.NewTicker(0.25, function(t)
@@ -3008,7 +3026,7 @@ local function OnCCEvent(self, event)
             pendingSetEnabled = nil
             ns.CC_SetEnabled(v)
         end
-        local enabled = cc and cc.enabled
+        local enabled = ClickCastActive(cc)
         local allF = cc and cc.allFrames
         for _, frame in ipairs(regQueue) do
             -- Never register while disabled (DoRegisterFrame also self-gates).
@@ -3060,14 +3078,6 @@ end
 function ns.CC_Init()
     if ccInitialized then return end
     if not ns.db then return end
-    -- Clique binds clicks on the same frames: while it is loaded, click-casting
-    -- is switched off before anything registers (the options toggle then
-    -- reads off and stays locked until Clique is disabled).
-    local ccDB = GetClickCastDB()
-    if ccDB and ccDB.enabled and C_AddOns.IsAddOnLoaded("Clique") then
-        ccDB.enabled = false
-    end
-
     -- StateTemplate (not BaseTemplate): only it carries the OnAttributeChanged script
     -- (SecureHandler_StateOnAttributeChanged) that dispatches "_onstate-<id>" -- under
     -- BaseTemplate the driver would write the state but nothing listens, so hovercast
@@ -3127,7 +3137,7 @@ function ns.CC_Init()
     -- nothing, so clicks stay Blizzard-default. Enabling later runs the same
     -- sweep via CC_SetEnabled.
     local cc = GetClickCastDB()
-    if cc and cc.enabled then
+    if ClickCastActive(cc) then
         SetupClickCastFramesHook()
         for _, frame in ipairs(regQueue) do DoRegisterFrame(frame) end
         wipe(regQueue)
@@ -4865,23 +4875,18 @@ function ns.CC_BuildPage(pageName, parent, yOffset)
         centerY = centerY - secH
     end
 
-    -- Row 1: Enable Click Casting (everything else gates on it). Locked while a
-    -- conflicting click-cast addon is loaded (checked below) -- both would bind
-    -- clicks on the same frames. That addon's loaded state can't change without
-    -- a /reload, so this one-time check is authoritative for the session. Only
-    -- an off toggle locks (CC_Init switches it off at login): one that still
-    -- reads on stays clickable, so it can always be turned off.
+    -- Row 1: reflect runtime availability while Clique owns clicks.
     do
         local row = MakeRow(centerY)
         local lbl = RowLabel(row, "Enable Click Casting")
         local pill = RowToggle(row,
-            function() return cc.enabled end,
+            function() return ClickCastActive(cc) end,
             function(v)
                 UndoStep("Enable Click Casting", nil, function() ns.CC_SetEnabled(v) end,
                     function() ns.CC_SetEnabled(cc.enabled) end)
                 EllesmereUI:RefreshPage(true)
             end)
-        if not cc.enabled and C_AddOns.IsAddOnLoaded("Clique") then
+        if C_AddOns.IsAddOnLoaded("Clique") then
             lbl:SetAlpha(0.4)
             pill:SetAlpha(0.3)
             pill:SetScript("OnClick", nil)  -- non-interactive while the other addon owns clicks
@@ -5411,7 +5416,7 @@ function ns.CC_BuildPage(pageName, parent, yOffset)
     -- Click-casting off: whole UI gates on Enable. Sidebars dim to 60% alpha +
     -- swallow clicks via a black overlay; center's gated body dims + blocks
     -- clicks (the Enable row itself stays interactive on centerFrame above).
-    if not cc.enabled then
+    if not ClickCastActive(cc) then
         for _, sb in ipairs({ leftOuter, rightOuter }) do
             sb:SetAlpha(0.6)
             local ov = CreateFrame("Frame", nil, root)

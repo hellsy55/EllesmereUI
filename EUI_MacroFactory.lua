@@ -686,6 +686,61 @@ local function HasFreeMacroSlot()
     return false
 end
 
+-- The Focus Marker window (Mythic+ Tools): the Set Focus macro's marker (1-8)
+-- and whether Auto Mark is on, and a move to another marker. setUp: turns Auto
+-- Mark on, and makes the macro where there is none.
+function EllesmereUI.GetFocusMacroMarker()
+    local factory = EllesmereUIDB and EllesmereUIDB.macroFactory
+    local db = factory and factory.EUI_Focus
+    return db and FOCUS_MARK_COORDS[db.markIcon] and db.markIcon or nil, db and db.autoMark == true
+end
+
+local function FocusDefinition()
+    for i = 1, #GENERAL_DEFS do
+        if GENERAL_DEFS[i].name == "EUI_Focus" then return GENERAL_DEFS[i] end
+    end
+end
+
+function EllesmereUI.FocusMacroState()
+    local def = FocusDefinition()
+    local idx = GetMacroIndexByName(def.name)
+    if idx == 0 then return "missing" end
+    local factory = EllesmereUIDB and EllesmereUIDB.macroFactory
+    local name, _, body = GetMacroInfo(idx)
+    if idx > MAX_ACCOUNT_MACROS or name ~= def.name
+        or body ~= BuildMacroBody(def, factory and factory[def.name] or {}) then
+        return "custom"
+    end
+    return "managed", idx
+end
+
+function EllesmereUI.SetFocusMacroMarker(mark, setUp)
+    if InCombatLockdown() or not FOCUS_MARK_COORDS[mark] then return false end
+    local state, idx = EllesmereUI.FocusMacroState()
+    if state == "custom" or (state == "missing" and not (setUp and HasFreeMacroSlot())) then return false end
+
+    local def = FocusDefinition()
+    local factory = EllesmereUIDB and EllesmereUIDB.macroFactory
+    local saved = factory and factory[def.name]
+    local settings = {}
+    for key, value in pairs(saved or {}) do settings[key] = value end
+    if not setUp and settings.autoMark ~= true then return false end
+    settings.markIcon = mark
+    if setUp then settings.autoMark = true end
+    local body = BuildMacroBody(def, settings)
+    if not body then return false end
+
+    if state == "missing" then
+        idx = CreateMacro(def.name, ResolveMacroIcon(def), body, nil)
+    elseif select(3, GetMacroInfo(idx)) ~= body then
+        EditMacro(idx, nil, nil, body)
+    end
+    if not idx or idx == 0 or select(3, GetMacroInfo(idx)) ~= body then return false end
+    local db = GetMacroDB(def.name)
+    db.markIcon, db.autoMark = mark, settings.autoMark
+    return true
+end
+
 function EllesmereUI.BuildMacroFactory(parent, startY, PP)
     -- The options frame pool: this file is resident, and the options addon
     -- (whose Quality of Life page is the only caller of this builder) fills

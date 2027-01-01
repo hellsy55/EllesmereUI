@@ -664,6 +664,7 @@ EllesmereUI.RegisterSyncExclusions("EllesmereUIMythicTimer", {
     "scale",
     "frameWidth",
     "kickTracker.barPos",
+    "kickTracker.windowPos",
     "tsb.pos",
     "tfb.target.pos", "tfb.focus.pos",
     "runSummary.position",

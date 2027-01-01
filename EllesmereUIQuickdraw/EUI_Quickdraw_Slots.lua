@@ -386,6 +386,8 @@ do
           exists = function() return ToggleWorldMap ~= nil end,
           label = { "WORLD_MAP", "WORLDMAP_BUTTON" }, default = "Map" },
         { key = "bags",        icon = ART .. "menu-bags.png",
+          -- Blizzard's own bag buttons, so the bags open untainted; fire covers what they cannot.
+          macro = EllesmereUI.BagClickMacro,
           fire = function() if ToggleAllBags then ToggleAllBags() end end,
           exists = function() return ToggleAllBags ~= nil end,
           label = { "BAGSLOTTEXT", "INVENTORY_TOOLTIP" }, default = "Bags" },
@@ -417,6 +419,13 @@ do
           end,
           exists = function() return GameMenuFrame_Show ~= nil end,
           label = "MAINMENU_BUTTON",            default = "Game Menu" },
+        -- Mythic+ Tools' Focus Marker window (EUI_MythicTimer_FocusMarker.lua),
+        -- while that module is loaded. Ours, so it opens in combat too.
+        -- The icon is the Set Focus macro's (EUI_MacroFactory.lua).
+        { key = "focusmarker", icon = 236203, minor = true,
+          fire = function() EllesmereUI.ToggleFocusMarker() end,
+          exists = function() return EllesmereUI.ToggleFocusMarker ~= nil end,
+          label = {},                           default = "Focus Marker" },
         { key = "shop",        icon = ART .. "menu-shop.png", minor = true,
           button = "StoreMicroButton",
           label = "BLIZZARD_STORE",             default = "Shop" },
@@ -490,6 +499,7 @@ do
 
     -- The macro a panel entry fires, or nil for the ones FireInsecure takes.
     ns.PanelMacro = function(def)
+        if def and def.macro then return def.macro() end
         local name = PanelButton(def)
         return name and ("/click " .. name) or nil
     end
