@@ -1160,6 +1160,8 @@ function SetEventsEnabled(on)
         -- Re-resolve player-facing indexes after outfits change order.
         EQD:RegisterEvent("TRANSMOG_OUTFITS_CHANGED", RequestPush)
         EQD:RegisterEvent("EQUIPMENT_SETS_CHANGED", RequestPush)
+        -- The Bags entry's macro presses different buttons for combined and separate bags.
+        EQD:RegisterEvent("USE_COMBINED_BAGS_CHANGED", RequestPush)
         -- Which world markers are down, for a menu that is open while they
         -- move. That is SOMEBODY ELSE's doing: firing an entry closes the menu,
         -- so the presser never sees their own pip change. It is worth the one
@@ -1230,6 +1232,7 @@ function SetEventsEnabled(on)
         EQD:UnregisterEvent("UNIT_PET")
         EQD:UnregisterEvent("TRANSMOG_OUTFITS_CHANGED")
         EQD:UnregisterEvent("EQUIPMENT_SETS_CHANGED")
+        EQD:UnregisterEvent("USE_COMBINED_BAGS_CHANGED")
         EQD:UnregisterEvent("RAID_TARGET_UPDATE")
         EQD:UnregisterEvent("UNIT_SPELLCAST_SUCCEEDED")
     end

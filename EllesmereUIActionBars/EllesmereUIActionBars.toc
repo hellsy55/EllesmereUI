@@ -1,6 +1,6 @@
 ## Interface: 120200, 16001
 ## Title: |cff0cd29fEllesmereUI|r Action Bars
-## Category: |cff0cd29fEllesmere|rUI
+## Category: |cff0cd29fEllesmereUI|r
 ## Group: EllesmereUI
 ## Notes: Modern action bars built for performance and clarity.
 ## Author: Ellesmere

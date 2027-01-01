@@ -1,6 +1,6 @@
 ## Interface: 120200, 16001
 ## Title: |cff0cd29fEllesmereUI|r AuraBuff Reminders
-## Category: |cff0cd29fEllesmere|rUI
+## Category: |cff0cd29fEllesmereUI|r
 ## Group: EllesmereUI
 ## Notes: Simple raid buff, auras, consumables and talent reminders.
 ## Author: Ellesmere

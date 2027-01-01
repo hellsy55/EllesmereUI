@@ -667,7 +667,12 @@ local function FireInsecure(slot)
         -- Only the panels ResolveAction had no micro button for. Out of combat
         -- only, which is the game's rule rather than ours: an insecure
         -- ShowUIPanel is refused in a fight, and it refuses it quietly.
-        ns.PanelFire(ns.PanelDef(slot))
+        -- A refused Blizzard bag click must not be retried from addon code.
+        local panel = ns.PanelDef(slot)
+        if not (panel and panel.key == "bags"
+            and (InCombatLockdown() or EllesmereUI.UsesBlizzardBagClicks())) then
+            ns.PanelFire(panel)
+        end
 
     elseif slot.kind == "spec" or slot.kind == "dynamicspec" then
         local index = SpecIndexFor(slot)
