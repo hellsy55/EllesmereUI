@@ -158,6 +158,37 @@ local function DeleteGroupMessage(gkey, groupName)
     return text
 end
 
+local TBB_SHARED_STYLE = { "width", "height", "verticalOrientation", "strata" }
+
+-- Only a delete step reconciles its restored bar with changes to its group.
+local function TBBDeleteSettle(bar)
+    local group = ns.TBBBarGroupID(bar)
+    if group == 0 then return end
+    local peer, previous = nil, {}
+    for _, member in ipairs(ns.GetTrackedBuffBars().bars) do
+        if member ~= bar and ns.TBBBarGroupID(member) == group then
+            peer = member
+            break
+        end
+    end
+    if not peer then return end
+    for _, key in ipairs(TBB_SHARED_STYLE) do previous[key] = peer[key] end
+    return function(side)
+        for _, member in ipairs(ns.GetTrackedBuffBars().bars) do
+            if member == peer and ns.TBBBarGroupID(member) == group then
+                for _, key in ipairs(TBB_SHARED_STYLE) do
+                    if side == "new" then
+                        previous[key] = peer[key]
+                    elseif ns.TBBBarGroupID(bar) == group and peer[key] ~= previous[key] then
+                        bar[key] = peer[key]
+                    end
+                end
+                return
+            end
+        end
+    end
+end
+
 local function InitBuffBarsPage(PP, DB, Refresh, FONT_PATH, GetCDMOptOutline, GateBlizzardOnly, PAGE_BUFF_BARS)
     ---------------------------------------------------------------------------
     --  Buff Bars page: per-bar tracked buff bars with individual settings
@@ -3108,7 +3139,7 @@ local function InitBuffBarsPage(PP, DB, Refresh, FONT_PATH, GetCDMOptOutline, Ga
                                         break
                                     end
                                 end
-                            end),
+                            end, function() return TBBDeleteSettle(b) end),
                         })
                     end)
 
