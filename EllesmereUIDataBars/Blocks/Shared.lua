@@ -408,7 +408,7 @@ end
 -- (EllesmereUI.BagClickMacro). Everything else goes to the button's own OnClick.
 local function EnsureBagClick(inst, button)
     if inst._bagClick or inst._dead or InCombatLockdown() or not EllesmereUI.BagClickMacro() then return end
-    local cover = CreateFrame("Button", nil, button, "SecureActionButtonTemplate")
+    local cover = CreateFrame("Button", "EWB_BAGS_" .. inst.key, button, "SecureActionButtonTemplate")
     inst._bagClick = cover
     cover:SetAllPoints(button)
     cover:SetAttribute("useOnKeyDown", false)

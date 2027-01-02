@@ -331,17 +331,26 @@ local function InitBuffBarsPage(PP, DB, Refresh, FONT_PATH, GetCDMOptOutline, Ga
     -- the spec's tracking bar data and the Unlock Mode links a delete re-keys
     -- by bar index; undo and redo rebuild the bars. TbbStep(label, tag, fn)
     -- returns fn wrapped in that step (tag: as EllesmereUI._UndoDo's).
-    local TbbStep = EllesmereUI._UndoAction(function() return _tbbDDBtn end,
-        EllesmereUI._UndoUnlockRoot(function()
-            local key = ns.GetActiveSpecKey and ns.GetActiveSpecKey()
-            local sp = key and ns.GetActiveSpecProfiles and ns.GetActiveSpecProfiles()
-            return sp and sp[key]
-        end),
-        function()
-            -- Undo and redo skip selecting a bar the page already shows, but its index may have moved.
-            _tbbReselect()
-            ns.BuildTBBOnAnchors()
-        end)
+    local function SpecStore()
+        local key = ns.GetActiveSpecKey and ns.GetActiveSpecKey()
+        local sp = key and ns.GetActiveSpecProfiles and ns.GetActiveSpecProfiles()
+        return sp and sp[key]
+    end
+    local TbbRoot = EllesmereUI._UndoUnlockRoot(SpecStore)
+    local function TbbAfter()
+        -- Undo and redo skip selecting a bar the page already shows, but its index may have moved.
+        _tbbReselect()
+        ns.BuildTBBOnAnchors()
+    end
+    local TbbStep = EllesmereUI._UndoAction(function() return _tbbDDBtn end, TbbRoot, TbbAfter)
+    -- Global Group's step also covers the profile's list of the groups every spec shares.
+    local globalStores = {}
+    local GlobalGroupRoot = EllesmereUI._UndoUnlockRoot(function()
+        local p = DB()
+        if not p.tbbGlobalGroups then p.tbbGlobalGroups = {} end
+        globalStores.spec, globalStores.groups = SpecStore(), p.tbbGlobalGroups
+        return globalStores.spec and globalStores
+    end)
     -- A preset apply ends its step on what the bars' rebuild and size matches
     -- would write next (a group keeps its first bar's orientation, a match its
     -- width or height): Undo skips a step whose values changed after it.
@@ -705,7 +714,7 @@ local function InitBuffBarsPage(PP, DB, Refresh, FONT_PATH, GetCDMOptOutline, Ga
         local growDir, spacing = "DOWN", 2
         if mode == "group" then
             growDir = (ns.TBBGroupGrow(_tbbSelectedGroup) or "DOWN"):upper()
-            spacing = ns.TBBGroupSpacing(_tbbSelectedGroup) or 2
+            spacing = ns.TBBGroupGap(_tbbSelectedGroup)
         end
         local horizontalChain = mode == "group" and (growDir == "LEFT" or growDir == "RIGHT")
 
@@ -1065,7 +1074,6 @@ local function InitBuffBarsPage(PP, DB, Refresh, FONT_PATH, GetCDMOptOutline, Ga
             local ar, ag, ab = EllesmereUI.GetAccentColor()
             local addBtn = CreateFrame("Button", nil, popup)
             addBtn:SetSize(80, 28)
-            addBtn:SetPoint("BOTTOMRIGHT", popup, "BOTTOM", -4, 16)
             local addBg = addBtn:CreateTexture(nil, "BACKGROUND")
             addBg:SetAllPoints(); addBg:SetColorTexture(ar, ag, ab, 0.15)
             EllesmereUI.MakeRoundedBorder(addBtn, ar, ag, ab, 0.3, addBg)
@@ -1079,7 +1087,6 @@ local function InitBuffBarsPage(PP, DB, Refresh, FONT_PATH, GetCDMOptOutline, Ga
 
             local cancelBtn = CreateFrame("Button", nil, popup)
             cancelBtn:SetSize(80, 28)
-            cancelBtn:SetPoint("BOTTOMLEFT", popup, "BOTTOM", 4, 16)
             local cBg = cancelBtn:CreateTexture(nil, "BACKGROUND")
             cBg:SetAllPoints(); cBg:SetColorTexture(0.12, 0.12, 0.12, 0.5)
             EllesmereUI.MakeRoundedBorder(cancelBtn, 1, 1, 1, 0.10, cBg)
@@ -1189,6 +1196,7 @@ local function InitBuffBarsPage(PP, DB, Refresh, FONT_PATH, GetCDMOptOutline, Ga
             if onChanged then onChanged() end
         end)
 
+        EllesmereUI.PlacePopupButtons(popup, popup._cancelBtn, popup._addBtn, 8, 16)
         ns.PadPopupOpen(popup._dimmer, popup, popup._cancelBtn)  -- controller cursor
         popup._dimmer:Show()
         popup._sidBox:SetFocus()
@@ -1878,6 +1886,7 @@ local function InitBuffBarsPage(PP, DB, Refresh, FONT_PATH, GetCDMOptOutline, Ga
         _stAddBtn = CreateFrame("Button", nil, stPopup)
         PP.Size(_stAddBtn, ST_POPUP_W - ST_PAD * 2, 26)
         _stAddBtn:SetFrameLevel(stPopup:GetFrameLevel() + 3)
+        _stAddBtn:SetMotionScriptsWhileDisabled(true)   -- gray at the cap: its tooltip says why
         local abg = EllesmereUI.SolidTex(_stAddBtn, "BACKGROUND", 0.069, 0.058, 0.047, 0.92)
         abg:SetAllPoints()
         _stAddBtn._border = EllesmereUI.MakeRoundedBorder(_stAddBtn, 1, 1, 1, 0.4, abg)
@@ -3128,18 +3137,20 @@ local function InitBuffBarsPage(PP, DB, Refresh, FONT_PATH, GetCDMOptOutline, Ga
                             title = "Delete Bar",
                             message = EllesmereUI.Lf("Delete \"%1$s\"?", displayName),
                             confirmText = "Delete", cancelText = "Cancel",
-                            onConfirm = TbbStep("Delete Bar", displayName, function()
-                                -- A profile or spec change while this asks puts another list
-                                -- in place: only the bar named here goes, found by its table.
-                                for j, c in ipairs(ns.GetTrackedBuffBars().bars) do
-                                    if c == b then
-                                        ns.RemoveTrackedBuffBar(j)
-                                        _tbbReselect()
-                                        EllesmereUI:RefreshPage(true)
-                                        break
+                            onConfirm = function()
+                                EllesmereUI._UndoDo(_tbbDDBtn, "Delete Bar", displayName, TbbRoot, TbbAfter, function()
+                                    -- A profile or spec change while this asks puts another list
+                                    -- in place: only the bar named here goes, found by its table.
+                                    for j, c in ipairs(ns.GetTrackedBuffBars().bars) do
+                                        if c == b then
+                                            ns.RemoveTrackedBuffBar(j)
+                                            _tbbReselect()
+                                            EllesmereUI:RefreshPage(true)
+                                            break
+                                        end
                                     end
-                                end
-                            end, function() return TBBDeleteSettle(b) end),
+                                end, nil, function() return TBBDeleteSettle(b) end)
+                            end,
                         })
                     end)
 
@@ -4303,8 +4314,12 @@ local function InitBuffBarsPage(PP, DB, Refresh, FONT_PATH, GetCDMOptOutline, Ga
                   end,
                   setValue = function(v)
                       if not ns.TBBSetGroupGlobal then return end
-                      ns.TBBSetGroupGlobal(gid, v)
-                      ns.BuildTrackedBuffBars()
+                      -- One step over all it writes: the setter run backwards would leave the
+                      -- new shared group behind, or make a second one.
+                      EllesmereUI._UndoDo(shiftRow._leftRegion, nil, nil, GlobalGroupRoot, TbbAfter, function()
+                          ns.TBBSetGroupGlobal(gid, v)
+                          ns.BuildTrackedBuffBars()
+                      end)
                       EllesmereUI:RefreshPage(true)
                   end },
                 { type = "dropdown", text = "Shift Elements If No Bars",
@@ -4335,6 +4350,8 @@ local function InitBuffBarsPage(PP, DB, Refresh, FONT_PATH, GetCDMOptOutline, Ga
                 local rgn = shiftRow._rightRegion
                 EllesmereUI.BuildInlineCog(rgn, { icon = EllesmereUI.DIRECTIONS_ICON,
                     title = "Shift Offset",
+                    disabled = function() return GlobalEntry() == nil end,
+                    disabledTooltip = "Global Group",
                     rows = {
                         { type = "slider", pixel = true, label = "Extra Y Offset", min = -50, max = 50, step = 1,
                           get = function()
@@ -5822,16 +5839,32 @@ local function InitBuffBarsPage(PP, DB, Refresh, FONT_PATH, GetCDMOptOutline, Ga
                     EllesmereUI.BORDER_B, EllesmereUI.SL_INPUT_BRD_A, bg)
             end
 
-            box:SetScript("OnEnterPressed", function(self)
-                self:ClearFocus()
-                local bd = SelectedTBB(); if bd then
-                    bd.stackThresholdTicks = self:GetText(); RefreshTBB()
-                end
-            end)
-            box:SetScript("OnEscapePressed", function(self)
-                self:ClearFocus()
+            -- The text is taken as the box loses the focus (Enter, a click elsewhere), for
+            -- the bar the typing started on; Escape puts the stored one back first.
+            local editBar
+            local function GetTicks()
                 local bd = SelectedTBB()
-                self:SetText(bd and bd.stackThresholdTicks or "")
+                return bd and bd.stackThresholdTicks
+            end
+            local function SetTicks(v)
+                local bd = SelectedTBB(); if not bd then return end
+                bd.stackThresholdTicks = v; RefreshTBB()
+            end
+            box:SetScript("OnEditFocusGained", function(self)
+                editBar = SelectedTBB()
+                EllesmereUI._UndoStamp(self)
+            end)
+            box:SetScript("OnEditFocusLost", function(self)
+                local text = self:GetText()
+                if not editBar or editBar ~= SelectedTBB() or text == (GetTicks() or "") then return end
+                local u = EllesmereUI._UndoInputBegin(self, self, GetTicks, SetTicks, "text")
+                SetTicks(text)
+                EllesmereUI._UndoInputEnd(u)
+            end)
+            box:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+            box:SetScript("OnEscapePressed", function(self)
+                self:SetText(GetTicks() or "")
+                self:ClearFocus()
             end)
 
             -- Inline swatch for tick mark color (left of the input box)

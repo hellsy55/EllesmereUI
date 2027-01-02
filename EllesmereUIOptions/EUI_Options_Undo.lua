@@ -34,7 +34,7 @@ if EUI_CLIENT_BLOCKED then return end -- pre-12.1 client failsafe (EllesmereUI_C
 --    hand-built color swatches                  BuildInlineSwatches, or
 --                                               _UndoSwatchClick(frame, swatches, i, run)
 --    hand-built edit box commit                 _UndoInputBegin / _UndoInputEnd
---    module action (add, delete, copy, rename)  _UndoDo(frame, label, tag, deep, after, fn, keep),
+--    module action (add, delete, copy, rename)  _UndoDo(frame, label, tag, deep, after, fn, keep, settle),
 --                                               or a page wrapper from _UndoAction
 --    confirm prompt whose Enable writes         undoOwnStep = true + _UndoDo in onConfirm
 --    one write into several modules             frame._undoRecord (see Appearance)
@@ -291,7 +291,7 @@ end
 
 -- Records a key whose table object changed (identity entry): old / new are
 -- the table objects themselves (or nil), oldC / newC copies of their contents
--- on each side. A list entry only replays changes made by its own step.
+-- on each side; undo and redo write back what the step changed (SideValue).
 local function AddIdent(out, byKey, live, k, oldObj, oldC, newObj, stack, path)
     local m = byKey[live]
     local d = m and m[k]
@@ -479,46 +479,37 @@ local function SyncTo(live, target)
     end
 end
 
--- Apply fields the step changed that still hold the opposite side's value.
--- Nested lists are atomic so their indices cannot be merged independently.
-local function MergeListEntry(live, from, to)
+-- Makes the step's own change (from to to) in live; a value something else
+-- changed since stays. A list's places belong together, as do a color's or a
+-- position's parts: each is one value.
+local function MergeTo(live, from, to)
     if Eq(live, from) then SyncTo(live, to); return end
-    if rawget(live, 1) ~= nil or rawget(from, 1) ~= nil or rawget(to, 1) ~= nil then return end
-    for k, value in pairs(to) do
-        local before, current = rawget(from, k), rawget(live, k)
-        if not Eq(before, value) then
-            if type(value) == "table" and type(before) == "table" and type(current) == "table" then
-                MergeListEntry(current, before, value)
-            elseif Eq(current, before) then
-                live[k] = Own(value)
-            end
+    if rawget(from, 1) ~= nil or rawget(to, 1) ~= nil then return end
+    for k, tv in pairs(to) do
+        local fv, lv = rawget(from, k), rawget(live, k)
+        if type(tv) == "table" and type(fv) == "table" and type(lv) == "table" then
+            if Eq(lv, fv) or not (Leaf(fv) and Leaf(tv)) then MergeTo(lv, fv, tv) end
+        elseif not Eq(fv, tv) and Eq(lv, fv) then
+            live[k] = Own(tv)
         end
     end
-    for k, before in pairs(from) do
-        if rawget(to, k) == nil and Eq(rawget(live, k), before) then live[k] = nil end
+    for k, fv in pairs(from) do
+        if rawget(to, k) == nil and Eq(rawget(live, k), fv) then live[k] = nil end
     end
 end
 
--- Strict transactions and keyed stores retain their full snapshot replay.
-local function SideValue(x, side)
+-- The value undo or redo writes for side: an identity entry's table object.
+-- Only what the step itself changed inside it goes back (CloseDiff): a bar that
+-- moved up in its list keeps what Unlock Mode or a later click gave it. A strict
+-- step checked the contents (SideHolds) and puts them back whole.
+local function SideValue(x, side, strict)
     if not x.ident then return Own(x[side]) end
     local o = x[side]
     if o then
-        local target = x[side == "old" and "oldC" or "newC"]
-        if x.mergeList then
-            local from = x[side == "old" and "oldEnd" or "newStart"]
-            if from then MergeListEntry(o, from, target) end
-        else
-            SyncTo(o, target)
-        end
+        local from, to = x[side == "old" and "oldEnd" or "newStart"], x[side == "old" and "oldC" or "newC"]
+        if strict then SyncTo(o, to) elseif from then MergeTo(o, from, to) end
     end
     return o
-end
-
--- A copy of side's value, for a copy of the root (Apply's target state).
-local function SideCopy(x, side)
-    if x.ident then return Own(x[side == "old" and "oldC" or "newC"]) end
-    return Own(x[side])
 end
 
 local function Trim()
@@ -1086,8 +1077,9 @@ local function CloseDiff(e)
             byKey[x.tbl][x.key] = nil
         end
     end
-    e.mergeList = nil
-    if e.map and not e.strictTx and not e.import and e.kind ~= "swatch" then
+    -- Tables that moved, came or went: the contents on the step's other side,
+    -- kept only where the step changed them (SideValue).
+    if e.map and not e.strictTx then
         local start = {}
         for i = 1, #d do
             local x = d[i]
@@ -1095,10 +1087,8 @@ local function CloseDiff(e)
         end
         for i = 1, #d do
             local x = d[i]
-            if x.ident and type(x.key) == "number" and (rawget(x.tbl, 1) or rawget(Walk(snap, x.path) or {}, 1)) then
+            if x.ident then
                 local was = x.new and start[x.new]
-                x.mergeList = true
-                e.mergeList = true
                 x.oldEnd = x.old and not Eq(x.old, x.oldC) and Own(x.old) or nil
                 x.newStart = was and not Eq(was, x.newC) and was or nil
             end
@@ -1353,7 +1343,8 @@ end
 --- back. keep: { [key] = true }, keys left out (id counters). Undo puts back
 --- the very tables the action removed or moved. _UndoDoBegin: the same
 --- without fn, returns the step for _UndoEnd (nil is fine). fallback: as
---- _UndoBegin's.
+--- _UndoBegin's. settle(side) (optional) runs once undo ("old") or redo ("new")
+--- wrote the values, before after: what it writes into the root stays.
 function EllesmereUI._UndoDoBegin(frame, label, tag, deep, after, keep, fallback)
     identNext = true
     local u = EllesmereUI._UndoBegin(frame, nil, after, "diff", nil, nil, deep, fallback)
@@ -1543,9 +1534,11 @@ local function LitSwatch(swatches)
             if swatches[i] == g then return i end
         end
     end
+    -- A disabled gradient colors nothing, whatever its own switch says: not lit.
+    local off = not g and EllesmereUI.GradientOf and EllesmereUI.GradientOf(swatches) or nil
     local lit = 0
     for i = 1, #swatches do
-        local ra = swatches[i].refreshAlpha
+        local ra = swatches[i] ~= off and swatches[i].refreshAlpha
         local a = ra and ra()
         if type(a) == "number" and a > 0.65 then
             if lit ~= 0 then return false end
@@ -1994,7 +1987,7 @@ local function WriteSide(e, side)
     for i = 1, #d do
         local x = d[i]
         if e.import then x.tbl = Walk(e.root, x.path) or x.tbl end
-        local v, live = SideValue(x, side), rawget(x.tbl, x.key)
+        local v, live = SideValue(x, side, e.strictTx), rawget(x.tbl, x.key)
         if x.color and type(live) == "table" then
             SyncTo(live, v)
         elseif not x.same or Eq(live, x.newC) then
@@ -2003,11 +1996,12 @@ local function WriteSide(e, side)
     end
 end
 
--- The same values written into copy, a copy of the step's root.
+-- The same values written into copy, a copy of a swatch step's root (it has
+-- no identity entries).
 local function WriteSideInto(copy, d, side)
     for i = 1, #d do
         local x = d[i]
-        if not x.same then Walk(copy, x.path)[x.key] = SideCopy(x, side) end
+        Walk(copy, x.path)[x.key] = Own(x[side])
     end
 end
 
@@ -2029,26 +2023,21 @@ end
 local function Apply(e, side)
     local vals = e[side]
     local swatch = e.kind == "swatch" and not e.own
-    -- Strict and swatch steps keep their snapshot projection. For a list
-    -- replay, the actual merged values define what survives the rebuild.
+    -- One copy of the root: with the side's diff values written, the state a
+    -- deep step ends in. A swatch step copies it before the replay and adds them
+    -- once the replay's result is known.
     local target, preLit
     if e.deep then
-        if e.mergeList or e.settle then
+        if swatch then
+            preLit = LitSwatch(e.fmt)
+        else
             WriteSide(e, side)
             if e.settle then
                 local okS, errS = pcall(e.settle, side)
                 if not okS then geterrorhandler()(errS) end
             end
-            target = DeepCopy(e.root)
-        else
-            target = DeepCopy(e.root)
-            if swatch then
-                preLit = LitSwatch(e.fmt)
-            else
-                WriteSideInto(target, e.diff, side)
-                WriteSide(e, side)
-            end
         end
+        target = DeepCopy(e.root)
     end
     -- The root as target. An import's setters may have put new tables in
     -- place again: the side's own go back.

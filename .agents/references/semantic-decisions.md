@@ -266,3 +266,16 @@ distributable again. Reopen the decision if material premises change.
 - Evidence: Approved localization policy for Retail and XPTR, initially
   reconciled against upstream Release v10.2.9
   (`c31cf318635c744126bbd2de12b2eee1103543ab`).
+
+### 2027-01-02 - Combine the Retail v10.3 integration
+
+- The fork maintainer selected Combine for Retail v10.3. Use the upstream
+  Weakened Soul renderer and migrate the saved enable flag to `weakenedSoul`
+  only when that key is absent. Preserve explicit false values and saved RGBA.
+- Combine the Immune Marks repaint and secret-value handling with the existing
+  configuration. Preserve per-character HoverCast choices, synchronized profile
+  write protection, and the Spell History GCD swipe, edge, interrupted-cast tint,
+  freeze behavior, and channel identity.
+- Keep the upstream Patch Notes order, apply the official v10.3 date
+  02/01/2027, and retire the displayed v10.1.8 block while retaining the
+  associated addon behavior and dates on surviving versions.

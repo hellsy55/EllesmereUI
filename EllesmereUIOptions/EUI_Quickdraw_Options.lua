@@ -2234,7 +2234,7 @@ initFrame:SetScript("OnEvent", function(self)
     -- an owner wants.
     local TELEPORT_SPELLS = {
         DEATHKNIGHT = { 50977 },     -- Death Gate
-        DRUID       = { 193753 },    -- Dreamwalk
+        DRUID       = { EllesmereUI.IS_FOREVER and 18960 or 193753 },  -- Teleport: Moonglade / Dreamwalk
         MONK        = { 126892 },    -- Zen Pilgrimage
         SHAMAN      = { 556 },       -- Astral Recall
         MAGE = {
@@ -2280,6 +2280,7 @@ initFrame:SetScript("OnEvent", function(self)
     -- and a spell nobody has simply does not appear.
     local FORM_SPELLS = {
         5487,    -- Bear Form
+        9634,    -- Dire Bear Form (WoW Forever)
         768,     -- Cat Form
         5215,    -- Prowl
         783,     -- Travel Form
@@ -2308,7 +2309,10 @@ initFrame:SetScript("OnEvent", function(self)
     -- ordinary spells.
     local STANCE_SPELLS = {
         WARRIOR = { 386164, 386208, 386196 },   -- Battle, Defensive, Berserker
-        PALADIN = { 465, 32223, 183435, 317920 },  -- Devotion, Crusader, Retribution, Concentration
+        PALADIN = EllesmereUI.IS_FOREVER
+            -- Devotion, Retribution, Concentration, Shadow / Frost / Fire Resistance, Sanctity
+            and { 465, 7294, 19746, 19876, 19888, 19891, 20218 }
+            or { 465, 32223, 183435, 317920 },  -- Devotion, Crusader, Retribution, Concentration
     }
     local function StanceSlots()
         return KnownSpellSlots(STANCE_SPELLS[select(2, UnitClass("player"))])
@@ -2596,6 +2600,10 @@ initFrame:SetScript("OnEvent", function(self)
             return
         end
 
+        -- The edited palette's number, before the keys move: each moved key
+        -- rebuilds the page at once, which clamps the number on its own.
+        local edited = editPalette
+
         -- Materialize every live palette first: the shift walks 1 .. count and
         -- table.remove stops at the first hole.
         for i = 1, count do Palette(i) end
@@ -2665,8 +2673,7 @@ initFrame:SetScript("OnEvent", function(self)
         -- Keep the editor pointed at the palette it was on, which now sits one
         -- index lower; deleting the edited palette itself falls to whichever
         -- palette took its number.
-        if editPalette > index then editPalette = editPalette - 1 end
-        if editPalette > count - 1 then editPalette = count - 1 end
+        editPalette = math.min(edited > index and edited - 1 or edited, count - 1)
         StopUndoHere()
         RebuildPage()
     end
@@ -2896,6 +2903,7 @@ initFrame:SetScript("OnEvent", function(self)
                     title = "Rename Action Menu",
                     message = EllesmereUI.Lf("Enter a new name for \"%1$s\":", cur),
                     placeholder = cur,
+                    allowEmpty = true,
                     confirmText = "Rename",
                     cancelText = "Cancel",
                     onConfirm = function(newName)

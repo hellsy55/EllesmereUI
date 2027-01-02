@@ -333,6 +333,7 @@ initFrame:SetScript("OnEvent", function(self)
                 rows = {
                     { type = "toggle", label = "Unsafe Refresh Rate",
                       tooltip = "Allows Refresh Rate below 0.5s, which can cost you frames.",
+                      undoDeep = DB,   -- off also lifts a faster Refresh Rate
                       get = function() return Cfg("unsafeRefreshRate") == true end,
                       set = function(v)
                           Set("unsafeRefreshRate", v)
@@ -2053,6 +2054,17 @@ initFrame:SetScript("OnEvent", function(self)
                 disabled = shZoomOff, disabledTooltip = "Icon History or Bar History",
             })
         end
+        -- Inline cog on Max Icons: Center Row.
+        EllesmereUI.BuildInlineCog(shSizeRow._rightRegion, {
+            title = "Max Icons",
+            rows = {
+                { type = "toggle", label = "Center Row",
+                  tooltip = "Centers a row that holds fewer than Max Icons. Off keeps the newest icon on its saved spot.",
+                  get = function() return SHDB().iconCenterRow or false end,
+                  set = function(v) SHDB().iconCenterRow = v; RefreshSH() end },
+            },
+            disabled = iconOff, disabledTooltip = "Icon History",
+        })
 
         -- Row 4: Max Icons | Icon Spacing (shifted one slot)
         _, h = W:DualRow(parent, y,

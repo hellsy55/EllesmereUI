@@ -20,10 +20,12 @@ local BAR_POOL_SIZE     = 40
 -- Default interrupted/failed color for Spell History bars and icons
 local CLR_STOPPED       = { 0.859, 0.255, 0.255 }  -- #DB4141
 
-local OUTCOME_TEXT = {
-    failed      = "|cffdb4141Failed|r",
-    interrupted = "|cffdb4141Interrupted|r",
-}
+-- Translated as a row is painted: the language files load after this one.
+local function OutcomeText(status)
+    local word = status == "failed" and EllesmereUI.L("Failed")
+        or status == "interrupted" and EllesmereUI.L("Interrupted")
+    return word and "|cffdb4141" .. word .. "|r" or nil
+end
 
 -------------------------------------------------------------------------------
 --  DB defaults
@@ -211,7 +213,7 @@ end
 -- Build right-side text without allocating a temp table each time
 local function BuildRightText(entry)
     local castStr = FormatCastTime(entry)
-    local outcomeStr = OUTCOME_TEXT[entry.status]
+    local outcomeStr = OutcomeText(entry.status)
     -- Outcome (Interrupted/Failed) replaces target; otherwise show target.
     -- Enemy names in M+ are secret values but FontStrings can display them.
     local target = entry.target
@@ -446,6 +448,7 @@ local function OnSpellEvent(_, event, unit, ...)
             endTime      = (endMS or 0) / 1000,
             castDuration = ((endMS or 0) - (startMS or 0)) / 1000,
             status       = "casting",
+            castGUID     = castGUID,
             isInstant    = false,
             isChannel    = false,
             swipeDuration = ReadSwipeDuration(false, false),
@@ -569,7 +572,7 @@ local function OnSpellEvent(_, event, unit, ...)
             if not dominated then
                 for hi = 1, min(#_history, 5) do
                     local he = _history[hi]
-                    if not he.isChannel and he.spellID == spellID
+                    if not he.isChannel and he.spellID == spellID and he.castGUID == castGUID
                        and (he.status == "interrupted" or he.status == "failed") then
                         he.status = "success"
                         he.fillProgress = nil
@@ -741,9 +744,10 @@ local _iconLayoutKey = ""     -- tracks settings that affect icon layout (skip r
 local ANIM_DUR = 0.5
 local ANIM_SLIDE_PX = 6
 
--- The saved iconPos remains the TOPLEFT of the newest icon, matching every
--- existing profile.  The container expands around that fixed icon so changing
--- the history length or growth direction never makes the row wander.
+-- The saved iconPos is the TOPLEFT of the newest icon in a full row, matching
+-- every existing profile.  The container spans the full row (the live row while
+-- linked to another element); a shorter row keeps the newest icon on that spot,
+-- or is centered with Center Row on.
 local function IconStripGeometry(count)
     local sh = DB()
     local iconSz = SnapSize(sh.iconSize or 24)
@@ -761,20 +765,11 @@ end
 
 local function PositionIconContainer(count)
     if not _iconContainer or not _iconStrip then return end
-    local iconSz, _, dir, width, height, leftOffset, upOffset = IconStripGeometry(count)
+    local iconSz, _, _, width, height, leftOffset, upOffset = IconStripGeometry(count)
 
     _iconContainer:SetSize(width, height)
-    _iconStrip:SetSize(iconSz, iconSz)
     _iconStrip:ClearAllPoints()
-    if dir == "RIGHT" then
-        _iconStrip:SetPoint("LEFT", _iconContainer, "LEFT", 0, 0)
-    elseif dir == "LEFT" then
-        _iconStrip:SetPoint("RIGHT", _iconContainer, "RIGHT", 0, 0)
-    elseif dir == "DOWN" then
-        _iconStrip:SetPoint("TOP", _iconContainer, "TOP", 0, 0)
-    else
-        _iconStrip:SetPoint("BOTTOM", _iconContainer, "BOTTOM", 0, 0)
-    end
+    _iconStrip:SetAllPoints(_iconContainer)
 
     -- The shared anchor system owns placement while its link places this element.
     if EUI.UnlockAnchorPlaces("EDM_IconHistory", _iconContainer) then return end
@@ -936,30 +931,39 @@ local function SnapIcon(ic, x, y)
     ic.frame:SetAlpha(ic.opacity)
 end
 
+-- Share the update callback across icons. Each tween keeps its own state.
+local function StepIconAnimation(frame, dt)
+    local ic = frame.ic
+    ic.elapsed = ic.elapsed + dt
+    local remaining = 1 - min(ic.elapsed / ANIM_DUR, 1)
+    local ease = 1 - remaining * remaining * remaining
+    MoveIcon(ic, ic.startX + (ic.tx - ic.startX) * ease,
+        ic.startY + (ic.ty - ic.startY) * ease,
+        ic.startScale + (ic.endScale - ic.startScale) * ease)
+    ic.blend = ic.startBlend + (ic.endBlend - ic.startBlend) * ease
+    frame:SetAlpha(ic.opacity * ic.blend)
+    if remaining == 0 then
+        frame:SetScript("OnUpdate", nil)
+        if ic.endBlend == 0 then frame:Hide() end
+    end
+end
+
 local function AnimateIcon(ic, x, y, tx, ty, scale, endScale, blend, endBlend)
     local frame = ic.frame
     ic.tx, ic.ty, ic.blend = tx, ty, blend
+    ic.startX, ic.startY = x, y
+    ic.startScale, ic.endScale = scale, endScale
+    ic.startBlend, ic.endBlend = blend, endBlend
+    ic.elapsed = 0
     frame:SetAlpha(ic.opacity * blend)
     MoveIcon(ic, x, y, scale)
-    local elapsed = 0
-    frame:SetScript("OnUpdate", function(self, dt)
-        elapsed = elapsed + dt
-        local remaining = 1 - min(elapsed / ANIM_DUR, 1)
-        local ease = 1 - remaining * remaining * remaining
-        MoveIcon(ic, x + (tx - x) * ease, y + (ty - y) * ease,
-            scale + (endScale - scale) * ease)
-        ic.blend = blend + (endBlend - blend) * ease
-        self:SetAlpha(ic.opacity * ic.blend)
-        if remaining == 0 then
-            self:SetScript("OnUpdate", nil)
-            if endBlend == 0 then self:Hide() end
-        end
-    end)
+    frame:SetScript("OnUpdate", StepIconAnimation)
 end
 
 local function MakeIcon(parent)
     local ic = {}
     ic.frame = CreateFrame("Frame", nil, parent)
+    ic.frame.ic = ic
     ic.frame:EnableMouse(false)
     -- Shift+drag on any icon moves the entire strip
     ic.frame:SetScript("OnMouseDown", function(_, btn)
@@ -1271,6 +1275,7 @@ BuildIconStrip = function()
     local rowAnimation = animation == "row" or animation == "rowfly"
     local fly = animation == "fly" or animation == "rowfly"
     local previousCount = _lastIconCount
+    local iconAlpha = sh.iconOpacity or 1
     local layoutKey = iconSz .. "|" .. gap .. "|" .. dir .. "|" .. maxIcons
         .. "|" .. tostring(center) .. "|" .. animation
     local layoutChanged = layoutKey ~= _iconLayoutKey
@@ -1312,8 +1317,16 @@ BuildIconStrip = function()
         AnimateIcon(ghost, last.x, last.y, tx, ty, last.frame:GetScale(),
             fly and 1.35 or 1, last.blend, 0)
     end
+    -- The whole pool, not just the visible slots: icons that appear later
+    -- (more casts) are never re-laid out, so they'd stay unsized.
+    if layoutChanged then
+        for _, ic in ipairs(_iconPool) do
+            ic.frame:SetSize(iconSz, iconSz)
+            ic.frame:SetAlpha(iconAlpha)
+            ic._fading = nil
+        end
+    end
 
-    local iconAlpha = sh.iconOpacity or 1
     for i = max(count, previousCount), 1, -1 do
         local ic = _iconPool[i]
         if i <= count then
@@ -1424,12 +1437,9 @@ ns.MakeIconHistoryUnlockElement = function(MK)
         order = 657,
         noResize = true,
         noAnchorTarget = true,
-        -- Self-positioning: the container resizes with the LIVE icon count
-        -- (casts, fade-outs), and the unlock system's resize re-apply would pin
-        -- the stored CENTER of the MAX footprint on every resize -- turning the
-        -- fixed newest-icon anchor into centered growth. noInitHook delegates
-        -- both the login apply and every resize re-apply to applyPos below
-        -- (PositionIconContainer's newest-icon-TOPLEFT compensation).
+        -- Self-positioning: noInitHook delegates both the login apply and every
+        -- resize re-apply to applyPos below, which converts the legacy
+        -- newest-icon TOPLEFT in iconPos (PositionIconContainer).
         noInitHook = true,
         getFrame = function() return _iconContainer end,
         getSize = function()
@@ -1603,7 +1613,7 @@ local function BuildBarWindow()
         local title = hdr:CreateFontString(nil, "OVERLAY")
         title:SetPoint("LEFT", hdr, "LEFT", 6, ns.DMHdrLift(22))
         SetFont(title, 11)
-        title:SetText("Spell History")
+        title:SetText(EllesmereUI.L("Spell History"))
         frame._title = title
 
         -- Header icons (right-aligned, matching DM window style)

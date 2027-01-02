@@ -640,7 +640,7 @@ ns.ResolveAction = ResolveAction
 --
 -- WHICH cell reaches here is the snippet's answer rather than the live view's
 -- selection; see OnPostClick.
-local function FireInsecure(slot)
+local function FireInsecure(slot, bagsToggled)
     if not slot then return end
     if slot.kind == "battlepet" and slot.guid and C_PetJournal then
         C_PetJournal.SummonPetByGUID(slot.guid)
@@ -664,12 +664,12 @@ local function FireInsecure(slot)
         C_MountJournal.SummonByID(type(id) == "number" and id or 0)
 
     elseif slot.kind == "panel" then
-        -- Only the panels ResolveAction had no micro button for. Out of combat
+        -- The panels ResolveAction had no button for, and Bags. Out of combat
         -- only, which is the game's rule rather than ours: an insecure
         -- ShowUIPanel is refused in a fight, and it refuses it quietly.
         -- A refused Blizzard bag click must not be retried from addon code.
         local panel = ns.PanelDef(slot)
-        if not (panel and panel.key == "bags"
+        if not bagsToggled and not (panel and panel.key == "bags"
             and (InCombatLockdown() or EllesmereUI.UsesBlizzardBagClicks())) then
             ns.PanelFire(panel)
         end

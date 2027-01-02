@@ -455,8 +455,9 @@ local function SetupAuraCVars()
         local npSize = tonumber(db.nameplateSize) or 3
         if npSize < 1 or npSize > 5 then npSize = 3 end
         EllesmereUI.SetCVar("nameplateSize", math.floor(npSize + 0.5), "EllesmereUINameplates")
-        if not (ns.NP_AutoValue and (ns.NP_AutoValue("always", "enabled")
-            or ns.NP_AutoValue("combat", "enabled"))) then
+        local automatic = ns.NP_AutoValue and (ns.NP_AutoValue("always", "enabled")
+            or ns.NP_AutoValue("combat", "enabled"))
+        if not automatic and EllesmereUI.CVarLastSet("nameplateShowAll", "EllesmereUINameplates") == nil then
             EllesmereUI.SetCVar("nameplateShowAll", 1, "EllesmereUINameplates")
         end
         EllesmereUI.SetCVar("nameplateMinScale", 1, "EllesmereUINameplates")
