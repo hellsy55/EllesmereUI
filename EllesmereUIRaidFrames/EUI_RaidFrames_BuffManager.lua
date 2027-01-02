@@ -1846,6 +1846,16 @@ function ns.BM_BuildSimplePreview(parent, s, fontPath, PP, centerX, topY, opts)
         health:SetStatusBarColor(r, g, 0, (s.healthBarOpacity or 100) / 100)
         bg:SetAllPoints()
         bg:SetColorTexture(bgc.r, bgc.g, bgc.b, (s.bgDarkness or 50) / 100)
+    elseif mode == "customDynamic" or mode == "classReactive" then
+        local r, g, b
+        if mode == "customDynamic" then
+            r, g, b = ns.ResolveDynamicColor(s, 0.85)
+        else
+            r, g, b = ns.ResolveClassReactiveColor(s, previewClass, 0.85)
+        end
+        health:SetStatusBarColor(r, g, b, (s.healthBarOpacity or 100) / 100)
+        bg:SetAllPoints()
+        bg:SetColorTexture(bgc.r, bgc.g, bgc.b, (s.bgDarkness or 50) / 100)
     elseif mode == "custom" then
         local cfc = s.customFillColor or { r = 37/255, g = 193/255, b = 29/255 }
         ns.RF_PaintHealthFill(health, s, mode, cfc.r, cfc.g, cfc.b, (s.healthBarOpacity or 100) / 100,
@@ -2760,10 +2770,10 @@ function ns.BM_BuildPage(pageName, parent, yOffset)
             onDelete = function()
                 local spellName = ind.spells and #ind.spells > 0
                     and (SPELL_NAME_BY_ID[ind.spells[1]] or tostring(ind.spells[1]))
-                    or "this indicator"
+                    or EllesmereUI.L("this indicator")
                 EllesmereUI:ShowConfirmPopup({
                     title = "Delete Indicator",
-                    message = "Are you sure you want to delete the indicator for " .. spellName .. "?",
+                    message = EllesmereUI.L("Are you sure you want to delete the indicator for ") .. spellName .. "?",
                     confirmText = "Delete",
                     cancelText = "Cancel",
                     onConfirm = BmStep("Delete Indicator", ind.name and EllesmereUI.L(ind.name) or EllesmereUI.L(typeName), function()
@@ -2799,6 +2809,7 @@ function ns.BM_BuildPage(pageName, parent, yOffset)
                     title = EllesmereUI.L("Rename Indicator"),
                     message = EllesmereUI.L("Enter a new name for this indicator:"),
                     placeholder = cur,
+                    allowEmpty = true,
                     confirmText = EllesmereUI.L("Rename"),
                     cancelText = EllesmereUI.L("Cancel"),
                     onConfirm = BmStep("Rename Indicator", ind.name and EllesmereUI.L(ind.name) or EllesmereUI.L(typeName), function(text)
@@ -3895,7 +3906,7 @@ BM_BuildIndicatorSettings = function(leftFrame, sy, ind, fontPath, ReloadAndUpda
               end }
         local growCfg =
             { type="dropdown", text="Growth Direction", values=GROW_VALUES, order=GROW_ORDER,
-              disabled=Anchored, disabledTooltip="Remove the Anchor To position",
+              disabled=Anchored, disabledTooltip="Remove the Anchor To position", rawTooltip=true,
               getValue=function() return ind.growDirection or "RIGHT" end,
               setValue=function(v) ind.growDirection = v; ReloadAndUpdate() end }
         -- Grid wrap+cap is a container capability (chain groups wrap natively; live
@@ -3904,7 +3915,7 @@ BM_BuildIndicatorSettings = function(leftFrame, sy, ind, fontPath, ReloadAndUpda
             perRowCfg =
                 { type="slider", text="Icons Per Row", min=0, max=20, step=1, trackWidth=120,
                   tooltip="Wraps into a new row (or column for vertical growth) after this many icons; 0 keeps one continuous run.",
-                  disabled=Anchored, disabledTooltip="Remove the Anchor To position",
+                  disabled=Anchored, disabledTooltip="Remove the Anchor To position", rawTooltip=true,
                   getValue=function() return ind.iconsPerRow or 0 end,
                   setValue=function(v)
                       ind.iconsPerRow = (v and v > 0) and v or nil
@@ -3920,7 +3931,7 @@ BM_BuildIndicatorSettings = function(leftFrame, sy, ind, fontPath, ReloadAndUpda
                 title = "Max Icons",
                 rows = {
                     { type="slider", label="Max Icons", min=0, max=40, step=1,
-                      tooltip="Counts active buffs. With Custom Order, it counts the first buffs in your order instead if Icons Per Row is lower or Anchor To is used.",
+                      tooltip="Counts active buffs. With Custom Order, it counts the first buffs in your order instead if Icons Per Row is on and lower, or if Anchor To is used.",
                       get=function() return ind.maxIcons or 0 end,
                       set=function(v)
                           ind.maxIcons = (v and v > 0) and v or nil
@@ -4241,7 +4252,7 @@ BM_BuildIndicatorSettings = function(leftFrame, sy, ind, fontPath, ReloadAndUpda
                       set=function(v) ind.pandemicBorderTextured = v; ReloadAndUpdate(); EllesmereUI:RefreshPage() end },
                     { type="slider", label="Border Size", min=1, max=5, step=1,
                       disabled=function() return ind.pandemicBorderTextured == true and not PandemicTextureOff() end,
-                      disabledTooltip="Textured Pandemic Ring uses the aura's Border Size.",
+                      disabledTooltip="Textured Pandemic Ring uses the aura's Border Size.", rawTooltip=true,
                       get=function() return ind.pandemicBorderWidth or 2 end,
                       set=function(v) ind.pandemicBorderWidth = v; ReloadAndUpdate() end },
                 },

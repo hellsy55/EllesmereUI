@@ -2039,6 +2039,7 @@ do
     end
 
     function EllesmereUI.BagClickMacro(live)
+        if C_AddOns.IsAddOnLoaded("EllesmereUIBags") then return nil end
         if not EllesmereUI.UsesBlizzardBagClicks() or not issecurevariable("ToggleAllBags")
             or not ContainerFrameSettingsManager then return nil end
         local order = ContainerFrameSettingsManager:IsUsingCombinedBags() and BAGS_COMBINED or BAGS_SEPARATE
@@ -2053,6 +2054,16 @@ do
             if not (someClosed and BagShown(bag)) then lines[#lines + 1] = "/click " .. BAG_BUTTONS[bag] end
         end
         return table.concat(lines, "\n")
+    end
+
+    -- Which Blizzard bags are open, as a string. The same before and after the macro above means it
+    -- did nothing (Ctrl or Alt held, a menu key's too): the caller then toggles the bags itself.
+    function EllesmereUI.BagsShown()
+        local open = ""
+        for bag = 0, 5 do
+            if BagShown(bag) then open = open .. bag end
+        end
+        return open
     end
 
     -- Following PadModeOn(): one shared watcher for every feature that hides

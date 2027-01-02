@@ -171,7 +171,7 @@ do
     -- What the override condition reads (the providers' isOn): undo writes it
     -- before the recheck, whoever holds it.
     local function IsInput(e)
-        return not e.path and (e.key == "darkTheme" or e.key == "healthColorMode")
+        return e.key == "darkTheme" or (e.key == "healthColorMode" and not e.path)
     end
     local function Write(u, side, heldOnes)
         for i = 1, #u do

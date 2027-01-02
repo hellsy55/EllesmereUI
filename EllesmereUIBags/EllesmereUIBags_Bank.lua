@@ -1095,7 +1095,6 @@ local function EnsureBankTabConfigFrame()
     -- Save Button
     local saveBTCBtn = CreateFrame("Button", nil, footerBTC)
     saveBTCBtn:SetSize(100, WIDGET_HEIGHT)
-    saveBTCBtn:SetPoint("RIGHT", footerBTC, "RIGHT", -10, 0)
     saveBTCBtn:EnableMouse(true)
 
     local saveBtnLabel = saveBTCBtn:CreateFontString(nil, "OVERLAY")
@@ -1133,7 +1132,6 @@ local function EnsureBankTabConfigFrame()
     -- Cancel Button
     local cancelBTCBtn = CreateFrame("Button", nil, footerBTC)
     cancelBTCBtn:SetSize(100, WIDGET_HEIGHT)
-    cancelBTCBtn:SetPoint("LEFT", footerBTC, "LEFT", 10, 0)
     cancelBTCBtn:EnableMouse(true)
 
     local cancelBtnLabel = cancelBTCBtn:CreateFontString(nil, "OVERLAY")
@@ -1157,6 +1155,11 @@ local function EnsureBankTabConfigFrame()
     if EUI.PadCP() then EUI_BankTabConfigFrame.CloseButton = cancelBTCBtn end
 
     function EUI_BankTabConfigFrame:OpenBankTabSettings(tabData, tabId)
+        local left, right = EUI.PopupButtonOrder(cancelBTCBtn, saveBTCBtn)
+        left:ClearAllPoints()
+        left:SetPoint("LEFT", footerBTC, "LEFT", 10, 0)
+        right:ClearAllPoints()
+        right:SetPoint("RIGHT", footerBTC, "RIGHT", -10, 0)
         self:Hide()
         self:ClearAllPoints()
         self:SetPoint("TOPLEFT", EUI_Bank, "TOPRIGHT", PADDING_X, 0)

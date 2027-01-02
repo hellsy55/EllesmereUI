@@ -2398,6 +2398,7 @@ local function PaintTimer(f, p, run, isPreview, sample)
     end
 
     -- Deaths (toggle removed; always on when there are deaths)
+    local deathsRow = 0
     if run.deaths > 0 and not p.deathsInTitle then
         local deathAlign = _gAlign
         local dPad = ContentPad(deathAlign)
@@ -2425,7 +2426,8 @@ local function PaintTimer(f, p, run, isPreview, sample)
         end
         f._deathHit._align = deathAlign
         f._deathHit:Show()
-        y = y - (f._deathFS:GetStringHeight() or 12) - ROW_GAP - 5
+        deathsRow = (f._deathFS:GetStringHeight() or 12) + ROW_GAP + 5
+        y = y - deathsRow
     else
         f._deathFS:Hide()
         f._deathHit:Hide()
@@ -3330,10 +3332,8 @@ local function PaintTimer(f, p, run, isPreview, sample)
                 local compareSuffix = ""
                 if obj.completed then
                     local reference = obj.referenceElapsed
-                    if isPreview then
-                        reference = (compareMode ~= COMPARE_NONE) and obj.previewSplit or nil
-                    end
-                    if reference then
+                    if isPreview then reference = obj.previewSplit end
+                    if reference and compareMode ~= COMPARE_NONE then
                         compareSuffix = BuildSplitCompareText(reference, obj.elapsed, p.objectiveCompareDeltaOnly, p.splitFasterColor, p.splitSlowerColor)
                     end
                 elseif p.showUpcomingSplitTargets and compareMode ~= COMPARE_NONE then
@@ -3424,6 +3424,15 @@ local function PaintTimer(f, p, run, isPreview, sample)
 
     local totalH = abs(y) + PAD
     f:SetHeight(totalH)
+    -- The height the saved centre is worked out with: without the Deaths row, so the first
+    -- death adds its row and moves nothing above it. The sample counts as it stands (its
+    -- centre is what Unlock Mode saves), and so does the layout that keeps the row's room.
+    local placeH = totalH
+    if not isPreview and not (titleAffixBelowTimer and not p.deathsInTitle) then placeH = totalH - deathsRow end
+    if f._placeH ~= placeH then
+        f._placeH = placeH
+        if not EllesmereUI.IsUnlockAnchored("EMT_MythicTimer") then _G._EMT_ApplyStandalonePosition() end
+    end
 
     if isPreview and ns.timerPreview and not sample then
         SetFS(f._previewFS, 8)
@@ -3604,8 +3613,10 @@ local function ApplyStandalonePosition()
     standaloneFrame:SetScale(scale)
     local sx, sy = _centerPosFromSaved(pos)
     if sx ~= nil then
+        -- Held by its top edge (see f._placeH), where the saved centre puts it.
         standaloneFrame:ClearAllPoints()
-        standaloneFrame:SetPoint("CENTER", UIParent, "CENTER", sx, sy)
+        standaloneFrame:SetPoint("TOP", UIParent, "CENTER", sx,
+            sy + (standaloneFrame._placeH or standaloneFrame:GetHeight()) / 2)
     end
 end
 _G._EMT_ApplyStandalonePosition = ApplyStandalonePosition
@@ -3865,6 +3876,9 @@ function ns.RegisterTimerUnlock()
                 group = "Mythic+",
                 order = 520,
                 noResize = true,
+                -- Places itself (ApplyStandalonePosition): a resize must not put the
+                -- stored centre back.
+                noInitHook = true,
                 getFrame = function()
                     return _G._EMT_GetStandaloneFrame and _G._EMT_GetStandaloneFrame()
                 end,
@@ -3914,13 +3928,7 @@ function ns.RegisterTimerUnlock()
                             centerY = cy * ratio - upY,
                         }
                     end
-                    if f and not EllesmereUI._unlockActive then
-                        local sx, sy = _centerPosFromSaved(db.profile.standalonePos)
-                        if sx ~= nil then
-                            f:ClearAllPoints()
-                            f:SetPoint("CENTER", UIParent, "CENTER", sx, sy)
-                        end
-                    end
+                    if not EllesmereUI._unlockActive then ApplyStandalonePosition() end
                 end,
                 loadPos = function()
                     -- RAW UIParent-logical units, NOT _centerPosFromSaved.

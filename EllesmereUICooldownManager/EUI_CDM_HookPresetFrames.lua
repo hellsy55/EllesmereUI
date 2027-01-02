@@ -921,6 +921,18 @@ local function LowGlowItemTotal(f, itemID, preset)
     return total
 end
 
+-- Same proportion the action bars use (Blizzard centers the overlay 14,-14
+-- from the TOPLEFT of a 45px button), scaled to whatever size the bar runs. Also
+-- the holder's OnSizeChanged: the holder covers the icon, whose size can change.
+local function PlaceQualityPip(holder, w)
+    local icon = holder:GetParent()
+    local tex = icon._qualityTex
+    local sc = (w and w > 0 and w or 36) / 36 * ((icon._qualitySizePct or 100) / 100)
+    tex:ClearAllPoints()
+    tex:SetPoint("CENTER", holder, "TOPLEFT", 11 * sc + (icon._qualityOffX or 0), -11 * sc + (icon._qualityOffY or 0))
+    tex:SetScale(sc)
+end
+
 local function ApplyItemQualityPip(f, itemID, on, offsetX, offsetY, sizePct)
     if not on then
         if f._qualityHolder then f._qualityHolder:Hide() end
@@ -991,6 +1003,7 @@ local function ApplyItemQualityPip(f, itemID, on, offsetX, offsetY, sizePct)
         holder:EnableMouse(false)
         f._qualityHolder = holder
         f._qualityTex = holder:CreateTexture(nil, "OVERLAY", nil, 7)
+        holder:SetScript("OnSizeChanged", PlaceQualityPip)
     end
     local tex = f._qualityTex
     -- Unknown atlas reads as no pip, never as an error.
@@ -999,14 +1012,7 @@ local function ApplyItemQualityPip(f, itemID, on, offsetX, offsetY, sizePct)
         holder:Hide()
         return
     end
-    -- Same proportion the action bars use (Blizzard centers the overlay 14,-14
-    -- from the TOPLEFT of a 45px button), scaled to whatever size the bar runs.
-    local sc = (f:GetWidth() or 36) / 36 * (sizePct / 100)
-    tex:ClearAllPoints()
-    -- offsetY follows the same up-is-positive convention as every other
-    -- CDM text/icon offset slider (stackCountY, cooldownTextY, ...).
-    tex:SetPoint("CENTER", holder, "TOPLEFT", 11 * sc + offsetX, -11 * sc + offsetY)
-    tex:SetScale(sc)
+    PlaceQualityPip(holder, f:GetWidth())
     tex:Show()
     holder:Show()
 end

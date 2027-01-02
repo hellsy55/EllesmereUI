@@ -997,9 +997,16 @@ local function ShowSpellPicker(anchorFrame, barKey, slotIndex, excludeSet, onSel
                     reverseSwipe = true, hideCDSwipe = true, stanceBarHide = true,
                     activeSwipeReverse = true,
                     showSwingTimer = true,
+                    noDesatOnCD = true, noResourceTint = true, cdReadySoundKey = true,
                     thresholdSeconds = true, thresholdDecimals = true,
                     thresholdColorEnabled = true, thresholdColorR = true,
                     thresholdColorG = true, thresholdColorB = true,
+                }
+                -- Of those, the ones a stamp never leaves at the blocking-false (nil there).
+                AB.CAS_FALSE_STRIPPED = {
+                    cdStateEffect = true, cdStateGlow = true, thresholdSeconds = true,
+                    thresholdDecimals = true, thresholdColorEnabled = true,
+                    noDesatOnCD = true, noResourceTint = true, cdReadySoundKey = true,
                 }
                 -- Keys a bar apply also stamps onto the bar's HOSTED buffs. A hosted buff
                 -- never chains to the bar tiers -- the tier carries cd-bar meaning for shared
@@ -1074,12 +1081,16 @@ local function ShowSpellPicker(anchorFrame, barKey, slotIndex, excludeSet, onSel
                     if not (ns.GetCustomActiveState and ns.ResolveCustomActiveKey) then return end
                     -- cas semantics: nil = no cd-state effect (PresetHasCdState checks effect
                     -- presence); explicit blocking-false is a tier/per-trinket-exclusion concept -- strip it from stamps. Threshold Text keys share the same cas semantics.
+                    -- The ready sound's false is the icon's own None (its menu row): only an
+                    -- apply of that sound takes it.
+                    local setsSound = false
+                    for _, k in ipairs(keys) do
+                        if k == "cdReadySoundKey" then setsSound = true end
+                    end
                     local function StripFalse(e)
-                        if e.cdStateEffect == false then e.cdStateEffect = nil end
-                        if e.cdStateGlow == false then e.cdStateGlow = nil end
-                        if e.thresholdSeconds == false then e.thresholdSeconds = nil end
-                        if e.thresholdDecimals == false then e.thresholdDecimals = nil end
-                        if e.thresholdColorEnabled == false then e.thresholdColorEnabled = nil end
+                        for k in pairs(AB.CAS_FALSE_STRIPPED) do
+                            if e[k] == false and (setsSound or k ~= "cdReadySoundKey") then e[k] = nil end
+                        end
                     end
                     for _, sid2 in ipairs(bsX.assignedSpells) do
                         local isInj = ((type(sid2) == "number" and sid2 < 0)
@@ -1138,10 +1149,6 @@ local function ShowSpellPicker(anchorFrame, barKey, slotIndex, excludeSet, onSel
                     end
                     local touchesHosted = AB.TouchesHosted(keys)
                     local count = 0
-                    local CAS_FALSE_STRIPPED = {
-                        cdStateEffect = true, cdStateGlow = true, thresholdSeconds = true,
-                        thresholdDecimals = true, thresholdColorEnabled = true,
-                    }
                     -- The value a table holds for a key, as the count compares it: a
                     -- button* glow with no Glow Style of its own holds the Action
                     -- Button Glow style its name implies, which an apply with another
@@ -1161,7 +1168,7 @@ local function ShowSpellPicker(anchorFrame, barKey, slotIndex, excludeSet, onSel
                             local own = ownOf(e, k, true)
                             local new = temp[k]
                             -- cas stamping normalizes the blocking-false away.
-                            if isCas and CAS_FALSE_STRIPPED[k] and new == false then new = nil end
+                            if isCas and AB.CAS_FALSE_STRIPPED[k] and new == false then new = nil end
                             if own ~= nil and own ~= new then return true end
                         end
                         return false
@@ -1476,14 +1483,8 @@ local function ShowSpellPicker(anchorFrame, barKey, slotIndex, excludeSet, onSel
                             if glowKeys then ns.CdStateSplitLegacy(e) end
                             for _, k in ipairs(keys) do
                                 local rv = removed[k]
-                                -- cas never stores the blocking-false (cdStateEffect, cdStateGlow + Threshold Text keys).
-                                if rv == false and (k == "cdStateEffect"
-                                    or k == "cdStateGlow"
-                                    or k == "thresholdSeconds"
-                                    or k == "thresholdDecimals"
-                                    or k == "thresholdColorEnabled") then
-                                    rv = nil
-                                end
+                                -- A stamp never stores the blocking-false of these keys.
+                                if rv == false and AB.CAS_FALSE_STRIPPED[k] then rv = nil end
                                 if rv ~= nil and rawget(e, k) == rv then e[k] = nil end
                             end
                         end
@@ -2978,7 +2979,11 @@ local function ShowSpellPicker(anchorFrame, barKey, slotIndex, excludeSet, onSel
                             if opts.disabledTooltip then
                                 EllesmereUI.ShowWidgetTooltip(row, opts.disabledTooltip)
                             end
-                            if opts.disabledOpens then ShowSub() end
+                            if opts.disabledOpens then
+                                ShowSub()
+                            elseif menu._openSub and menu._openSub:IsShown() then
+                                menu._openSub:Hide()
+                            end
                             return
                         end
                         lbl:SetTextColor(1, 1, 1, 1)
@@ -5700,7 +5705,7 @@ local function ShowSpellPicker(anchorFrame, barKey, slotIndex, excludeSet, onSel
                     AB.WeakenedSoulToggle = function(key, v)
                         EnsureSS()
                         SetOwn(key, v or nil)
-                        if key == "wsBar" and v then ns._cdmAnyWeakenedSoul = true end
+                        if key == "weakenedSoul" and v then ns._cdmAnyWeakenedSoul = true end
                         if key == "wsBarColor" and v and not ss.wsBarR then
                             ss.wsBarR = 0.7; ss.wsBarG = 0.4; ss.wsBarB = 1; ss.wsBarA = 1
                         end
@@ -5710,15 +5715,15 @@ local function ShowSpellPicker(anchorFrame, barKey, slotIndex, excludeSet, onSel
                     MakeSubnavRow("Weakened Soul", {
                             { val = "bar", label = "Weakened Soul Bar",
                               tooltip = "Darkens the icon and shows how long Weakened Soul lasts on your mouseover, target or yourself.",
-                              toggleGet = function() return ss.wsBar and true or false end,
-                              toggleSet = function(v) AB.WeakenedSoulToggle("wsBar", v) end },
+                              toggleGet = function() return ss.weakenedSoul and true or false end,
+                              toggleSet = function(v) AB.WeakenedSoulToggle("weakenedSoul", v) end },
                             { val = "color", label = "Bar Color",
                               toggleGet = function() return ss.wsBarColor == true end,
                               toggleSet = function(v) AB.WeakenedSoulToggle("wsBarColor", v) end },
                         },
                         function() return nil end,
                         function() end,
-                        function() return not ss.wsBar and not ss.wsBarColor end,
+                        function() return not ss.weakenedSoul and not ss.wsBarColor end,
                         function(si, item, sub)
                             if item.val ~= "color" then return end
                             si._noCapture = true
@@ -5777,6 +5782,7 @@ local function ShowSpellPicker(anchorFrame, barKey, slotIndex, excludeSet, onSel
                     rbRow:SetScript("OnEnter", function()
                         rbLbl:SetTextColor(1, 1, 1, 1)
                         rbHl:SetColorTexture(1, 1, 1, hlA); rbHl:SetAlpha(1)
+                        if menu._openSub and menu._openSub:IsShown() then menu._openSub:Hide() end
                         EllesmereUI.ShowWidgetTooltip(rbRow, EllesmereUI.L("Shows the buff here while it is active."))
                     end)
                     rbRow:SetScript("OnLeave", function()
@@ -6081,7 +6087,7 @@ local function ShowSpellPicker(anchorFrame, barKey, slotIndex, excludeSet, onSel
             local cp = EllesmereUI._colorPickerPopup
             local cpOpen = cp and cp:IsShown()
             if not overMenu and not overSub and not overStrip and not cpOpen
-               and IsMouseButtonDown("LeftButton") then
+               and not EllesmereUI._sliderDragging and IsMouseButtonDown("LeftButton") then
                 m:Hide()
             end
         end)

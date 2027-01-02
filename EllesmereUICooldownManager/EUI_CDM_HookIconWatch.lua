@@ -160,6 +160,21 @@ local function NewCdExpiryWidget(onDone)
     return w
 end
 
+-- The CD Ready sound this watch plays for an icon: its spell's or its bar's; nil for
+-- none. An icon with an entry of its own (typed spells, racials, items) goes by the
+-- choice in there: its sound plays from EllesmereUICdmFakeActive.lua, false is None.
+local function CdReadySoundOf(frame, sid, bk)
+    local ss = ResolveSpellSettings(frame, sid, ns.GetBarSpellData(bk))
+    local key = ns.EffectiveAudioKey(ss, "cdReadySoundKey")
+    if not key then return nil end
+    if (ns.CdmIsInjectedFrame and ns.CdmIsInjectedFrame(frame))
+       or (ns._myRacialsSet and ns._myRacialsSet[sid]) then
+        local own = ns.GetEffectiveCustomActiveState(sid)
+        if own and own.cdReadySoundKey ~= nil then return nil end
+    end
+    return key, ss
+end
+
 local EvalCdReadySound
 local function PushCdReadyExpiry(frame, fd, liveSid, isCharge)
     if not C_Spell.GetSpellCooldownDuration or isCharge then return end
@@ -202,8 +217,7 @@ function EvalCdReadySound(frame, fd, primeOnly)
     if not sid2 or not bk2 then return end
     if bk2 == ns.FOCUSKICK_BAR_KEY then return end
     if bk2:sub(1, 7) == "__ghost" then return end
-    local ss2 = ResolveSpellSettings(frame, sid2, ns.GetBarSpellData(bk2))
-    local key = ns.EffectiveAudioKey(ss2, "cdReadySoundKey")
+    local key, ss2 = CdReadySoundOf(frame, sid2, bk2)
     if not key then
         fd._cdReadyArmed = false
         return
@@ -255,8 +269,7 @@ function EvalCdReadySound(frame, fd, primeOnly)
                     fd._cdReadyArmed = false
                     return
                 end
-                local ssp = ResolveSpellSettings(frame, sidp, ns.GetBarSpellData(bkp))
-                local kp = ns.EffectiveAudioKey(ssp, "cdReadySoundKey")
+                local kp, ssp = CdReadySoundOf(frame, sidp, bkp)
                 if not kp then
                     fd._cdReadyArmed = false
                     return
@@ -312,8 +325,7 @@ local function HookCdReadyAvailableAlert(frame, fd)
         if fca.tcHidden then return end
         if bka == ns.FOCUSKICK_BAR_KEY then return end
         if bka:sub(1, 7) == "__ghost" then return end
-        local ssa = ResolveSpellSettings(f, sida, ns.GetBarSpellData(bka))
-        local keya = ns.EffectiveAudioKey(ssa, "cdReadySoundKey")
+        local keya, ssa = CdReadySoundOf(f, sida, bka)
         if not keya then return end
         if ns._cdmSoundSuppressed() then
             fd._cdReadyArmed = false
@@ -428,8 +440,7 @@ function ns.WatchCdReadySoundIfEnabled(frame)
         end
         return
     end
-    local ssw = ResolveSpellSettings(frame, sidw, ns.GetBarSpellData(bkw))
-    if ns.EffectiveAudioKey(ssw, "cdReadySoundKey") then
+    if CdReadySoundOf(frame, sidw, bkw) then
         ns._cdReadySoundWatch[frame] = fd
         SyncCdReadySoundEvents()
         HookCdReadyCooldownDone(frame, fd)
@@ -1367,8 +1378,7 @@ local function ArmCdStateEval(frame, fd, cse, cseShift, lowAlpha, hideUntilSpent
             if self.stance then
                 local sHide, sShift = ns.CdmStanceBarHidden(self.stance)
                 if sHide or self.stanceOnly then
-                    local bdS = barDataByKey and barDataByKey[bk3]
-                    frame:SetAlpha(sHide and 0 or ns.IconShownAlpha(fc3, bdS))
+                    frame:SetAlpha(sHide and 0 or ns.IconShownAlpha(fc3))
                     fc3._cdStateHidden = sHide
                     if ns.SetCdStateShiftHidden then
                         ns.SetCdStateShiftHidden(fc3, sHide and sShift)
@@ -1393,8 +1403,8 @@ local function ArmCdStateEval(frame, fd, cse, cseShift, lowAlpha, hideUntilSpent
                 onCD = ns.CdmOnRealCD(frame, C_Spell.GetSpellCooldown(liveSid))
             end
             local myCse = self.cse
-            local bd3 = barDataByKey and barDataByKey[bk3]
-            local baseA = ns.IconShownAlpha(fc3, bd3)
+            -- No record handed in: an overflow icon follows the bar it is drawn on.
+            local baseA = ns.IconShownAlpha(fc3)
             if myCse == "lowerAlphaOnCD" then
                 -- Lowered (not hidden): reuse _cdStateHidden as the "cd-state
                 -- owns this alpha" flag so the opacity appliers leave the lowered

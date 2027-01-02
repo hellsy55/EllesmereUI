@@ -1452,10 +1452,12 @@ function ns.ERB_BuildBarDisplayPage(pageName, parent, yOffset)
 
     _, h = W:Spacer(parent, y, 16);  y = y - h
 
-    -- ARCANE SOUL (SUNFURY)
+    -- ARCANE SOUL / HYPERTHERMIA (SUNFURY)
     -- Mage-only: the section is absent entirely for every other class rather
     -- than built and disabled, since nothing in it can ever apply to them.
-    -- Absent on WoW Forever too, which has no Arcane spec or Sunfury.
+    -- Absent on WoW Forever too, which has no Sunfury. One section for both
+    -- Sunfury specs: the Arcane and Fire helpers share position, format and
+    -- colors (the specs are exclusive, so only one ever shows).
     -- The spec/hero-tree gate itself lives in the module (it changes at
     -- runtime); this only decides whether the controls exist at all.
     local asSection, asEnableRow
@@ -1467,12 +1469,16 @@ function ns.ERB_BuildBarDisplayPage(pageName, parent, yOffset)
             if ns.AS_Apply then ns.AS_Apply() end
             env.UpdatePreviewHeader()
         end
-        local asOff = function() local p = DB(); return p and not p.arcaneSoul.enabled end
-        local AS_TIP = "Arcane Soul Helper"
+        -- The shared rows apply while either helper is on.
+        local asOff = function()
+            local p = DB()
+            return p and not (p.arcaneSoul.enabled or p.arcaneSoul.fireEnabled)
+        end
+        local AS_TIP = "Arcane Soul or Hyperthermia Helper"
 
-        asSection, h = W:SectionHeader(parent, "ARCANE SOUL (SUNFURY)", y);  y = y - h
+        asSection, h = W:SectionHeader(parent, "ARCANE SOUL / HYPERTHERMIA (SUNFURY)", y);  y = y - h
         local asJump = EllesmereUI.BuildSectionUnlockJump(asSection, { key = "EUI_ArcaneSoul", disabled = asOff, disabledTooltip = AS_TIP })
-        AddPreviewEye(asSection, "ARCANE SOUL (SUNFURY)", "arcaneSoul", asJump)
+        AddPreviewEye(asSection, "ARCANE SOUL / HYPERTHERMIA (SUNFURY)", "arcaneSoul", asJump)
 
         -- Row: Enable Arcane Soul Helper (+ position cog) | Show Threshold
         asEnableRow, h = W:DualRow(parent, y,
@@ -1484,7 +1490,7 @@ function ns.ERB_BuildBarDisplayPage(pageName, parent, yOffset)
                   p.arcaneSoul.enabled = v; RefreshAS(); EllesmereUI:RefreshPage()
               end },
             { type = "slider", text = "Show Threshold", min = 1, max = 15, step = 1,
-              tooltip = "Always in seconds, even in GCD mode.",
+              tooltip = "Seconds left on Arcane Surge or Combustion before the countdown shows. Always in seconds, even in GCD mode.",
               disabled = asOff, disabledTooltip = AS_TIP,
               getValue = function() local p = DB(); return p and p.arcaneSoul.threshold or 5 end,
               setValue = function(v) local p = DB(); if not p then return end; p.arcaneSoul.threshold = v; RefreshAS() end }
@@ -1493,8 +1499,8 @@ function ns.ERB_BuildBarDisplayPage(pageName, parent, yOffset)
         -- Inline position cog (X/Y + unlock) on Enable, as on the GCD Bar page
         do
             local rgn = asEnableRow._leftRegion
-            EllesmereUI.BuildInlineCog(rgn, { icon = EllesmereUI.DIRECTIONS_ICON,
-                disabled = function() local p = DB(); return p and not p.arcaneSoul.enabled end,
+            EllesmereUI.BuildInlineCog(rgn, {
+                disabled = asOff,
                 disabledTooltip = AS_TIP,
                 title = "Arcane Soul Position",
                 rows = {
@@ -1532,36 +1538,33 @@ function ns.ERB_BuildBarDisplayPage(pageName, parent, yOffset)
             })
         end
 
-        -- Row: Countdown Format | Text Size
+        -- Row: Enable Hyperthermia Helper | Countdown Format
         local asFormatValues = {
             ["seconds"]    = { text = "Seconds" },
             ["gcd"]        = { text = "GCD Count" },
-            ["secondsGcd"] = { text = "Seconds + GCD in Soul" },
+            ["secondsGcd"] = { text = "Seconds + GCD in Window" },
         }
         local asFormatOrder = { "seconds", "gcd", "secondsGcd" }
-        -- The LAST warning only exists where the Soul window counts Barrages.
+        -- The LAST warning only exists where the window counts casts.
         local function AsSoulCountsGcd()
             local p = DB()
             local m = p and p.arcaneSoul.countMode
             return m == "gcd" or m == "secondsGcd"
         end
         _, h = W:DualRow(parent, y,
+            { type = "toggle", text = "Enable Hyperthermia Helper",
+              tooltip = "Countdown to the Hyperthermia window. Sunfury Fire Mages only.",
+              getValue = function() local p = DB(); return p and p.arcaneSoul.fireEnabled end,
+              setValue = function(v)
+                  local p = DB(); if not p then return end
+                  p.arcaneSoul.fireEnabled = v; RefreshAS(); EllesmereUI:RefreshPage()
+              end },
             { type = "dropdown", text = "Countdown Format",
-              tooltip = "GCD Count shows how many Arcane Barrages still fit inside Arcane Soul.",
+              tooltip = "GCD Count shows how many Arcane Barrages (or Pyroblasts) still fit inside the window.",
               disabled = asOff, disabledTooltip = AS_TIP,
               values = asFormatValues, order = asFormatOrder,
               getValue = function() local p = DB(); return p and p.arcaneSoul.countMode or "seconds" end,
-              setValue = function(v) local p = DB(); if not p then return end; p.arcaneSoul.countMode = v; RefreshAS() end },
-            { type = "slider", text = "Text Size", min = 10, max = 48, step = 1,
-              disabled = asOff, disabledTooltip = AS_TIP,
-              getValue = function() local p = DB(); return p and p.arcaneSoul.textSize or 24 end,
-              setValue = function(v)
-                  local p = DB(); if not p then return end
-                  p.arcaneSoul.textSize = v; RefreshAS()
-                  if EllesmereUI.NotifyElementResized then
-                      EllesmereUI.NotifyElementResized("EUI_ArcaneSoul")
-                  end
-              end }
+              setValue = function(v) local p = DB(); if not p then return end; p.arcaneSoul.countMode = v; RefreshAS() end }
         );  y = y - h
 
         -- Row: Font | Font Outline (mirrors the Battle Res text controls)
@@ -1588,12 +1591,12 @@ function ns.ERB_BuildBarDisplayPage(pageName, parent, yOffset)
             );  y = y - h
         end
 
-        -- Row: Colors (pre-Soul / in-Soul / final GCD)
+        -- Row: Colors (countdown / inside the window / final GCD) | Text Size
         _, h = W:DualRow(parent, y,
             { type = "multiSwatch", text = "Colors",
               disabled = asOff, disabledTooltip = AS_TIP,
               swatches = {
-                { tooltip = "Countdown to Soul", hasAlpha = false,
+                { tooltip = "Countdown to Window", hasAlpha = false,
                   getValue = function()
                       local p = DB(); if not p then return 1, 1, 1 end
                       local a = p.arcaneSoul
@@ -1605,7 +1608,7 @@ function ns.ERB_BuildBarDisplayPage(pageName, parent, yOffset)
                       a.preR, a.preG, a.preB = r, g, b
                       RefreshAS()
                   end },
-                { tooltip = "Inside Soul", hasAlpha = false,
+                { tooltip = "Inside Window", hasAlpha = false,
                   getValue = function()
                       local p = DB(); if not p then return 1, 1, 1 end
                       local a = p.arcaneSoul
@@ -1618,12 +1621,12 @@ function ns.ERB_BuildBarDisplayPage(pageName, parent, yOffset)
                       RefreshAS()
                   end },
                 -- Only ever rendered in GCD Count mode (the LAST warning).
-                { tooltip = "Last Barrage", hasAlpha = false,
+                { tooltip = "Last Cast", hasAlpha = false,
                   disabled = function()
                       local p = DB()
-                      return not p or not p.arcaneSoul.enabled or not AsSoulCountsGcd()
+                      return not p or asOff() or not AsSoulCountsGcd()
                   end,
-                  disabledTooltip = "This option requires Countdown Format to count GCDs inside Arcane Soul",
+                  disabledTooltip = "This option requires Countdown Format to count GCDs inside the window",
                   getValue = function()
                       local p = DB(); if not p then return 1, 1, 1 end
                       local a = p.arcaneSoul
@@ -1636,7 +1639,14 @@ function ns.ERB_BuildBarDisplayPage(pageName, parent, yOffset)
                       RefreshAS()
                   end },
               } },
-            EllesmereUI.BlankRowCfg()
+            { type = "slider", text = "Text Size", min = 10, max = 48, step = 1,
+              disabled = asOff, disabledTooltip = AS_TIP,
+              getValue = function() local p = DB(); return p and p.arcaneSoul.textSize or 24 end,
+              setValue = function(v)
+                  local p = DB(); if not p then return end
+                  p.arcaneSoul.textSize = v; RefreshAS()
+                  EllesmereUI.NotifyElementResized("EUI_ArcaneSoul")
+              end }
         );  y = y - h
 
         _, h = W:Spacer(parent, y, 16);  y = y - h

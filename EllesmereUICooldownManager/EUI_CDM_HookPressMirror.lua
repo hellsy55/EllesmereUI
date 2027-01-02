@@ -770,16 +770,15 @@ local GetTime = GetTime
             if subType == "spell" then
                 return id
             elseif subType == "item" then
-                return nil
+                return nil, id
             end
             local macroName = C_ActionBar.GetActionText(slot)
             -- Same-named macros told apart by the slot's icon (EUI_CDM_Rebuild.lua,
             -- loaded before this file; it falls back to GetMacroIndexByName).
             local macroIndex = macroName and ns.ResolveMacroIndexForSlot(slot, macroName)
             if macroIndex and macroIndex > 0 then
-                if GetMacroItem and GetMacroItem(macroIndex) then
-                    return nil
-                end
+                local _, link = GetMacroItem(macroIndex)
+                if link then return nil, (C_Item.GetItemInfoInstant(link)) end
                 return GetMacroSpell(macroIndex)
             end
         end
@@ -787,9 +786,12 @@ local GetTime = GetTime
     end
     ns.SlotSpellID = SlotSpellID
 
-    -- Base key of a (possibly modified) binding, e.g. "SHIFT-1" -> "1".
+    -- Base key of a (possibly modified) binding, e.g. "SHIFT-1" -> "1". The
+    -- minus key's name is "-" itself, so "-" and "SHIFT--" end in their key.
     local function BaseKey(binding)
-        return binding and binding:match("[^%-]+$") or nil
+        if not binding then return nil end
+        if binding:sub(-1) == "-" then return "-" end
+        return binding:match("[^%-]+$")
     end
 
     local function OnPress(btn, bindCmd)
@@ -821,6 +823,10 @@ local GetTime = GetTime
                 .." rawIDs=["..table.concat(idList, ", ").."]"
                 .." pressedSet=["..table.concat(pressedList, ", ").."]")
         end
+        -- WoW Forever: each rank is a spell ID of its own, linked to the others
+        -- by neither lookup above (ns.CDMRankName, nil on retail).
+        local RankName = sid and ns.CDMRankName
+        local rankKey = RankName and RankName(sid)
         local overlays
         if cdmBarIcons then
             for barKey, list in pairs(cdmBarIcons) do
@@ -842,7 +848,8 @@ local GetTime = GetTime
                             end
                             if enabled then
                                 local isid = IconSpellID(icon)
-                                local matched = isid and IconMatches(pressedSet, isid)
+                                local matched = isid and (IconMatches(pressedSet, isid)
+                                    or (rankKey and RankName(isid) == rankKey))
                                 if EUI_PRESSMIRROR_DEBUG and isid then
                                     local nm = "?"
                                     if type(isid) == "number" and isid > 0 then

@@ -849,6 +849,7 @@ local function BuildMainPage(pageName, parent, yOffset)
                             { type="dropdown", label="Group Growth",
                               values=groupGrowthValues, order=groupGrowthOrder,
                               itemDisabled=GridFlowOff,
+                              undoDeep=true,   -- merged: the other axis may turn with it
                               get=function()
                                   local ov = db.profile.raidSizeOverrides
                                   return ReadGroupGrowth(
@@ -897,6 +898,7 @@ local function BuildMainPage(pageName, parent, yOffset)
                               disabledTooltip=GridSizeBlockedTip, rawTooltip=true },
                             { type="dropdown", label="Unit Growth",
                               values=growthValues, order=allGrowthOrder,
+                              undoDeep=true,
                               get=function()
                                   local ov = db.profile.raidSizeOverrides
                                   return ov and ov[tier] and ov[tier].unitGrowth or db.profile.unitGrowth or "DOWN"
@@ -1360,7 +1362,7 @@ local function BuildMainPage(pageName, parent, yOffset)
                   tooltip=targetPx.tooltip,
                   -- Stock styles draw the stock selection ring instead.
                   disabled=function() return ns.RF_Stock and ns.RF_Stock() end,
-                  disabledTooltip=EllesmereUI.BlizzStyle and EllesmereUI.BlizzStyle.Label("raidframes") or nil,
+                  disabledTooltip=EllesmereUI.BlizzStyle and EllesmereUI.BlizzStyle.Label("raidframes") or nil, requireState="disabled",
                   get=targetPx.getValue, set=targetPx.setValue },
             },
         })
@@ -1466,10 +1468,13 @@ local function BuildMainPage(pageName, parent, yOffset)
         end
     end
 
+    -- While merged a pick can turn the other axis too (here and in the size
+    -- overrides): undo puts all of it back.
     local growthRow
     growthRow, h = W:DualRow(parent, y,
         { type="dropdown", text="Group Growth", values=groupGrowthValues, order=groupGrowthOrder,
           disabledValues=GridFlowOff,
+          undoDeep=true, undoCogShallow=true, undoAfter=function() ReloadAndUpdate() end,
           getValue=function() return ReadGroupGrowth(SVal("groupGrowth", "RIGHT")) end,
           setValue=function(v)
               db.profile.groupGrowth = v
@@ -1484,6 +1489,7 @@ local function BuildMainPage(pageName, parent, yOffset)
               ReloadAndUpdate()
           end },
         { type="dropdown", text="Unit Growth", values=growthValues, order=allGrowthOrder,
+          undoDeep=true, undoAfter=function() ReloadAndUpdate() end,
           getValue=function() return SVal("unitGrowth", "DOWN") end,
           setValue=function(v)
               db.profile.unitGrowth = v
@@ -1602,6 +1608,7 @@ local function BuildMainPage(pageName, parent, yOffset)
               setValue=function() end },
             { type="toggle", text="Merge Groups",
               tooltip="Combine raid subgroups into a continuous layout. Custom group ordering no longer applies, and merged layouts use restricted growth directions.",
+              undoDeep=true, undoAfter=function() ReloadAndUpdate() end,
               getValue=function() return SVal("mergeGroups", false) end,
               -- Custom Group Order only applies to separated groups, so a flip that
               -- changes whether it applies rebuilds the Show Groups dropdown.

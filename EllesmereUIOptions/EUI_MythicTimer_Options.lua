@@ -1781,7 +1781,7 @@ initFrame:SetScript("OnEvent", function(self)
                     { type="colorpicker", label="Custom Color",
                       disabled=function() local c = TSB(); return not c or c.targetClassColor ~= false end,
                       cmpUsed=function() local c = TSB(); return c ~= nil and c.targetClassColor == false end,
-                      disabledTooltip="Class Colored Names to be off",
+                      disabledTooltip="Class Colored Names", requireState="disabled",
                       get=function()
                           local c = TSB()
                           local col = c and c.targetColor
@@ -2062,7 +2062,7 @@ initFrame:SetScript("OnEvent", function(self)
                         { type="colorpicker", label="Custom Color",
                           disabled=function() local t = TFB(); return not t or t.targetClassColor ~= false end,
                           cmpUsed=function() local t = TFB(); return t ~= nil and t.targetClassColor == false end,
-                          disabledTooltip="Class Colored Names to be off",
+                          disabledTooltip="Class Colored Names", requireState="disabled",
                           get=function()
                               local t = TFB()
                               local c = t and t.targetColor
@@ -2467,8 +2467,12 @@ initFrame:SetScript("OnEvent", function(self)
             if EllesmereUIDB and EllesmereUIDB.profiles then
                 local profile = EllesmereUIDB.activeProfile or "Default"
                 local p = EllesmereUIDB.profiles[profile]
-                if p and p.addons and p.addons.EllesmereUIMythicTimer then
-                    wipe(p.addons.EllesmereUIMythicTimer)
+                local mt = p and p.addons and p.addons.EllesmereUIMythicTimer
+                if mt then
+                    -- Split Compare's records are no settings: they stay.
+                    local best, fastest = mt.bestObjectiveSplits, mt.fastestRunSplits
+                    wipe(mt)
+                    mt.bestObjectiveSplits, mt.fastestRunSplits = best, fastest
                 end
             end
         end,
