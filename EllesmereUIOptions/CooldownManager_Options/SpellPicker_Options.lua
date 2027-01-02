@@ -994,6 +994,7 @@ local function ShowSpellPicker(anchorFrame, barKey, slotIndex, excludeSet, onSel
                     glowColorR = true, glowColorG = true, glowColorB = true,
                     cdStateEffect = true, cdStateLowerAlpha = true, cdStateGlow = true,
                     cdStateGlowStyle = true, cdStateGlowAlpha = true,
+                    cdStateCombatOnly = true, cdStateInstanceType = true,
                     reverseSwipe = true, hideCDSwipe = true, stanceBarHide = true,
                     activeSwipeReverse = true,
                     showSwingTimer = true,
@@ -3167,6 +3168,115 @@ local function ShowSpellPicker(anchorFrame, barKey, slotIndex, excludeSet, onSel
                         function() return ss.pressMirror == nil end)
                 end
 
+                -- isChanged: a function returning true when this cog's per-icon values
+                -- DIFFER from the bar; the row label then rests at accent instead of dim (same "this is customized" cue as tri-state rows).
+                local function MakeCogRow(label, isChanged, buildCog)
+                    local row = CreateFrame("Button", nil, inner)
+                    row:SetHeight(ITEM_H)
+                    row:SetPoint("TOPLEFT", inner, "TOPLEFT", 1, -mH)
+                    row:SetPoint("TOPRIGHT", inner, "TOPRIGHT", -1, -mH)
+                    row:SetFrameLevel(menu:GetFrameLevel() + 2)
+                    local lbl = row:CreateFontString(nil, "OVERLAY")
+                    lbl:SetFont(FONT_PATH, 11, GetCDMOptOutline())
+                    lbl:SetPoint("LEFT", 10, 0); lbl:SetJustifyH("LEFT"); lbl:SetText(EllesmereUI.L(label))
+                    -- Resting label color: accent when this cog's values differ from the bar, dim when they all match/inherit it.
+                    local function UpdateLabel()
+                        if isChanged() then
+                            local aR, aG, aB = EllesmereUI.GetAccentColor()
+                            lbl:SetTextColor(aR, aG, aB, 1)
+                        else
+                            lbl:SetTextColor(tDimR, tDimG, tDimB, tDimA)
+                        end
+                    end
+                    row._updateLabel = UpdateLabel
+                    UpdateLabel()
+                    local arrow = row:CreateTexture(nil, "ARTWORK")
+                    arrow:SetSize(10, 10); arrow:SetPoint("RIGHT", row, "RIGHT", -8, 0)
+                    arrow:SetTexture("Interface\\AddOns\\EllesmereUI\\media\\icons\\right-arrow.png")
+                    arrow:SetAlpha(0.7)
+                    local hl = row:CreateTexture(nil, "ARTWORK")
+                    hl:SetAllPoints(); hl:SetColorTexture(1, 1, 1, 0); hl:SetAlpha(0)
+                    -- Show on hover, anchored to the side, like the other subnav flyouts.
+                    -- Reuse BuildCogPopup but drop its slide animation + click-outside dismiss so the menu's _openSub machinery (hover-to-switch, close-with-menu) controls it.
+                    local _, showFn, pf
+                    local function ShowCog()
+                        if not showFn then _, showFn = buildCog(row) end
+                        if not pf then
+                            showFn(row)            -- first call creates + shows it
+                            pf = showFn._popupFrame
+                        else
+                            if pf._refresh then pf._refresh() end
+                            pf:Show()
+                        end
+                        if pf then
+                            pf:SetScript("OnUpdate", nil)
+                            pf:SetAlpha(1)
+                            pf:ClearAllPoints()
+                            pf:SetPoint("TOPLEFT", row, "TOPRIGHT", 2, 0)
+                        end
+                    end
+                    row:SetScript("OnEnter", function()
+                        lbl:SetTextColor(1, 1, 1, 1); hl:SetColorTexture(1, 1, 1, hlA); hl:SetAlpha(1)
+                        if menu._openSub and menu._openSub ~= pf and menu._openSub.Hide then menu._openSub:Hide() end
+                        ShowCog()
+                        menu._openSub = pf
+                    end)
+                    row:SetScript("OnLeave", function()
+                        UpdateLabel(); hl:SetAlpha(0)
+                    end)
+                    mH = mH + ITEM_H
+                    return row
+                end
+
+                local function ReadyGlowConditions(settings, set, refresh)
+                    local control = MakeCogRow("CD Ready Glow Conditions", function()
+                        return settings.cdStateCombatOnly or settings.cdStateInstanceType
+                    end, function(row)
+                        return EllesmereUI.BuildCogPopup({
+                            title = EllesmereUI.L("CD Ready Glow Conditions"), noOwnerDim = true,
+                            frameStrata = "FULLSCREEN_DIALOG", frameLevel = 350,
+                            rows = {
+                                { type = "toggle", label = "Only In Combat",
+                                  get = function() return settings.cdStateCombatOnly == true end,
+                                  set = function(v)
+                                      set("cdStateCombatOnly", v == true)
+                                      refresh()
+                                      row._updateLabel()
+                                  end },
+                                { type = "dropdown", label = "Instance Type",
+                                  values = ns.CDMInstanceLabels, order = ns.CDMInstanceOrder,
+                                  get = function() return settings.cdStateInstanceType or "any" end,
+                                  set = function(v)
+                                      set("cdStateInstanceType", v ~= "any" and v or false)
+                                      refresh()
+                                      row._updateLabel()
+                                  end },
+                            },
+                        })
+                    end)
+                    -- Keep the old bar-scope actions on the conditions row.
+                    control:RegisterForClicks("RightButtonUp")
+                    control:SetScript("OnClick", function(row)
+                        if menu._openSub then menu._openSub:Hide(); menu._openSub = nil end
+                        AB.ShowApplyStripFor(row, {
+                            keys = { "cdStateCombatOnly", "cdStateInstanceType" },
+                            write = function(dst, value)
+                                dst.cdStateCombatOnly = value.combat
+                                dst.cdStateInstanceType = value.instanceType
+                            end,
+                            valueOf = function()
+                                return { combat = settings.cdStateCombatOnly == true,
+                                    instanceType = settings.cdStateInstanceType or false }
+                            end,
+                            payloadValue = true,
+                            refresh = function()
+                                refresh()
+                                row._updateLabel()
+                            end,
+                        })
+                    end)
+                end
+
                 if isBuffBar or isHostedBuff then
                     -- Injected custom/preset buffs (cast-timer driven, identified by a stored
                     -- spellDuration) are show-on-cast only, so the Always Show Buffs/Desaturate Inactive overrides (which act on Blizzard-tracked inactive placeholders) don't apply to them.
@@ -3422,66 +3532,6 @@ local function ShowSpellPicker(anchorFrame, barKey, slotIndex, excludeSet, onSel
                         if sr == nil and sg == nil and sb == nil then return false end
                         return (sr or br) ~= br or (sg or bg) ~= bg or (sb or bb) ~= bb
                     end
-                    -- isChanged: a function returning true when this cog's per-icon values
-                    -- DIFFER from the bar; the row label then rests at accent instead of dim (same "this is customized" cue as tri-state rows).
-                    local function MakeCogRow(label, isChanged, buildCog)
-                        local row = CreateFrame("Button", nil, inner)
-                        row:SetHeight(ITEM_H)
-                        row:SetPoint("TOPLEFT", inner, "TOPLEFT", 1, -mH)
-                        row:SetPoint("TOPRIGHT", inner, "TOPRIGHT", -1, -mH)
-                        row:SetFrameLevel(menu:GetFrameLevel() + 2)
-                        local lbl = row:CreateFontString(nil, "OVERLAY")
-                        lbl:SetFont(FONT_PATH, 11, GetCDMOptOutline())
-                        lbl:SetPoint("LEFT", 10, 0); lbl:SetJustifyH("LEFT"); lbl:SetText(EllesmereUI.L(label))
-                        -- Resting label color: accent when this cog's values differ from the bar, dim when they all match/inherit it.
-                        local function UpdateLabel()
-                            if isChanged() then
-                                local aR, aG, aB = EllesmereUI.GetAccentColor()
-                                lbl:SetTextColor(aR, aG, aB, 1)
-                            else
-                                lbl:SetTextColor(tDimR, tDimG, tDimB, tDimA)
-                            end
-                        end
-                        row._updateLabel = UpdateLabel
-                        UpdateLabel()
-                        local arrow = row:CreateTexture(nil, "ARTWORK")
-                        arrow:SetSize(10, 10); arrow:SetPoint("RIGHT", row, "RIGHT", -8, 0)
-                        arrow:SetTexture("Interface\\AddOns\\EllesmereUI\\media\\icons\\right-arrow.png")
-                        arrow:SetAlpha(0.7)
-                        local hl = row:CreateTexture(nil, "ARTWORK")
-                        hl:SetAllPoints(); hl:SetColorTexture(1, 1, 1, 0); hl:SetAlpha(0)
-                        -- Show on hover, anchored to the side, like the other subnav flyouts.
-                        -- Reuse BuildCogPopup but drop its slide animation + click-outside dismiss so the menu's _openSub machinery (hover-to-switch, close-with-menu) controls it.
-                        local _, showFn, pf
-                        local function ShowCog()
-                            if not showFn then _, showFn = buildCog(row) end
-                            if not pf then
-                                showFn(row)            -- first call creates + shows it
-                                pf = showFn._popupFrame
-                            else
-                                if pf._refresh then pf._refresh() end
-                                pf:Show()
-                            end
-                            if pf then
-                                pf:SetScript("OnUpdate", nil)
-                                pf:SetAlpha(1)
-                                pf:ClearAllPoints()
-                                pf:SetPoint("TOPLEFT", row, "TOPRIGHT", 2, 0)
-                            end
-                        end
-                        row:SetScript("OnEnter", function()
-                            lbl:SetTextColor(1, 1, 1, 1); hl:SetColorTexture(1, 1, 1, hlA); hl:SetAlpha(1)
-                            if menu._openSub and menu._openSub ~= pf and menu._openSub.Hide then menu._openSub:Hide() end
-                            ShowCog()
-                            menu._openSub = pf
-                        end)
-                        row:SetScript("OnLeave", function()
-                            UpdateLabel(); hl:SetAlpha(0)
-                        end)
-                        mH = mH + ITEM_H
-                        return row
-                    end
-
                     MakeCogRow("Duration Text", function()
                         local b = cdmBd
                         return valChanged(ss.showCooldownText, (b and b.showCooldownText) ~= false)
@@ -3813,6 +3863,32 @@ local function ShowSpellPicker(anchorFrame, barKey, slotIndex, excludeSet, onSel
                         AddBuffGainRow()
                         AddBuffLossRow()
                     end
+
+                    MakeCogRow("Buff Audio Conditions", function()
+                        return ss.buffSoundOnlyInCombat or ss.buffSoundInstanceType
+                    end, function(row)
+                        return EllesmereUI.BuildCogPopup({
+                            title = "Buff Audio Conditions", noOwnerDim = true,
+                            frameStrata = "FULLSCREEN_DIALOG", frameLevel = 350,
+                            rows = {
+                                { type="toggle", label="Only In Combat",
+                                  get=function() return ss.buffSoundOnlyInCombat == true end,
+                                  set=function(v)
+                                      EnsureSS()
+                                      SetOwn("buffSoundOnlyInCombat", v or nil)
+                                      row._updateLabel()
+                                  end },
+                                { type="dropdown", label="Instance Type",
+                                  values=ns.CDMInstanceLabels, order=ns.CDMInstanceOrder,
+                                  get=function() return ss.buffSoundInstanceType or "any" end,
+                                  set=function(v)
+                                      EnsureSS()
+                                      SetOwn("buffSoundInstanceType", v ~= "any" and v or nil)
+                                      row._updateLabel()
+                                  end },
+                            },
+                        })
+                    end)
 
                     -- Reverse Swipe (buffs/custom buffs/buff presets): reverses the buff's fill
                     -- direction. Default off. Same per-spell store (ss) + runtime apply + zero-cost gate as cd/utility spells; placed outside the injected split so it's offered for every buff type.
@@ -4817,24 +4893,9 @@ local function ShowSpellPicker(anchorFrame, barKey, slotIndex, excludeSet, onSel
                                         end
                                     end } })
 
-                    -- CD Ready Glow Timing (presets): same "Only in Combat" restriction as
-                    -- the regular per-spell panel, applied here via the customActiveStates
-                    -- entry (cas.cdStateCombatOnly). Engine gate: ApplyCdState in
-                    -- EllesmereUICdmFakeActive.lua.
-                    local CD_STATE_COMBAT_ITEMS = {
-                        { val = nil,  label = "Always" },
-                        { val = true, label = "Only in Combat" },
-                    }
-                    MakeSubnavRow("CD Ready Glow Timing", CD_STATE_COMBAT_ITEMS,
-                        function() return (cas and cas.cdStateCombatOnly) and true or nil end,
-                        function(v)
-                            SetCasOwn("cdStateCombatOnly", v)
-                            if ns.FakeActive_Rearm then ns.FakeActive_Rearm() end
-                        end,
-                        function() return not (cas and cas.cdStateCombatOnly) end,
-                        nil,
-                        { apply = { keys = { "cdStateCombatOnly" },
-                                    write = function(t, v) t.cdStateCombatOnly = v or false end } })
+                    ReadyGlowConditions(cas, SetCasOwn, function()
+                        if ns.FakeActive_Rearm then ns.FakeActive_Rearm() end
+                    end)
 
                     -- Remove Active State (clears only the cast-triggered overlay; any Cooldown State Effect stays).
                     if hasActive then
@@ -5657,35 +5718,12 @@ local function ShowSpellPicker(anchorFrame, barKey, slotIndex, excludeSet, onSel
                                     end
                                 end } })
 
-                -- 5a. CD Ready Glow Timing: restricts the "Cooldown State Effect" Ready
-                -- glow (Pixel/Button Glow, plain or Resource Aware) to combat only, so it
-                -- doesn't light up while out of combat. Has no effect on the Hidden or
-                -- Lower Alpha cdState modes. Stored as ss.cdStateCombatOnly; the runtime
-                -- gate lives in CdStateGlowCombatOK (EllesmereUICooldownManager.lua) and
-                -- the combat-transition watch in EllesmereUICdmHooks.lua.
-                local CD_STATE_COMBAT_ITEMS = {
-                    { val = nil,  label = "Always" },
-                    { val = true, label = "Only in Combat" },
-                }
-                local cdStateCombatRow = MakeSubnavRow("CD Ready Glow Timing", CD_STATE_COMBAT_ITEMS,
-                    function() return ss.cdStateCombatOnly and true or nil end,
-                    function(v)
-                        EnsureSS(); SetOwn("cdStateCombatOnly", v or nil)
+                if not isCustomInjected then
+                    ReadyGlowConditions(ss, function(key, value)
+                        EnsureSS()
+                        SetOwn(key, value)
+                    end, function()
                         if ns.RefreshCDMIconAppearance then ns.RefreshCDMIconAppearance(barKey) end
-                    end,
-                    function() return ss.cdStateCombatOnly == nil end,
-                    nil,
-                    { apply = { keys = { "cdStateCombatOnly" },
-                                write = function(t, v) t.cdStateCombatOnly = v or false end } })
-                if isCustomInjected and cdStateCombatRow then
-                    cdStateCombatRow:SetAlpha(0.35)
-                    cdStateCombatRow:SetScript("OnEnter", function()
-                        if EllesmereUI.ShowWidgetTooltip then
-                            EllesmereUI.ShowWidgetTooltip(cdStateCombatRow, customDisabledTip)
-                        end
-                    end)
-                    cdStateCombatRow:SetScript("OnLeave", function()
-                        if EllesmereUI.HideWidgetTooltip then EllesmereUI.HideWidgetTooltip() end
                     end)
                 end
                 -- 6. Weakened Soul (WoW Forever Priests, Power Word: Shield only), a section of

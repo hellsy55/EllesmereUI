@@ -39,6 +39,8 @@ local _saTimerStart
 local _saTimerDuration = 0
 local _saTimerEncounter = false
 local _saTimerEnabled = false
+local _saTimerWatchesTarget = false
+local _saTimerHasTarget = true
 local _saTicker, _saTickerRate
 
 local function GetSATimerPreviewText()
@@ -154,10 +156,13 @@ UpdateSATimerText = function()
     local cfg = DB()
     local hidden = ns._toggleHidden and cfg.toggleIncludeTimer and not ns._optionsOpen
         and not EUI._unlockActive and not _saTimerPreview
+    local noTarget = cfg.standaloneTimerOnlyWithTarget and not _saTimerHasTarget
+        and not _saTimerPreview and not ns._optionsOpen and not EUI._unlockActive
     local live = _saTimerStart ~= nil
-    if not cfg.standaloneTimer or hidden or not (live or cfg.standaloneTimerShowOOC or _saTimerPreview) then
+    if not cfg.standaloneTimer or hidden or noTarget or not (live or cfg.standaloneTimerShowOOC or _saTimerPreview) then
         _saTimer:Hide()
-        SyncSATimerTicker(cfg.standaloneTimer and live and hidden and 0.25 or nil)
+        -- Combat edges keep the stopwatch; a target-hidden display needs no ticker.
+        SyncSATimerTicker(not noTarget and cfg.standaloneTimer and live and hidden and 0.25 or nil)
         return
     end
 
@@ -211,8 +216,17 @@ local function SyncSATimerCombat()
     end
 end
 
+local function RefreshSATimerTarget()
+    local exists = UnitExists("target")
+    -- If a client restricts this answer, keep the timer available.
+    _saTimerHasTarget = (issecretvalue and issecretvalue(exists)) or exists == true
+end
+
 local function SATimerEvent(_, event)
-    if event == "ENCOUNTER_START" then
+    if event == "PLAYER_TARGET_CHANGED" then
+        RefreshSATimerTarget()
+        UpdateSATimerText()
+    elseif event == "ENCOUNTER_START" then
         StartSATimer(true)
     elseif event == "PLAYER_REGEN_DISABLED" then
         if not (_G._EUIDM_PvpBlocked and _G._EUIDM_PvpBlocked()) then StartSATimer(false) end
@@ -222,12 +236,29 @@ local function SATimerEvent(_, event)
     elseif event == "ENCOUNTER_END" then
         if _saTimerEncounter then StopSATimer() end
     elseif event == "PLAYER_ENTERING_WORLD" then
+        if _saTimerWatchesTarget then RefreshSATimerTarget() end
         SyncSATimerCombat()
     end
 end
 
 local function SyncSATimerEvents()
-    local enabled = DB().standaloneTimer == true
+    local cfg = DB()
+    local enabled = cfg.standaloneTimer == true
+    local watchTarget = enabled and cfg.standaloneTimerOnlyWithTarget == true
+    if watchTarget ~= _saTimerWatchesTarget then
+        _saTimerWatchesTarget = watchTarget
+        if watchTarget then
+            RefreshSATimerTarget()
+            _saTimer:RegisterEvent("PLAYER_TARGET_CHANGED")
+            if EUI.RegisterUnlockModeListener then
+                EUI:RegisterUnlockModeListener("EDM_CombatTimer", UpdateSATimerText, UpdateSATimerText)
+            end
+        else
+            _saTimer:UnregisterEvent("PLAYER_TARGET_CHANGED")
+            if EUI.UnregisterUnlockModeListener then EUI:UnregisterUnlockModeListener("EDM_CombatTimer") end
+            _saTimerHasTarget = true
+        end
+    end
     if enabled == _saTimerEnabled then return end
     _saTimerEnabled = enabled
     if enabled then

@@ -580,6 +580,34 @@ local function EnsureFocusCastProxy()
 end
 ns.EnsureFocusCastProxy = EnsureFocusCastProxy
 
+function ns.BuffFilterInCombat()
+    if InCombatLockdown() then return true end
+    local active = UnitAffectingCombat("player")
+    if issecretvalue and issecretvalue(active) then return ns.CDMInCombat() end
+    return active == true
+end
+
+-- An unset or explicitly cleared filter means Any. A restricted instance
+-- answer cannot satisfy a specific filter.
+function ns.CDMInstanceMatches(filter, instanceType)
+    if not filter or filter == "any" then return true end
+    if issecretvalue and issecretvalue(instanceType) then return false end
+    if filter == "raidDungeon" then return instanceType == "raid" or instanceType == "party" end
+    return filter == instanceType
+end
+
+function ns.CDMCurrentInstanceType()
+    local _, instanceType = IsInInstance()
+    if issecretvalue and issecretvalue(instanceType) then return "none" end
+    return instanceType or "none"
+end
+
+function ns.BuffSoundAllowed(settings)
+    local instanceType = settings.buffSoundInstanceType
+    if instanceType and not ns.CDMInstanceMatches(instanceType, ns.CDMCurrentInstanceType()) then return false end
+    return not settings.buffSoundOnlyInCombat or ns.BuffFilterInCombat()
+end
+
 -- Per-icon "Audio on Buff Gain/Loss": play a sound when a buff becomes active (gain) or drops
 -- (loss). Blizzard's buff viewer item frames fire TriggerAuraAppliedAlert on the apply edge and
 -- TriggerAuraRemovedAlert on the drop edge, so hooksecurefunc both (taint-safe post-hook, no
@@ -626,6 +654,7 @@ do
         local k = not hidden and ss and ss[field]
         local textField = ns.AudioTextField(field)
         local text = k == "__tts" and ss and textField and ss[textField]
+        local source = k and ss
         if not k then
             local tbbOn = ns._tbbAnyBuffSound
             local bv = tbbOn and f and _G.BuffBarCooldownViewer
@@ -636,7 +665,7 @@ do
                 owned = k == false
             end
             if not k and not owned and not hidden then
-                k, text = ns.FindBuffSoundKey(sid, field)
+                k, text, source = ns.FindBuffSoundKey(sid, field, ss, f and f.cooldownID)
             end
             if k == false then return nil end
             if not k and tbbOn and not barFrame then
@@ -645,7 +674,7 @@ do
             if k == false then return nil end
         end
         if not k or k == "none" then return nil end
-        return k, text
+        return k, text, source
     end
 
     local function PlayThrottled(key, sid, throttle, text, gainEdge, spellID)
@@ -729,7 +758,7 @@ do
         -- A silent edge still has to be recorded so it can cancel its partner, but only
         -- when the OTHER edge has a cue -- so the second lookup runs only on that path.
         local field = gainEdge and "buffActiveSoundKey" or "buffLostSoundKey"
-        local key, text = PickBuffSoundKey(ss, sid, field, f)
+        local key, text, source = PickBuffSoundKey(ss, sid, field, f)
         local otherKey
         if not key then
             otherKey = PickBuffSoundKey(ss, sid,
@@ -738,6 +767,8 @@ do
         if not key and not otherKey then
             return
         end
+        -- Keep the edge for replacement pairing even if its cue was filtered.
+        if source and not ns.BuffSoundAllowed(source) then key, text = nil, nil end
         -- A new frame closes the previous batch: pairing must never reach across the
         -- boundary, or a real drop and an unrelated real gain a frame later cancel out.
         local now = GetTime()

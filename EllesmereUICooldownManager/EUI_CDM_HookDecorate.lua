@@ -1487,7 +1487,7 @@ local function DecorateFrame(frame, barData)
                     -- special frame types below.
                     if ((frame._isRacialFrame or frame._isTrinketFrame or frame._isPresetFrame
                         or frame._isItemPresetFrame or frame._isCustomSpellFrame)
-                        or (ss2 and ss2.cdStateCombatOnly))
+                        or ns.CdStateGlowWatchesContext(ss2, glow))
                         and ns.CDGlowWatch then
                         ns.CDGlowWatch(frame)
                     end
@@ -1500,7 +1500,7 @@ local function DecorateFrame(frame, barData)
                             fd._cdStateGlowOn = false
                         end
                     end
-                    if not onCD and ns.CdStateGlowCombatOK(ss2) then
+                    if not onCD and ns.CdStateGlowContextOK(ss2, glow) then
                         -- The proc and active-state glows share this overlay
                         -- and have priority: ns.StartCdGlow never starts over
                         -- them (only a Blackout, on its own overlay, shows
@@ -1534,7 +1534,7 @@ local function DecorateFrame(frame, barData)
                     if ns.CDGlowWatch and (glow ~= "glowOnCD" or frame._isRacialFrame
                         or frame._isTrinketFrame or frame._isPresetFrame
                         or frame._isItemPresetFrame or frame._isCustomSpellFrame
-                        or (ss2 and ss2.cdStateCombatOnly)) then
+                        or ns.CdStateGlowWatchesContext(ss2, glow)) then
                         ns.CDGlowWatch(frame)
                     end
                     -- Defer the actual decision by one frame, same as the
@@ -1574,7 +1574,7 @@ local function DecorateFrame(frame, barData)
                                 end
                                 shouldGlow = (not pOnCD) and (isUsable == true)
                             end
-                            shouldGlow = shouldGlow and ns.CdStateGlowCombatOK(self.ss2)
+                            shouldGlow = shouldGlow and ns.CdStateGlowContextOK(self.ss2, self.cse)
                             if shouldGlow then
                                 -- A live proc or active-state glow owns the
                                 -- shared overlay: ns.StartCdGlow lights only a

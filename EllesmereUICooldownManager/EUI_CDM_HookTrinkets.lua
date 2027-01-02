@@ -621,7 +621,7 @@ do
                         -- Plain: cooldown state only.
                         shouldGlow = true
                     end
-                    shouldGlow = shouldGlow and ns.CdStateGlowCombatOK(ss2)
+                    shouldGlow = shouldGlow and ns.CdStateGlowContextOK(ss2, glow2)
                     if shouldGlow then
                         -- A live proc or active-state glow owns the shared
                         -- overlay: ns.StartCdGlow lights only a Blackout beside
@@ -659,7 +659,9 @@ do
 
     -- One re-evaluation pass on the next frame. Called after rebuilds (FullCDMRebuild)
     -- and by the event listeners; no-ops instantly when nothing is watched.
-    ns.QueueCDGlowResourceCheck = QueueCDGlowUpdate
+    function ns.QueueCDGlowResourceCheck()
+        if next(_cdGlowWatched) then QueueCDGlowUpdate() end
+    end
 
     _cdGlowEventFrame:SetScript("OnEvent", function()
         QueueCDGlowUpdate()

@@ -87,6 +87,10 @@ do
         chargeHideUntilSpent = "Stay Hidden While Charges Remain",
         cdReadySoundKey = "Audio Effect on CD Ready", buffActiveSoundKey = "Audio on Buff Gain",
         buffLostSoundKey = "Audio on Buff Loss", talentConditions = "Talent Conditions",
+        cdStateCombatOnly = { "CD Ready Glow Conditions", "Only In Combat" },
+        cdStateInstanceType = { "CD Ready Glow Conditions", "Instance Type" },
+        buffSoundOnlyInCombat = { "Buff Audio Conditions", "Only In Combat" },
+        buffSoundInstanceType = { "Buff Audio Conditions", "Instance Type" },
         customIcon = "Custom Icon", showSpecGroup = "Talent Spec",
         replaceBuffID = "Replace with Buff", replaceBuffCdID = "Replace with Buff",
     }
@@ -128,7 +132,7 @@ do
     for k in ("procGlow activeGlow buffGlow frigidGlow activeSwipeMode activeSwipeClassColor alwaysShow"
         .. " reverseSwipe hideCDSwipe showSwingTimer stanceBarHide cdStateGlowStyle"
         .. " frigidGlowStyle glowColor buffGlowColor cdSwipeColor cdReadySoundKey buffActiveSoundKey"
-        .. " buffLostSoundKey frigidSoundKey desatInactive desatNotActive noDesatOnCD noResourceTint"
+        .. " buffLostSoundKey buffSoundOnlyInCombat buffSoundInstanceType frigidSoundKey desatInactive desatNotActive noDesatOnCD noResourceTint"
         .. " glowWhenVisible maxStacksGlow missingShowBelow suppressGCD hideChargeText chargeHideSwipe"
         .. " hideRechargeEdge chargeHideCdText chargeHideUntilSpent outOfRangeColoring hostedMissingVis activeBorderEnabled"):gmatch("%S+") do
         CLEAR[k] = true
@@ -374,7 +378,13 @@ do
             al = g and t.cdStateGlowAlpha or nil,
             la = h == "lowerAlphaOnCD" and (t.cdStateLowerAlpha or 0.5) or nil }
     end
+    local function InstanceText(v)
+        local labels = CDM() and CDM().CDMInstanceLabels
+        return labels and labels[v or "any"] or v or EllesmereUI.L("Any")
+    end
     local function Text(k, v)
+        if k == "buffSoundInstanceType" or k == "cdStateInstanceType" then return InstanceText(v) end
+        if (k == "buffSoundOnlyInCombat" or k == "cdStateCombatOnly") and not v then return EllesmereUI.L("Off") end
         if k == "replaceBuffID" or k == "replaceBuffCdID" then
             return not v and EllesmereUI.L("None") or k == "replaceBuffID" and Spells.Name(v, true) or Spells.BuffName("c" .. tostring(v), true)
         end
@@ -762,6 +772,11 @@ do
                         local t = Target(barKey, key, toCas)
                         if not t then return end
                         t[k] = DC(v)
+                        -- The slot's preset stamp can still supply a value when a
+                        -- compared item clears its own ready-glow condition.
+                        if v == nil and toCas and (k == "cdStateCombatOnly" or k == "cdStateInstanceType") then
+                            t[k] = false
+                        end
                         if v == nil and not toCas and (rawget(t, k) == nil) and t[k] ~= nil then t[k] = UNSET_ON[k] or false end
                         -- as the menu's pick: the buff and its slot together, and
                         -- A's other spells let go of it
@@ -2609,6 +2624,7 @@ do
                 return math.floor((e.glowAlpha or 1) * 100 + 0.5) .. "%"
             end },
             { { "onlyInCombat" }, "Only In Combat", function(e) return Off(e.onlyInCombat and EllesmereUI.L("On")) end },
+            { { "instanceType" }, "Instance Type", function(e) return InstanceText(e.instanceType) end },
             { { "heroTree" }, "Hero Talent", function(e, x)
                 if EllesmereUI.IS_FOREVER then return nil end
                 local t = tonumber(e.heroTree)

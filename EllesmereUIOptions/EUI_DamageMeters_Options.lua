@@ -1747,6 +1747,10 @@ initFrame:SetScript("OnEvent", function(self)
                           return (anchor == "topleft" or anchor == "bottomleft") and "LEFT" or "RIGHT"
                       end,
                       set = function(v) Set("standaloneTimerTextAlign", v); ApplySAT() end },
+                    { type = "toggle", label = EllesmereUI.L("Show Only With Target"),
+                      tooltip = EllesmereUI.L("Hides the timer without a target while keeping combat time."),
+                      get = function() return Cfg("standaloneTimerOnlyWithTarget") == true end,
+                      set = function(v) Set("standaloneTimerOnlyWithTarget", v); ApplySAT() end },
                     { type = "toggle", label = "Show Decimal",
                       get = function() return Cfg("standaloneTimerDecimal") or false end,
                       set = function(v) Set("standaloneTimerDecimal", v); ApplySAT() end },

@@ -806,8 +806,7 @@ local function SaveCategoryOrder(key, items)
     if virtual then _virtualOrder[virtual] = list else EUI_CategoryManager:SetItemOrder(key, list) end
 end
 
-local function ApplySavedOrder(key, items)
-    if _inBank then return end
+local function ApplyManualOrder(key, items)
     local virtual = VirtualKey(key)
     local saved
     if virtual then saved = _virtualOrder[virtual] else saved = EUI_CategoryManager:ItemOrder(key) end
@@ -842,6 +841,37 @@ local function ApplySavedOrder(key, items)
         if a.bag ~= b.bag then return a.bag < b.bag end
         return a.slot < b.slot
     end)
+end
+
+local function ApplySavedOrder(key, items)
+    if _inBank then return end
+    ApplyManualOrder(key, items)
+    local sortMap = BP().bagCategorySort
+    if not sortMap or not next(sortMap) then return end
+    local categories = EUI_CategoryManager:GetCategories()
+    local buckets = {}
+    -- Reorder only the positions occupied by each sorted category. Ungoverned
+    -- members of a group keep their manual order and positions.
+    for position, item in ipairs(items) do
+        local index = item.categoryIndex
+        local category = index and categories[index]
+        if category and sortMap[category._defaultName] then
+            local bucket = buckets[index]
+            if not bucket then
+                bucket = { items = {}, positions = {} }
+                buckets[index] = bucket
+            end
+            bucket.items[#bucket.items + 1] = item
+            bucket.positions[#bucket.positions + 1] = position
+        end
+    end
+    for _, bucket in pairs(buckets) do
+        PreCacheSortFields(bucket.items)
+        table.sort(bucket.items, VisualSortCompare)
+        for i, position in ipairs(bucket.positions) do
+            items[position] = bucket.items[i]
+        end
+    end
 end
 
 -- Clear saved visual order for a group (called when ungrouping)

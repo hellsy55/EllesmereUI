@@ -1052,6 +1052,7 @@ local function EnsureEater(d, slot, host, container, active, pinHost, point, cor
     if armChanged then
         e._euiActive = true
         e:Show()
+        if ns.CC_RearmTipEater then ns.CC_RearmTipEater(e) end
     end
 end
 

@@ -1111,7 +1111,7 @@ end
 -- decoration state (_ecmeFC): the first buff gain after login fires its aura
 -- alert BEFORE DecorateFrame populates that state, so this must resolve purely
 -- from the id. O(bars): spellSettings is keyed by id.
-function ns.FindBuffSoundKey(sid, field)
+function ns.FindBuffSoundKey(sid, field, settings, cooldownID)
     if not sid then return nil end
     local specKey = ns.GetActiveSpecKey and ns.GetActiveSpecKey()
     if not specKey or specKey == "0" then return nil end
@@ -1145,6 +1145,14 @@ function ns.FindBuffSoundKey(sid, field)
     elseif field == "buffLostSoundKey" then textField = "buffLostTtsText" end
     local st = prof.spellSettingsBuff
     local own = st and st[sid]
+    local source = settings
+    if not source and st then
+        if type(cooldownID) == "number" and not (issecretvalue and issecretvalue(cooldownID)) then
+            local clean = ns._cdmCleanSidByCDID and ns._cdmCleanSidByCDID[cooldownID]
+            source = st["c" .. cooldownID] or (clean and st[clean])
+        end
+        source = source or own or (ns.ResolveVariantValue and ns.ResolveVariantValue(st, sid))
+    end
     if own then
         if ns._cdmAnyShowSpec and ns.SpecShowHidden(own) then return nil end
         local v = rawget(own, field)
@@ -1156,9 +1164,9 @@ function ns.FindBuffSoundKey(sid, field)
                     local ownTier = GetTier()
                     if ownTier then text = ownTier[textField] end
                 end
-                return "__tts", text
+                return "__tts", text, source
             end
-            if v and v ~= "none" then return v, textField and rawget(own, textField) end
+            if v and v ~= "none" then return v, textField and rawget(own, textField), source end
             return nil
         end
     end
@@ -1169,9 +1177,9 @@ function ns.FindBuffSoundKey(sid, field)
     if key and key ~= "none" then
         if key == "__tts" then
             local text = textField and tier[textField]
-            return "__tts", text
+            return "__tts", text, source
         end
-        return key
+        return key, nil, source
     end
     return nil
 end

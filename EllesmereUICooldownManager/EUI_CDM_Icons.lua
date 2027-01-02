@@ -1234,7 +1234,7 @@ local function RefreshCDMIconAppearance(barKey)
                                 isUsable = ns.CdmIsSpellUsable(glowLive)
                             end
                         end
-                        if isUsable == true and ns.CdStateGlowCombatOK(ss) then
+                        if isUsable == true and ns.CdStateGlowContextOK(ss, glow) then
                             local style = ns.CdReadyGlowStyle(glow, ss)
                             local cr, cg, cb = ns.CdReadyGlowColor(style, ss)
                             ifd._cdStateGlowOn = ns.StartCdGlow(ifd, style, cr, cg, cb, ns.CdReadyGlowAlpha(ss)) ~= nil
@@ -1244,7 +1244,7 @@ local function RefreshCDMIconAppearance(barKey)
                     -- glows on EUI custom frames (their SetDesaturation never fires the
                     -- SetDesaturated hook that would re-evaluate them). Fake-Active-owned
                     -- frames (PresetHasCdState) excluded.
-                    local watchGlow = glowUsable or (ss and ss.cdStateCombatOnly)
+                    local watchGlow = glowUsable or ns.CdStateGlowWatchesContext(ss, glow)
                     if not watchGlow
                         and (icon._isRacialFrame or icon._isTrinketFrame or icon._isPresetFrame
                              or icon._isItemPresetFrame or icon._isCustomSpellFrame)
@@ -1372,7 +1372,7 @@ local function RefreshCDMIconAppearance(barKey)
                                     isUsable = ns.CdmIsSpellUsable(csLive)
                                 end
                             end
-                            if isUsable == true and ifd and ns.CdStateGlowCombatOK(csSs) then
+                            if isUsable == true and ifd and ns.CdStateGlowContextOK(csSs, csGlow) then
                                 local style = ns.CdReadyGlowStyle(csGlow, csSs)
                                 local cr, cg, cb = ns.CdReadyGlowColor(style, csSs)
                                 ifd._cdStateGlowOn = ns.StartCdGlow(ifd, style, cr, cg, cb, ns.CdReadyGlowAlpha(csSs)) ~= nil
@@ -1384,7 +1384,7 @@ local function RefreshCDMIconAppearance(barKey)
                     -- (racial/trinket/potion/custom) drive desaturation via SetDesaturation(float),
                     -- which never fires that hook -- without a watch their glow stays lit for the
                     -- whole cooldown. Frames owned by the Fake-Active preset path (PresetHasCdState) are excluded; that engine glows them.
-                    local watchGlow = ns.CD_GLOW_USABLE_STYLE[csGlow] ~= nil or (csSs and csSs.cdStateCombatOnly)
+                    local watchGlow = ns.CD_GLOW_USABLE_STYLE[csGlow] ~= nil or ns.CdStateGlowWatchesContext(csSs, csGlow)
                     if not watchGlow and (ns.CD_GLOW_PLAIN_STYLE[csGlow] or csGlow == "glowOnCD")
                         and (icon._isRacialFrame or icon._isTrinketFrame or icon._isPresetFrame
                              or icon._isItemPresetFrame or icon._isCustomSpellFrame)

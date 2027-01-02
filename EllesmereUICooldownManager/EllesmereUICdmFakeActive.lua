@@ -1444,7 +1444,7 @@ ApplyCdState = function(frame, fc, cas, hide, glow, hideCD, onCD, ready)
         curItemTotal = ns.NativeItemCount(fc.spellID)
     end
     local hideForZeroCount = cas and cas.hideGlowOnItemCountZero and (curItemTotal or 0) == 0
-    if wantsGlow and not hideForZeroCount and ns.CdStateGlowCombatOK(cas) then
+    if wantsGlow and not hideForZeroCount and ns.CdStateGlowContextOK(cas, glow) then
         local style = ns.CdReadyGlowStyle(glow, cas)
         local styleEntry = ns.GLOW_STYLES[style]
         -- A branch, not `and/or`: the Blackout frame does not exist before

@@ -140,6 +140,7 @@ local DM_DEFAULTS = {
             standaloneTimerAnchor = "free",
             standaloneTimerStrata = "HIGH",
             standaloneTimerShowOOC  = false,
+            standaloneTimerOnlyWithTarget = false,
             standaloneTimerDesatOOC = false,
             refreshRate = 1,
             unsafeRefreshRate = false, -- opt-in: lets refreshRate go below the 0.5s floor

@@ -917,9 +917,15 @@ ns.ResolveGlowColor = ResolveGlowColor
 -- PLAYER_REGEN_ENABLED handler below), not raw InCombatLockdown(), so a brief
 -- out-of-combat blip mid-fight doesn't flicker the glow off and back on.
 -- Not a file-scope local: this file rides the Lua 5.1 200-local main-chunk cap.
-function ns.CdStateGlowCombatOK(ss)
-    if not (ss and ss.cdStateCombatOnly) then return true end
-    return ns.CDMInCombat and ns.CDMInCombat() or false
+function ns.CdStateGlowContextOK(ss, glow)
+    if not ss then return true end
+    if ss.cdStateCombatOnly and not ns.CDMInCombat() then return false end
+    if glow == "glowOnCD" or not ss.cdStateInstanceType then return true end
+    return ns.CDMInstanceMatches(ss.cdStateInstanceType, ns.CDMCurrentInstanceType())
+end
+
+function ns.CdStateGlowWatchesContext(ss, glow)
+    return ss and (ss.cdStateCombatOnly or (glow ~= "glowOnCD" and ss.cdStateInstanceType))
 end
 
 -- Show proc glow on one of our icons. Uses per-spell settings if available.
